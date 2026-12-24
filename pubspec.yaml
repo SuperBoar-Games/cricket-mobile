@@ -1,0 +1,46 @@
+name: cricket
+description: "The phone app of the cricket game: the pages only, every rule is the server's."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_secure_storage: ^11.2.0
+  material_ui: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  licenses:
+    - assets/fonts/InstrumentSans-LICENSE.txt
+    - assets/fonts/RobotoCondensed-LICENSE.txt
+    - android/LICENSES.txt
+    - licences/TigerHead-LICENSE.txt
+    - licences/Sounds-LICENSE.txt
+    - licences/Match3d-LICENSE.txt
+  assets:
+    - assets/
+    - assets/shirts/
+    - assets/emblems/
+    - assets/icons/
+    - assets/map/
+    - assets/sounds/
+  shaders:
+    - shaders/flow.frag
+    - shaders/sea.frag
+  fonts:
+    - family: InstrumentSans
+      fonts:
+        - asset: assets/fonts/InstrumentSans.ttf
+    - family: RobotoCondensed
+      fonts:
+        - asset: assets/fonts/RobotoCondensed.ttf
+          weight: 700

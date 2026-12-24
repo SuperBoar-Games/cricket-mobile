@@ -1,0 +1,585 @@
+/// One match from the invitation to the report: waiting, toss, teams, play and result, as the server has it.
+library;
+
+import 'dart:math';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'compare.dart';
+import 'countdown.dart';
+import 'friendly.dart';
+import 'game.dart';
+import 'link.dart';
+import 'live.dart';
+import 'match_room.dart';
+import 'models.dart';
+import 'motion.dart';
+import 'orders.dart';
+import 'report.dart';
+import 'scene.dart';
+import 'scorecard.dart';
+import 'sections.dart';
+import 'session.dart';
+import 'team_sheet.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+class MatchPage extends StatefulWidget {
+  const MatchPage(this.match, {super.key, this.link, this.code, this.cup});
+  final int match;
+
+  /// The connection, code and cup of a watch link.
+  final Link? link;
+  final String? code;
+  final int? cup;
+
+  @override
+  State<MatchPage> createState() => _MatchPageState();
+}
+
+class _MatchPageState extends State<MatchPage> {
+  late final _session = context.session;
+  late final _room = MatchRoom(_session.api, widget.link ?? _session.link, widget.match, code: widget.code, cup: widget.cup);
+
+  /// The players of a cup may come later than the match.
+  late final _news = Listenable.merge([_room, _session]);
+  late final _awards = awardsOf(_room, () => mounted);
+
+  @override
+  void initState() {
+    super.initState();
+    _session.keepAwake(this, true);
+    _room.moment.addListener(_ended);
+  }
+
+  void _ended() {
+    final winner = _room.moment.value?.part('result')?['winner'], own = _room.game.own;
+    if (winner != null && own != null) _session.play(winner == own ? 'win' : 'loss');
+  }
+
+  @override
+  void dispose() {
+    _session.keepAwake(this, false);
+    _room.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _news,
+    builder: (context, _) {
+      Widget only(Widget blank) => ScenePage(
+        title: 'Match',
+        body: Beach(child: blank),
+      );
+      if (_room.error case final error?) return only(Blank.broken(error));
+      if (!_room.loaded) return only(const Blank.loading());
+      final g = _room.game, known = _session.players;
+      if (g.cup case final cup? when widget.code == null && known.isNotEmpty && !g.teams.every((t) => t.squad.every(known.containsKey))) {
+        _session.meet(cup).ignore();
+      }
+      _session.called = callNames({
+        for (final t in g.teams)
+          for (final id in t.squad) id: ?known[id]?.name,
+      });
+      return switch (g.status) {
+        'playing' => _play(g),
+        'finished' => _over(g),
+        _ => _before(g),
+      };
+    },
+  );
+
+  Widget _over(Game g) => ScenePage.parts({
+    'Scorecard': CardTab(_room, scene: ResultScene(g), said: [_Offline(_room.link), Verdict(g, _awards)]),
+    'Analysis': ReportTab(_room, _awards),
+    'Commentary': CommentaryTab(_room),
+    'Shots': ShotsTab(_room),
+  }, key: const ValueKey('over'));
+
+  // ---------- While it is played ----------
+
+  Widget _play(Game g) {
+    final batting = battingIn(g);
+    final parts = <String, Widget>{
+      'Live': LiveTab(_room),
+      'Scorecard': CardTab(_room),
+      'Commentary': Kept(CommentaryTab(_room)),
+      'Shots': Kept(ShotsTab(_room)),
+    };
+    return DefaultTabController(
+      key: const ValueKey('play'),
+      length: parts.length,
+      child: ScenePage(
+        title: g.name(batting),
+        about: 'Against ${g.name(1 - batting)}',
+        bar: g.you == null || g.play == null ? null : Orders(_room),
+        foot: const _Foot(),
+        body: Builder(builder: (context) => _live(context, g, parts)),
+      ),
+    );
+  }
+
+  /// The score and the names stay where they are, on the sky and at the edge of the sea, whatever is shown below them.
+  Widget _live(BuildContext context, Game g, Map<String, Widget> parts) {
+    final top = MediaQuery.paddingOf(context).top, score = scoreHeight(context), carded = g.you != null && g.play != null;
+    final away = [
+      for (final (i, on) in g.assistant.indexed)
+        if (on) g.name(i),
+    ];
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // On a small phone the hills would stand behind the words of the score.
+        RepaintBoundary(
+          child: CustomPaint(painter: Sky(top + score, far: MediaQuery.sizeOf(context).height > 700)),
+        ),
+        Padding(
+          padding: EdgeInsets.only(top: top),
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: score,
+                  child: Align(alignment: Alignment.topCenter, child: ScoreLine(_room)),
+                ),
+                OnSea(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _Offline(_room.link),
+                      if (away.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                          child: Text(
+                            'Manager away, the assistant leads ${away.join(' and ')}',
+                            textAlign: TextAlign.center,
+                            style: seaText.copyWith(fontSize: 13),
+                          ),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                        child: NameBar(
+                          [...parts.keys],
+                          height: 46,
+                          ground: const BoxDecoration(color: Shade.dark, borderRadius: BorderRadius.all(Radius.circular(14))),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // The parts end above the card at the foot, so that all of what they show can be reached.
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: carded ? MediaQuery.paddingOf(context).bottom : 0),
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeTop: true,
+                      removeBottom: carded,
+                      child: TabBarView(children: [...parts.values]),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------- Before it ----------
+
+  Widget _before(Game g) {
+    final may = g.you?.may ?? (_) => false;
+    return ScenePage(
+      title: g.cup == null ? 'Friendly match' : 'Match',
+      bar: _next(g),
+      body: Coast(
+        'before',
+        refresh: null,
+        high: Meeting.height - 20,
+        scene: (_, _) => Meeting(
+          [for (final t in g.teams) (t.jersey, t.computer)],
+          clock: g.endsAt == null
+              ? null
+              : Countdown(
+                  link: _room.link,
+                  end: g.endsAt,
+                  size: 144,
+                  face: Face.sunset,
+                  onSecond: (s) => s > 0 && s <= 3 ? _session.play('tick') : null,
+                ),
+        ),
+        sand: [
+          _Offline(_room.link),
+          Opponents([
+            for (final (i, t) in g.teams.indexed)
+              (
+                name: t.name,
+                about: i == g.own ? 'You' : t.runner,
+                mark: g.ready.length > i && g.ready[i] ? const Judged('Ready', good: true) : null,
+              ),
+          ], between: g.status == 'toss' ? _Coin(heads: g.tossWinner == null || g.tossWinner == g.own) : null),
+          const SizedBox(height: 18),
+          AnimatedSwitcher(
+            duration: Motion.still ? Duration.zero : Motion.long,
+            child: Column(
+              key: ValueKey(g.status),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 14,
+              children: switch (g.status) {
+                'invited' => _invited(g),
+                'toss' => _toss(g),
+                'teams' => _teams(g),
+                _ => [_Say('This match was closed', g.reason ?? 'Either of you can send a new invitation.')],
+              },
+            ),
+          ),
+          if (may('withdraw') && g.status != 'invited') ...[const SizedBox(height: 18), Go('Cancel match', _leave, primary: false)],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _leave() async {
+    await _session.api.call('DELETE', '/v1/matches/${_room.id}');
+    if (mounted) Navigator.pop(context);
+  }
+
+  /// What has to be done before the time is up, in reach of the thumb.
+  Widget? _next(Game g) {
+    final you = g.you;
+    final buttons = switch (g.status) {
+      'toss' when you?.may('toss') ?? false => [
+        Go('Bat first', () => _room.act('toss', {'choice': 'bat'})),
+        Go('Bowl first', () => _room.act('toss', {'choice': 'field'})),
+      ],
+      'teams' when you?.may('sheet') ?? false => [
+        Go('I am ready', () => _room.act('sheet', {'sheet': you!.sheet})),
+      ],
+      _ => null,
+    };
+    return buttons == null
+        ? null
+        : Night(
+            floats: true,
+            padding: const EdgeInsets.all(12),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [Abreast(buttons)]),
+          );
+  }
+
+  void _change(Game g, Own you) => open<void>(
+    context,
+    TeamSheetPage(
+      rival: g.name(1 - you.side),
+      players: g.teams[you.side].squad,
+      edge: g.edge,
+      from: you.sheet,
+      rivals: g.teams[1 - you.side].squad,
+      impact: true,
+      surge: true,
+      clock: Countdown(link: _room.link, end: g.endsAt, size: 48, face: Face.disc),
+      save: (context, sheet) async {
+        await _room.act('sheet', {'sheet': sheet});
+        if (context.mounted) say(context, 'Team saved.');
+        return true;
+      },
+    ),
+  ).ignore();
+
+  List<Widget> _invited(Game g) {
+    final own = g.own;
+    final rival = g.teams[own == null ? 1 : 1 - own], who = rival.manager ?? rival.name;
+    if (g.you?.may('accept') ?? false) {
+      if (g.cup case final cup?) {
+        return [
+          _Say('$who is waiting for you', 'You play with the team you saved for this match.'),
+          Go('Play this match', () => _session.api.call('POST', '/v1/cups/$cup/fixtures/${g.fixture}/match')),
+        ];
+      }
+      return [
+        _Say('$who invited you', 'Choose the team you manage.'),
+        Fetch('/v1/matches/squads', (_, answer, _) => _Accept(_room, g, (answer['squads'] as List).cast())),
+        Go('Decline', _leave, primary: false),
+      ];
+    }
+    return [
+      _Say('Waiting for $who', 'They were told. The match begins when they join.'),
+      if (g.you?.may('withdraw') ?? false) Go('Withdraw invitation', _leave, primary: false),
+    ];
+  }
+
+  List<Widget> _toss(Game g) {
+    final winner = g.tossWinner, mine = winner != null && winner == g.own;
+    return [
+      if (winner == null)
+        const _Say('The toss', 'The coin is in the air.')
+      else
+        _Say(
+          mine ? 'You won the toss' : '${g.name(winner)} won the toss',
+          mine ? 'Bat or bowl? Without an answer your plan decides.' : 'They choose to bat or to bowl.',
+        ),
+    ];
+  }
+
+  List<Widget> _teams(Game g) {
+    final you = g.you, winner = g.tossWinner;
+    final chose = winner == null
+        ? null
+        : '${winner == g.own ? 'You' : g.name(winner)} won the toss and ${g.tossChoice == 'bat' ? 'bat' : 'bowl'}.';
+    final eleven = ((you?.sheet?['xi'] as List?) ?? const []).cast<String>();
+    return [
+      _Say(
+        you == null
+            ? 'The teams get ready'
+            : you.may('sheet')
+            ? 'Check your team'
+            : 'Waiting for ${g.name(1 - you.side)}',
+        chose ?? '',
+      ),
+      if (you?.may('sheet') ?? false)
+        Center(
+          child: FilledButton(style: Around.of(context).second, onPressed: () => _change(g, you!), child: const Text('Change team')),
+        ),
+      if (eleven.isNotEmpty) _Eleven(eleven, you!.sheet!['leaders'] ?? const <String, dynamic>{}),
+    ];
+  }
+}
+
+/// Below and behind the card at the foot: the sea where the match is live, and sand on the other parts.
+class _Foot extends StatelessWidget {
+  const _Foot();
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: DefaultTabController.of(context).animation!.drive(const Near(0)).drive(Tween(begin: 1, end: 0)),
+    child: const ColoredBox(color: Shade.sand),
+  );
+}
+
+class _Offline extends StatelessWidget {
+  const _Offline(this.link);
+  final Link link;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: link,
+    builder: (_, _) => link.offline
+        ? const Padding(padding: EdgeInsets.fromLTRB(12, 8, 12, 4), child: Notice('No connection. Trying again.', warn: true))
+        : const SizedBox(width: double.infinity),
+  );
+}
+
+class _Say extends StatelessWidget {
+  const _Say(this.title, this.text);
+  final String title, text;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    spacing: 4,
+    children: [
+      Text(title, textAlign: TextAlign.center, style: big(27)),
+      if (text.isNotEmpty) Text(text, textAlign: TextAlign.center, style: sandText.copyWith(fontSize: 15)),
+    ],
+  );
+}
+
+/// Both sides at the shore, with the time that is left as the sun between them.
+class Meeting extends StatelessWidget {
+  const Meeting(this.shirts, {super.key, this.clock});
+
+  /// The jersey of each side, and whether the computer runs it.
+  final List<(String, bool)> shirts;
+  final Widget? clock;
+
+  static const height = 162.0;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: height,
+    child: CustomPaint(
+      painter: FarShore(const Offset(195, height - 56), clock == null ? 54 : 0),
+      child: Stack(
+        children: [
+          if (clock != null) Positioned(left: 0, right: 0, bottom: 20, child: Center(child: clock)),
+          for (final (i, (jersey, computer)) in shirts.indexed)
+            Positioned(
+              left: i == 0 ? 18 : null,
+              right: i == 1 ? 26 : null,
+              bottom: 2,
+              child: Shirt(jersey, null, size: 112, computer: computer),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Whose shirts they are, below them, with something about each side.
+class Opponents extends StatelessWidget {
+  const Opponents(this.sides, {super.key, this.between});
+  final List<({String name, String about, Widget? mark})> sides;
+  final Widget? between;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget side(int i) {
+      final (:name, :about, :mark) = sides[i];
+      final align = i == 0 ? TextAlign.start : TextAlign.end;
+      return Expanded(
+        child: Column(
+          crossAxisAlignment: i == 0 ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+          spacing: 2,
+          children: [
+            // Larger letters would break within a word.
+            Text(name, textAlign: align, textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6), style: big(20)),
+            if (about.isNotEmpty)
+              Text(
+                about,
+                textAlign: align,
+                style: sandText.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
+              ),
+            if (mark != null) Padding(padding: const EdgeInsets.only(top: 4), child: mark),
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [side(0), ?between, side(1)]),
+    );
+  }
+}
+
+/// Your own eleven in the order in which they bat.
+class _Eleven extends StatelessWidget {
+  const _Eleven(this.ids, this.leaders);
+  final List<String> ids;
+  final Json leaders;
+
+  @override
+  Widget build(BuildContext context) {
+    final pool = context.session.players;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FigureHead('Batting order', columnsOf(atBat)),
+        for (final (i, id) in ids.indexed)
+          if (pool[id] case final p?)
+            PlannedRow(
+              p,
+              i,
+              last: false,
+              about: [
+                if (leaders['captain'] == id) 'Captain',
+                if (leaders['vice'] == id) 'Vice-captain',
+                if (leaders['keeper'] == id) 'Keeper',
+                if (!leaders.containsValue(id)) p.nation,
+              ].join(', '),
+            ),
+      ],
+    );
+  }
+}
+
+class _Accept extends StatefulWidget {
+  const _Accept(this.room, this.game, this.squads);
+  final MatchRoom room;
+  final Game game;
+  final List<Json> squads;
+
+  @override
+  State<_Accept> createState() => _AcceptState();
+}
+
+class _AcceptState extends State<_Accept> {
+  late final _taken = widget.game.teams[1 - widget.game.own!].name;
+  late final _free = [
+    for (final s in widget.squads)
+      if (s['name'] != _taken) s,
+  ];
+  late String _own = _free.first['id'];
+
+  @override
+  Widget build(BuildContext context) {
+    // Whoever agreed before has a team in it already.
+    final again = widget.game.teams[widget.game.own!].squad.isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        if (!again) SquadPick('You manage', _free, _own, (id) => setState(() => _own = id)),
+        Go('Accept and start', () async {
+          await widget.room.api.call('POST', '/v1/matches/${widget.room.id}/accept', body: {if (!again) 'squad': _own});
+        }),
+      ],
+    );
+  }
+}
+
+/// The coin, thrown once and caught heads up for the side that won.
+class _Coin extends StatefulWidget {
+  const _Coin({required this.heads});
+  final bool heads;
+
+  @override
+  State<_Coin> createState() => _CoinState();
+}
+
+class _CoinState extends State<_Coin> with SingleTickerProviderStateMixin {
+  // It lands when the sound says so.
+  late final _throw = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300), value: Motion.still ? 1 : 0);
+
+  @override
+  void initState() {
+    super.initState();
+    if (Motion.still) return;
+    context.session.play('toss');
+    _throw.forward().ignore();
+  }
+
+  @override
+  void dispose() {
+    _throw.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _throw,
+    builder: (_, _) {
+      final t = Curves.easeOut.transform(_throw.value);
+      final angle = (1 - t) * 10 * pi, front = cos(angle) >= 0;
+      return Transform.translate(
+        offset: Offset(0, -90 * sin(pi * t)),
+        child: Transform(
+          alignment: Alignment.center,
+          transform: Matrix4.identity()
+            ..setEntry(3, 2, 0.002)
+            ..rotateX(angle),
+          child: Container(
+            width: 68,
+            height: 68,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Shade.gold,
+              border: Border.all(color: const Color(0xffb97a2a), width: 4),
+            ),
+            child: Transform.flip(
+              flipY: !front,
+              child: front == widget.heads
+                  ? Image.asset('assets/mark.webp', width: 40, height: 40, excludeFromSemantics: true)
+                  : const Art('Batter', size: 34, color: Shade.dark),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}

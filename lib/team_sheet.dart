@@ -1,0 +1,576 @@
+/// The team for one match: the eleven in batting order and who leads it. The bowling, tactics and fields have their own parts
+/// on the same [PlanPage], which the tactics of a match being played use too.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'compare.dart';
+import 'field.dart';
+import 'inbox.dart';
+import 'models.dart';
+import 'movable.dart';
+import 'plan.dart';
+import 'players.dart';
+import 'room.dart';
+import 'scene.dart';
+import 'sections.dart';
+import 'session.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+/// The JSON of a team sheet, changed in place while the person works on it.
+extension type Sheet11(Json j) {
+  /// A copy that holds only [players], with every part there.
+  factory Sheet11.of(Json from, List<String> players) {
+    final Json j = jsonDecode(jsonEncode(from));
+    j['xi'] = [...(j['xi'] as List? ?? []).where(players.contains)];
+    final Json leaders = j['leaders'] ??= <String, dynamic>{};
+    for (final who in ['captain', 'vice', 'keeper']) {
+      if (!(j['xi'] as List).contains(leaders[who])) leaders[who] = '';
+    }
+    final List bowlers = j['bowlers'] ?? [];
+    j['bowlers'] = [for (var i = 0; i < overs; i++) i < bowlers.length && players.contains(bowlers[i]) ? bowlers[i] : ''];
+    j['impact'] = [...(j['impact'] as List? ?? []).where(players.contains)];
+    if (!players.contains(j['substitute'])) j['substitute'] = '';
+    j['training'] = [...(j['training'] as List? ?? []).where((t) => players.contains(t['player']))];
+    j['against'] ??= <dynamic>[];
+    j['surge'] ??= 0;
+    j['tossChoice'] ??= '';
+    j['captainBringsImpact'] ??= false;
+    j['captainMoves'] ??= false;
+    return Sheet11(j);
+  }
+
+  static const overs = 20, most = 11;
+
+  List<dynamic> get xi => j['xi'];
+  Json get leaders => j['leaders'];
+  List<dynamic> get bowlers => j['bowlers'];
+  List<dynamic> get impact => j['impact'];
+  List<dynamic> get training => j['training'];
+  List<dynamic> get against => j['against'];
+  Json get tactics => j['tactics'];
+
+  void add(String id) {
+    xi.add(id);
+    impact.remove(id);
+    if (j['substitute'] == id) j['substitute'] = '';
+  }
+
+  /// At a place in the order, from the reserves or from another place.
+  void put(String id, int place) {
+    if (!xi.contains(id)) add(id);
+    xi
+      ..remove(id)
+      ..insert(place, id);
+  }
+
+  void drop(String id) {
+    xi.remove(id);
+    // One skill at a time is only for those who play.
+    if (skill(id) != null) train(id, null);
+    leaders.updateAll((_, who) => who == id ? '' : who);
+    for (final (i, who) in bowlers.indexed) {
+      if (who == id) bowlers[i] = '';
+    }
+  }
+
+  void lead(String role, String id) {
+    if (role != 'keeper') leaders.updateAll((other, who) => other != 'keeper' && who == id ? '' : who);
+    leaders[role] = id;
+  }
+
+  String? load(String id) => training.where((t) => t['player'] == id).firstOrNull?['load'];
+  String? skill(String id) => training.where((t) => t['player'] == id).firstOrNull?['skill'];
+  void train(String id, String? load, [String? skill]) {
+    training.removeWhere((t) => t['player'] == id);
+    if (load != null) training.add({'player': id, 'load': load, 'skill': ?skill});
+  }
+}
+
+const chosenMark = Icon(Icons.check, color: Shade.gold, semanticLabel: 'Chosen');
+
+/// The figures of a player who is picked or put in order.
+const atBat = ['Timing', 'Threat'];
+
+class PlannedRow extends StatelessWidget {
+  const PlannedRow(
+    this.player,
+    this.place, {
+    super.key,
+    this.about = '',
+    this.tags = const [],
+    this.narrow = false,
+    this.last = true,
+    this.onTap,
+  });
+  final Player player;
+
+  /// Two buttons stand beside it.
+  final bool narrow;
+  final bool last;
+
+  /// From 0. The place of who has none stays empty.
+  final int? place;
+  final String about;
+  final List<Widget> tags;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4), large = largeText(context);
+    // Where the name needs the room of the sign, the role is written.
+    final signed = !large && !(narrow && MediaQuery.sizeOf(context).width < 420), role = roleText(player);
+    return PlayerRow(
+      player,
+      columns: columnsOf(atBat),
+      cells: [for (final name in atBat) measured(name, player)],
+      disc: signed,
+      about: signed
+          ? about
+          : large || tags.isEmpty
+          ? [if (about != player.nation && about.isNotEmpty) about, role].join(', ')
+          : '',
+      // The marks shrink together with what stands beside them, so there is not much of it.
+      tags: [
+        ...tags,
+        if (!signed && !large && tags.length == 1) Text(role, style: sandText.copyWith(fontSize: 13)),
+      ],
+      lead: SizedBox(
+        width: scaler.scale(signed ? 28 : 24),
+        child: place == null
+            ? null
+            : Text(
+                '${place! + 1}',
+                textScaler: scaler,
+                style: big(20, color: Shade.dark),
+              ),
+      ),
+      last: last,
+      onTap: onTap,
+    );
+  }
+}
+
+/// A page to plan on, before the match and in its breaks: the parts of the plan under their names, and what to do with it.
+class PlanPage extends StatelessWidget {
+  const PlanPage({super.key, required this.title, this.about, this.clock, required this.parts, required this.buttons});
+  final String title;
+  final String? about;
+
+  /// The time left, where there is a limit.
+  final Widget? clock;
+  final Map<String, Widget> parts;
+  final List<Widget> buttons;
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: parts.length,
+    child: ScenePage(
+      title: title,
+      about: about,
+      actions: clock == null ? const [InboxButton()] : [clock!],
+      bar: Night(
+        floats: true,
+        padding: const EdgeInsets.all(12),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [Abreast(buttons)]),
+      ),
+      body: OpenSky(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: NameBar([...parts.keys], height: 46, ground: nameGround),
+            ),
+            Expanded(
+              child: TabBarView(
+                // A sideways drag belongs to the fielders.
+                physics: const NeverScrollableScrollPhysics(),
+                children: [for (final part in parts.values) Strand(child: part)],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+const _roles = {'captain': ('Captain', 'C'), 'vice': ('Vice-captain', 'VC'), 'keeper': ('Wicketkeeper', 'WK')};
+
+/// Picks a team, for a match of a cup before its day and for any match in the minute before play.
+class TeamSheetPage extends StatefulWidget {
+  const TeamSheetPage({
+    super.key,
+    required this.rival,
+    required this.players,
+    required this.edge,
+    required this.save,
+    this.from,
+    this.previous,
+    this.again = 'Last team',
+    this.keep,
+    this.states = const [],
+    this.rivals = const [],
+    this.impact = false,
+    this.surge = false,
+    this.bySkill = false,
+    this.clock,
+  });
+
+  /// A match of a cup; every change is kept as a draft.
+  factory TeamSheetPage.fixture(Room room, Preparation match) {
+    final f = match.fixture, cup = room.cup, path = 'fixtures/${f.id}/team';
+    final rival = cup.team(f.home == match.team ? f.away : f.home);
+    return TeamSheetPage(
+      rival: rival?.name ?? '',
+      players: match.players,
+      edge: match.ground.edge,
+      from: match.draft ?? match.saved ?? match.previous,
+      previous: match.previous,
+      states: match.teams.where((t) => t.team == match.team).firstOrNull?.players ?? const [],
+      rivals: [for (final p in rival?.squad ?? const <Purchase>[]) p.player],
+      impact: cup.impactPlayer,
+      surge: cup.powerSurge,
+      bySkill: cup.skillTraining,
+      keep: (sheet) => room.api.call('PUT', '/v1/cups/${room.id}/$path', body: {'draft': true, 'team': sheet}),
+      save: (context, sheet) async {
+        final sure =
+            !match.can('chooseStrip') ||
+            await confirm(
+              context,
+              title: 'Save without choosing the strip?',
+              body: 'You are at home. Once a team is saved, you cannot choose the strip for this match any more.',
+              yes: 'Save team',
+            );
+        if (sure) await room.act('saveTeam', 'PUT', path, {'draft': false, 'team': sheet});
+        if (sure && context.mounted) say(context, 'Team saved.');
+        return sure;
+      },
+    );
+  }
+
+  final String rival;
+
+  /// Who can play.
+  final List<String> players;
+  final List<num> edge;
+  final Json? from, previous;
+
+  /// What the button that brings [previous] back says.
+  final String again;
+  final List<Fitness> states;
+  final List<String> rivals;
+  final bool impact, surge;
+
+  /// Training improves one skill, of those who play.
+  final bool bySkill;
+  final Future<dynamic> Function(Json sheet)? keep;
+
+  /// True when it was done. It says so itself where the page below does not show it.
+  final Future<bool> Function(BuildContext context, Json sheet) save;
+
+  /// The time left, for a match about to start.
+  final Widget? clock;
+
+  @override
+  State<TeamSheetPage> createState() => _TeamSheetPageState();
+}
+
+class _TeamSheetPageState extends State<TeamSheetPage> {
+  Sheet11? _sheet;
+  String? _error;
+  Timer? _later;
+  Future<dynamic>? _keeping;
+
+  @override
+  void initState() {
+    super.initState();
+    final from = widget.from;
+    from?['tactics'] == null ? _begin() : _sheet = Sheet11.of(from!, widget.players);
+  }
+
+  /// A first team starts with the usual tactics, which the server knows.
+  Future<void> _begin() async {
+    setState(() => _error = null);
+    try {
+      final tactics = (await context.session.api.call('GET', '/v1/matches/squads'))['tactics'];
+      if (mounted) setState(() => _sheet = Sheet11.of({...?widget.from, 'tactics': tactics}, widget.players));
+    } on Exception catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_later?.isActive ?? false) _keep();
+    super.dispose();
+  }
+
+  void _change([void Function()? what]) {
+    setState(() => what?.call());
+    _later?.cancel();
+    _later = Timer(const Duration(seconds: 1), _keep);
+  }
+
+  /// Every change is kept as a draft; a lost one goes with the next.
+  void _keep() {
+    _later?.cancel();
+    _keeping = widget.keep?.call(_sheet!.j)?..ignore();
+  }
+
+  Future<void> _save() async {
+    if (_later?.isActive ?? false) _keep();
+    // A draft that arrives after the team would take its place.
+    await _keeping?.then<void>((_) {}, onError: (_) {});
+    if (!mounted || !await widget.save(context, _sheet!.j) || !mounted) return;
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sheet = _sheet;
+    if (sheet == null) {
+      return ScenePage(
+        title: 'Your team',
+        body: Beach(child: _error == null ? const Blank.loading() : Blank(_error!, retry: _begin)),
+      );
+    }
+    return PlanPage(
+      title: 'Your team',
+      about: 'Against ${widget.rival}',
+      clock: widget.clock,
+      parts: {
+        'Eleven': _eleven(context, sheet),
+        'Bowling': BowlingTab(sheet, _change),
+        'Tactics': TacticsTab(sheet, _change, surge: widget.surge),
+        'Fields': FieldTab(sheet, _change, edge: widget.edge, rivals: widget.rivals),
+      },
+      buttons: [
+        if (widget.previous != null)
+          FilledButton(
+            style: second,
+            onPressed: () => _change(() => _sheet = Sheet11.of(widget.previous!, widget.players)),
+            child: Text(widget.again, textAlign: TextAlign.center),
+          ),
+        Go('Save team', _save),
+      ],
+    );
+  }
+
+  Widget _eleven(BuildContext context, Sheet11 sheet) {
+    final pool = context.session.players;
+    // Who is hurt cannot be picked and is not among the players, but stands here with the reason.
+    final reserves = [
+      for (final id in {
+        ...widget.players,
+        for (final c in widget.states)
+          if (c.injury != null) c.player,
+      })
+        if (!sheet.xi.contains(id) && pool[id] != null) pool[id]!,
+    ]..sort((a, b) => a.kind - b.kind);
+    final left = Sheet11.most - sheet.xi.length;
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + MediaQuery.paddingOf(context).bottom),
+      child: Movable(
+        order: sheet.xi.cast(),
+        others: [for (final p in reserves) p.id],
+        most: Sheet11.most,
+        head: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FigureHead('Batting order', columnsOf(atBat), after: 2 * Movable.grip),
+            if (left > 0) Text('$left more to pick. Touch a reserve to add them.', style: sandText),
+          ],
+        ),
+        between: FigureHead('Reserves', columnsOf(atBat), count: reserves.length, after: 2 * Movable.grip),
+        line: (id, place) => _man(sheet, pool[id]!, place),
+        move: (id, to) {
+          if (to == null) return _change(() => sheet.drop(id));
+          if (sheet.xi.contains(id) || _fits(sheet, id)) _change(() => sheet.put(id, to));
+        },
+        swap: (id, place) {
+          if (!_fits(sheet, id, swap: true)) return;
+          _change(() {
+            sheet.drop(sheet.xi[place]);
+            sheet.put(id, place);
+          });
+        },
+      ),
+    );
+  }
+
+  Fitness? _state(String id) => widget.states.where((c) => c.player == id).firstOrNull;
+
+  /// Whether a reserve can come in, and says why not.
+  bool _fits(Sheet11 sheet, String id, {bool swap = false}) {
+    final injury = _state(id)?.injury;
+    if (injury != null) {
+      say(context, '${context.session.players[id]!.name} cannot play: ${injury.toLowerCase()}.');
+    } else if (!swap && sheet.xi.length >= Sheet11.most) {
+      say(context, 'The eleven is full. Take somebody out first.');
+    } else {
+      return true;
+    }
+    return false;
+  }
+
+  (Widget, List<Widget>) _man(Sheet11 sheet, Player p, int? place) {
+    final state = _state(p.id), plays = sheet.xi.contains(p.id);
+    void more() => openSheet<void>(context, _options(sheet, p, plays)).ignore();
+    final tags = [
+      for (final MapEntry(:key, :value) in _roles.entries)
+        if (sheet.leaders[key] == p.id) Tag(value.$2, color: Shade.dark),
+      if (sheet.impact.contains(p.id)) const Tag('Impact'),
+      if (sheet.j['substitute'] == p.id) const Tag('Sub'),
+      if (state?.injury != null) const Tag('Hurt', color: Tone.dangerFill),
+    ];
+    final fit = state == null ? null : '${state.fitness.round()}%';
+    return (
+      PlannedRow(
+        p,
+        place,
+        narrow: true,
+        about: tags.isNotEmpty ? '' : fit ?? p.nation,
+        tags: [
+          ...tags,
+          if (fit != null && tags.isNotEmpty) Text(fit, style: sandText.copyWith(fontSize: 13)),
+        ],
+        onTap: plays
+            ? more
+            : () {
+                if (_fits(sheet, p.id)) _change(() => sheet.add(p.id));
+              },
+      ),
+      [
+        IconButton(
+          style: IconButton.styleFrom(fixedSize: const Size(Movable.grip, 48), padding: EdgeInsets.zero),
+          tooltip: plays ? 'Take ${p.name} out of the XI' : 'More about ${p.name}',
+          icon: Icon(plays ? Icons.close : Icons.more_horiz, color: Shade.dark),
+          onPressed: plays ? () => _change(() => sheet.drop(p.id)) : more,
+        ),
+      ],
+    );
+  }
+
+  Widget _options(Sheet11 sheet, Player p, bool plays) => Builder(
+    builder: (context) {
+      Widget option(String text, void Function() what, {bool on = false, String? about}) => Way(
+        text,
+        () {
+          _change(what);
+          Navigator.pop(context);
+        },
+        about: about,
+        end: on ? chosenMark : const SizedBox(),
+      );
+      final state = widget.states.where((c) => c.player == p.id).firstOrNull;
+      return Sheet(p.name, [
+        if (state != null)
+          Text('${state.fitness.round()}% ${state.band.toLowerCase()}, ${(state.injury ?? state.form).toLowerCase()}', style: seaText),
+        Column(
+          children: [
+            if (plays) ...[
+              for (final MapEntry(:key, :value) in _roles.entries)
+                option(value.$1, () => sheet.lead(key, p.id), on: sheet.leaders[key] == p.id),
+              option('Take out of the XI', () => sheet.drop(p.id)),
+            ] else ...[
+              Way('Put in the XI', () {
+                Navigator.pop(context);
+                if (_fits(sheet, p.id)) _change(() => sheet.add(p.id));
+              }, end: const SizedBox()),
+              if (widget.impact)
+                option(
+                  'Impact Player candidate',
+                  () => sheet.impact.contains(p.id) ? sheet.impact.remove(p.id) : sheet.impact.add(p.id),
+                  on: sheet.impact.contains(p.id),
+                  about: 'Up to four, and one of them can come in during the match',
+                ),
+              option(
+                'Substitute fielder',
+                () => sheet.j['substitute'] = p.id,
+                on: sheet.j['substitute'] == p.id,
+                about: 'Fields when somebody is hurt',
+              ),
+            ],
+            Way('Ratings and record', () => showPlayer(context, p)),
+          ],
+        ),
+        if (widget.bySkill && plays && state != null && state.training.isNotEmpty) _skill(sheet, p, state),
+        if (widget.states.isNotEmpty && !widget.bySkill)
+          const Text(
+            'Extra training improves ratings for good and costs fitness: light 0.5%, standard 1%, intense 3%. Up to four players.',
+            style: seaText,
+          ),
+        if (widget.states.isNotEmpty && !widget.bySkill)
+          SegmentedButton<String?>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: null, label: Text('None')),
+              ..._loads,
+            ],
+            selected: {sheet.load(p.id)},
+            onSelectionChanged: (s) {
+              _change(() => sheet.train(p.id, s.first));
+              Navigator.pop(context);
+            },
+          ),
+      ]);
+    },
+  );
+
+  static const _loads = [
+    ButtonSegment(value: 'light', label: Text('Light')),
+    ButtonSegment(value: 'standard', label: Text('Standard')),
+    ButtonSegment(value: 'intensive', label: Text('Intense')),
+  ];
+
+  Widget _skill(Sheet11 sheet, Player p, Fitness state) => StatefulBuilder(
+    builder: (context, redraw) {
+      final skill = sheet.skill(p.id), load = sheet.load(p.id);
+      void train(String? load, String? skill) {
+        _change(() => sheet.train(p.id, load, skill));
+        redraw(() {});
+      }
+
+      String won(Json t) => '+${t['points']} and ${(t['progress'] * 100).floor()}% of the next point';
+      final now = state.training.where((t) => t['skill'] == skill).firstOrNull;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          Pick<String?>(
+            skill,
+            {
+              null: 'No training',
+              for (final String s in {for (final t in state.training) t['skill'], ?skill}) s: skillNames[s] ?? s,
+            },
+            (s) => train(s == null ? null : load ?? 'standard', s),
+            label: 'Skill to train before the match',
+            notes: {
+              for (final t in state.training)
+                if (t['points'] > 0 || t['progress'] > 0) t['skill']: won(t),
+            },
+          ),
+          if (now != null)
+            Column(
+              children: [
+                for (final Json l in now['loads'] as List)
+                  Way(
+                    const {'light': 'Light', 'standard': 'Standard', 'intensive': 'Intense'}[l['load']]!,
+                    () => train(l['load'], skill),
+                    about: 'Brings it to ${won(l)}\nCosts ${(l['costs'] as num).toStringAsFixed(1)} fitness',
+                    end: l['load'] == load ? chosenMark : const SizedBox(),
+                  ),
+              ],
+            ),
+          const Text('Up to four of the eleven. Tired players learn less. It costs the fitness after the match.', style: seaText),
+        ],
+      );
+    },
+  );
+}

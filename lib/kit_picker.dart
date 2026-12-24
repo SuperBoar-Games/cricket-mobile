@@ -1,0 +1,160 @@
+/// The grid from which a team takes its two jerseys and its emblem.
+library;
+
+import 'dart:math';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'kit.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+typedef Kit = ({String jersey, String? backup, String emblem});
+
+/// Any emblem to begin with, one that is not [worn] while there is such.
+String someEmblem([Set<String> worn = const {}]) {
+  final free = [...emblems.keys.where((e) => !worn.contains(e))], from = free.isEmpty ? [...emblems.keys] : free;
+  return from[Random().nextInt(from.length)];
+}
+
+enum _Part { jersey, backup, emblem }
+
+/// A sliver, for the end of a form.
+class KitPicker extends StatefulWidget {
+  const KitPicker(this.kit, this.change, {super.key, this.worn = const {}, this.both = false});
+  final Kit kit;
+  final void Function(Kit) change;
+
+  /// Jerseys of other teams.
+  final Set<String> worn;
+
+  /// The backup is not left out.
+  final bool both;
+
+  @override
+  State<KitPicker> createState() => _KitPickerState();
+}
+
+class _KitPickerState extends State<KitPicker> {
+  var _part = _Part.jersey;
+
+  void _pick(String id) {
+    final k = widget.kit;
+    widget.change(switch (_part) {
+      _Part.jersey => (
+        jersey: id,
+        backup: k.backup != id
+            ? k.backup
+            : widget.both
+            ? k.jersey
+            : null,
+        emblem: k.emblem,
+      ),
+      _Part.backup => (jersey: k.jersey, backup: k.backup == id && !widget.both ? null : id, emblem: k.emblem),
+      _Part.emblem => (jersey: k.jersey, backup: k.backup, emblem: id),
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kit = widget.kit, emblem = _part == _Part.emblem;
+    final names = (emblem ? emblems : jerseys).keys.toList(), colours = Theme.of(context).colorScheme;
+    final picked = switch (_part) {
+      _Part.jersey => kit.jersey,
+      _Part.backup => kit.backup,
+      _Part.emblem => kit.emblem,
+    };
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          sliver: SliverList.list(
+            children: [
+              SegmentedButton(
+                showSelectedIcon: false,
+                segments: [
+                  for (final (part, name) in const [(_Part.jersey, 'Jersey'), (_Part.backup, 'Away'), (_Part.emblem, 'Emblem')])
+                    ButtonSegment(
+                      value: part,
+                      label: FittedBox(fit: BoxFit.scaleDown, child: Text(name)),
+                    ),
+                ],
+                selected: {_part},
+                onSelectionChanged: (s) => setState(() => _part = s.first),
+              ),
+              if (_part == _Part.backup)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    widget.both
+                        ? 'Worn when the other team looks like yours.'
+                        : 'With an away jersey you can share your jersey with another team that has one. Tap it again to go without.',
+                    style: small.copyWith(color: colours.onSurfaceVariant),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 96,
+              mainAxisExtent: 78 + MediaQuery.textScalerOf(context).scale(16),
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
+            ),
+            itemCount: names.length,
+            itemBuilder: (_, i) {
+              final id = names[i], on = id == picked, main = _part == _Part.backup && id == kit.jersey;
+              final note = emblem
+                  ? id
+                  : widget.worn.contains(id)
+                  ? 'Worn'
+                  : main
+                  ? 'Main'
+                  : '';
+              return Semantics(
+                button: true,
+                selected: on,
+                label: emblem ? null : jerseys[id]!.name,
+                child: Material(
+                  color: Around.of(context).menu,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: on ? BorderSide(color: colours.primary, width: 3) : BorderSide.none,
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: main ? null : () => _pick(id),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          spacing: 4,
+                          children: [
+                            if (emblem) Emblem(id, size: 52) else Shirt(id, null, size: note.isEmpty ? 68 : 56),
+                            if (note.isNotEmpty) Text(note, style: tiny.copyWith(color: colours.onSurface)),
+                          ],
+                        ),
+                        if (on)
+                          Align(
+                            alignment: Alignment.topRight,
+                            child: ColoredBox(
+                              color: colours.primary,
+                              child: Icon(Icons.check, size: 20, color: colours.onPrimary),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}

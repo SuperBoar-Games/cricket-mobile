@@ -1,0 +1,99 @@
+import AVFoundation
+import Flutter
+import PhotosUI
+import UIKit
+import UniformTypeIdentifiers
+
+/// Plays the short sounds, keeps the screen on during an auction, and lets the player choose a picture.
+@main
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, PHPickerViewControllerDelegate {
+  private var sounds: [String: AVAudioPlayer] = [:]
+  private var seaWanted = false
+  private var picked: FlutterResult?
+
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "phone") else { return }
+    FlutterMethodChannel(name: "cricket/phone", binaryMessenger: registrar.messenger())
+      .setMethodCallHandler { [weak self] call, result in
+        switch call.method {
+        case "play": self?.play(call.arguments as! String, registrar)
+        case "load": (call.arguments as! [String]).forEach { self?.load($0, registrar) }
+        case "sea": self?.moveSea(call.arguments as! Bool, registrar)
+        case "awake": UIApplication.shared.isIdleTimerDisabled = call.arguments as! Bool
+        case "browse": URL(string: call.arguments as! String).map { UIApplication.shared.open($0) }
+        case "picture": self?.pick(result, registrar); return
+        case "about": result(Self.about()); return
+        default: break
+        }
+        result(nil)
+      }
+  }
+
+  private static func about() -> [String] {
+    let app = ["CFBundleShortVersionString", "CFBundleVersion"].map { Bundle.main.object(forInfoDictionaryKey: $0) as? String ?? "?" }
+    let phone = UIDevice.current
+    return ["\(app[0]) (\(app[1]))", "\(phone.model), \(phone.systemName) \(phone.systemVersion)"]
+  }
+
+  private func pick(_ result: @escaping FlutterResult, _ registrar: FlutterPluginRegistrar) {
+    guard let page = registrar.viewController else { return result(nil) }
+    picked?(nil)
+    picked = result
+    var wanted = PHPickerConfiguration()
+    wanted.filter = .images
+    let chooser = PHPickerViewController(configuration: wanted)
+    chooser.delegate = self
+    chooser.isModalInPresentation = true
+    page.present(chooser, animated: true)
+  }
+
+  func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+    picker.dismiss(animated: true)
+    let result = picked
+    picked = nil
+    guard let item = results.first?.itemProvider else { result?(nil); return }
+    _ = item.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
+      DispatchQueue.main.async { result?(data.map { FlutterStandardTypedData(bytes: $0) }) }
+    }
+  }
+
+  @discardableResult
+  private func load(_ name: String, _ registrar: FlutterPluginRegistrar) -> AVAudioPlayer? {
+    if let player = sounds[name] { return player }
+    if sounds.isEmpty {
+      // Heard beside the person's own music, and silent when the phone is.
+      try? AVAudioSession.sharedInstance().setCategory(.ambient)
+    }
+    let urls = ["m4a", "wav"].lazy.compactMap {
+      Bundle.main.url(forResource: registrar.lookupKey(forAsset: "assets/sounds/\(name).\($0)"), withExtension: nil)
+    }
+    guard let url = urls.first, let player = try? AVAudioPlayer(contentsOf: url) else { return nil }
+    player.prepareToPlay()
+    sounds[name] = player
+    return player
+  }
+
+  private func play(_ name: String, _ registrar: FlutterPluginRegistrar) {
+    guard let player = load(name, registrar) else { return }
+    player.currentTime = 0
+    player.play()
+  }
+
+  /// Brings the waves in or takes them away, softly. They keep their place meanwhile.
+  private func moveSea(_ on: Bool, _ registrar: FlutterPluginRegistrar) {
+    seaWanted = on
+    guard let sea = load("home", registrar) else { return }
+    if on && !sea.isPlaying {
+      sea.numberOfLoops = -1
+      sea.volume = 0
+      sea.play()
+    }
+    sea.setVolume(on ? 1 : 0, fadeDuration: on ? 1.5 : 0.25)
+    if !on {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+        if self?.seaWanted == false { sea.pause() }
+      }
+    }
+  }
+}

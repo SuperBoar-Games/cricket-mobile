@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ic_foreground.xml in one colour, which the launcher replaces. The seam is the gap between two halves of the ball. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:scaleX="1.125" android:scaleY="1.125" android:translateX="18" android:translateY="18">
+        <path android:pathData="M5.799,41h9M8.799,47h6" android:strokeColor="#FFFFFF" android:strokeLineCap="round" android:strokeWidth="2.7" />
+        <group android:translateX="3.6">
+            <path android:fillColor="#FFFFFF" android:pathData="M26,28.5a2.5,2.5 0,0 1,5 0v23a2.5,2.5 0,0 1,-5 0z" />
+            <group android:pivotX="36" android:pivotY="54" android:rotation="10">
+                <path android:fillColor="#FFFFFF" android:pathData="M33.5,27.5a2.5,2.5 0,0 1,5 0v24a2.5,2.5 0,0 1,-5 0z" />
+            </group>
+            <group android:pivotX="43.5" android:pivotY="54" android:rotation="4">
+                <path android:fillColor="#FFFFFF" android:pathData="M41,28.5a2.5,2.5 0,0 1,5 0v23a2.5,2.5 0,0 1,-5 0z" />
+            </group>
+            <group android:pivotX="27.5" android:pivotY="12.8" android:rotation="-40">
+                <path android:fillColor="#FFFFFF" android:pathData="M23.8,11h7.4a1.8,1.8 0,0 1,0 3.6h-7.4a1.8,1.8 0,0 1,0 -3.6z" />
+            </group>
+            <group android:pivotX="45.5" android:pivotY="16.8" android:rotation="18">
+                <path android:fillColor="#FFFFFF" android:pathData="M41.8,15h7.4a1.8,1.8 0,0 1,0 3.6h-7.4a1.8,1.8 0,0 1,0 -3.6z" />
+            </group>
+        </group>
+        <path android:fillColor="#FFFFFF" android:pathData="M28.90,43.83L28.83,43.00L28.61,42.03L28.25,41.09L27.84,40.36L27.36,39.69L26.67,38.96L26.01,38.44L25.26,37.98L25.21,39.06L25.13,39.88L24.86,41.50L24.61,42.52L24.38,43.28L23.81,44.75L23.09,46.18L22.68,46.86L22.09,47.73L21.07,49.01L20.51,49.62L19.74,50.38L20.45,50.60L21.27,50.75L22.10,50.80L22.93,50.75L23.75,50.60L24.55,50.34L25.30,50.00L26.01,49.56L26.67,49.04L27.25,48.44L27.75,47.78L28.17,47.06L28.50,46.29L28.73,45.49L28.87,44.67z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M23.56,37.36L22.43,37.21L21.77,37.21L21.27,37.25L20.61,37.37L20.13,37.49L19.65,37.66L19.04,37.93L18.60,38.17L18.05,38.54L17.66,38.85L17.17,39.31L16.84,39.69L16.45,40.22L16.10,40.79L15.88,41.24L15.70,41.71L15.50,42.35L15.40,42.84L15.32,43.50L15.30,44.00L15.33,44.67L15.40,45.16L15.55,45.81L15.75,46.45L15.95,46.91L16.18,47.35L16.54,47.92L16.84,48.31L17.29,48.81L17.66,49.15L18.14,49.53L18.74,48.98L19.46,48.25L19.95,47.69L20.57,46.93L20.99,46.34L21.50,45.54L21.95,44.71L22.35,43.85L22.69,42.97L22.97,42.07L23.20,41.14L23.34,40.42L23.49,39.19L23.55,38.18z" />
+    </group>
+</vector>

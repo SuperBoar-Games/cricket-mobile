@@ -1,0 +1,207 @@
+/// The team's name, home ground, jerseys and emblem: of a team in a cup, and of the one kept for the Gully Cup seasons.
+library;
+
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'cup.dart';
+import 'frame.dart';
+import 'kit.dart';
+import 'kit_picker.dart';
+import 'models.dart';
+import 'room.dart';
+import 'scene.dart';
+import 'session.dart';
+import 'widgets.dart';
+
+/// The page of a team in a cup.
+class TeamForm extends StatelessWidget {
+  const TeamForm(this.room, {super.key, this.code});
+  final Room room;
+  final String? code;
+
+  @override
+  Widget build(BuildContext context) {
+    final own = room.own, others = room.cup.teams.where((t) => t.id != own?.id);
+    return ScenePage(
+      title: own == null ? 'Register your team' : 'Change your team',
+      about: room.cup.name,
+      actions: const [],
+      body: _Form(
+        own: own,
+        kit: () => (
+          jersey: jerseys.keys.firstWhere((id) => others.every((t) => t.jersey != id), orElse: () => jerseys.keys.first),
+          backup: null,
+          emblem: someEmblem({for (final t in others) t.emblem}),
+        ),
+        worn: {for (final t in others) t.jersey},
+        button: own == null ? 'Register team' : 'Save team',
+        save: (team) async {
+          await room.act('team', 'PUT', 'team', {...team, 'code': ?code});
+          if (context.mounted) Navigator.pop(context);
+        },
+      ),
+    );
+  }
+}
+
+/// The team that enters every Gully Cup season, which stays from one to the next.
+class KeptTeam extends StatelessWidget {
+  const KeptTeam({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      Fetch('/v1/team', version: Visit.of(context), around: (blank) => Beach(child: blank), (context, answer, again) {
+        final Json? team = answer['team'];
+        return _Form(
+          // The same team asked for again keeps what is typed.
+          key: ValueKey(jsonEncode(team)),
+          head: SandHead('My team', aside: Text(team == null ? 'It plays in every season' : count(team['trophies'], 'trophy', 'trophies'))),
+          own: team == null ? null : Team(team),
+          kit: () => (jersey: 'mantas', backup: 'outlaws', emblem: someEmblem()),
+          both: true,
+          button: 'Save team',
+          save: (team) async {
+            await context.session.api.call('PUT', '/v1/team', body: team);
+            if (!context.mounted) return;
+            say(context, 'Team saved');
+            await again();
+          },
+        );
+      });
+}
+
+class _Form extends StatefulWidget {
+  const _Form({
+    super.key,
+    required this.own,
+    required this.kit,
+    required this.button,
+    required this.save,
+    this.head,
+    this.worn = const {},
+    this.both = false,
+  });
+  final Team? own;
+
+  /// What a new team begins with.
+  final Kit Function() kit;
+  final String button;
+  final Future<void> Function(Json team) save;
+  final Widget? head;
+
+  /// As in [KitPicker].
+  final Set<String> worn;
+  final bool both;
+
+  @override
+  State<_Form> createState() => _FormState();
+}
+
+class _FormState extends State<_Form> {
+  late final _name = TextEditingController(text: widget.own?.name);
+  late String? _ground = widget.own?.ground;
+  late String _pitch = widget.own?.pitch ?? 'sporting';
+  late int? _climate = widget.own?.j['climate'];
+  late Kit _kit = switch (widget.own) {
+    null => widget.kit(),
+    final own => (jersey: own.jersey, backup: own.backupJersey, emblem: own.emblem),
+  };
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() => widget.save({
+    'name': _name.text.trim(),
+    'pitch': _pitch,
+    'ground': _ground ?? '',
+    'jersey': _kit.jersey,
+    'backupJersey': _kit.backup,
+    'emblem': _kit.emblem,
+    'climate': ?_climate,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    // A home ground of the player's own, made in the web game, is kept.
+    final known = grounds.any((g) => g.name == _ground);
+    return Footed(
+      foot: Go(widget.button, _save),
+      child: Beach(
+        child: CustomScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+              sliver: SliverList.list(
+                children: [
+                  if (widget.head != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: widget.head),
+                  SandCard([
+                    Row(
+                      spacing: 16,
+                      children: [
+                        Shirt(_kit.jersey, _kit.emblem, size: largeText(context) ? 56 : 104),
+                        Expanded(
+                          child: TextField(
+                            controller: _name,
+                            maxLength: 30,
+                            textCapitalization: TextCapitalization.words,
+                            decoration: const InputDecoration(hintText: 'Team name', counterText: ''),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Pick<String?>(
+                      _ground,
+                      {
+                        if (_ground == null) null: 'Not chosen yet' else if (!known) _ground: _ground!,
+                        for (final g in grounds) g.name: g.name,
+                      },
+                      (name) => setState(() {
+                        _ground = name;
+                        for (final g in grounds) {
+                          if (g.name == name) _pitch = g.pitch;
+                        }
+                      }),
+                      label: _ground == null ? 'Home ground' : 'Home ground, ${pitches[_pitch]!.$1.toLowerCase()}',
+                      notes: {for (final g in grounds) g.name: '${g.place}. ${pitches[g.pitch]!.$1}. ${pitches[g.pitch]!.$2}'},
+                    ),
+                    const SizedBox(height: 16),
+                    ClimatePick(_climate, (c) => setState(() => _climate = c), none: 'Decided by the team’s name'),
+                    const SizedBox(height: 6),
+                  ]),
+                ],
+              ),
+            ),
+            KitPicker(_kit, (kit) => setState(() => _kit = kit), worn: widget.worn, both: widget.both),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One of the server's climates. [none] is what an empty choice means.
+class ClimatePick extends StatelessWidget {
+  const ClimatePick(this.climate, this.pick, {super.key, required this.none});
+  final int? climate;
+  final void Function(int?) pick;
+  final String none;
+
+  @override
+  Widget build(BuildContext context) => Fetch('/v1/climates', (context, answer, _) {
+    final all = (answer['climates'] as List).cast<Json>();
+    return Pick<int?>(
+      climate,
+      {if (climate == null) null: none, for (final c in all) c['id'] as int: c['label']},
+      pick,
+      label: 'Climate at home',
+      notes: {for (final c in all) c['id'] as int: '${c['note']} ${((c['wetDays'] as num) * 100).round()}% rainy days.'},
+    );
+  });
+}

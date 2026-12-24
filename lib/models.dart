@@ -1,0 +1,574 @@
+/// Names for the fields of the server's JSON. Extension types cost nothing at run time and copy nothing.
+library;
+
+typedef Json = Map<String, dynamic>;
+
+List<T> _list<T>(Object? value) => (value as List? ?? const []).cast<T>();
+DateTime? _time(Object? value) => value == null ? null : DateTime.parse(value as String).toLocal();
+
+/// What the server lets the person do to one thing, and why not.
+bool _can(Json j, String action) => j['actions']?[action]?['allowed'] ?? false;
+String? _why(Json j, String action) => j['actions']?[action]?['reason'];
+
+extension type const User(Json j) implements Object {
+  int get id => j['id'];
+  String get name => j['name'];
+}
+
+extension type const Player(Json j) implements Object {
+  String get id => j['id'];
+  String get name => j['name'];
+  String get nation => j['nation'];
+  String get role => j['role'];
+  bool get overseas => j['overseas'];
+  bool get capped => j['capped'];
+  int get age => j['age'];
+  int get basePrice => j['basePrice'];
+  int get set => j['set'];
+  Json get details => j['details'];
+  Json get bat => details['bat'];
+  Json? get bowl => details['bowl'];
+  Json? get career => details['career'];
+  String get plays => details['plays'] ?? '';
+  String get phase => details['phase'] ?? '';
+  bool get leftHanded => details['leftHanded'] ?? false;
+  int? get shirt => details['shirt'];
+  bool get spins => bowl?['style'] == 'spin';
+
+  static const kinds = ['Batters', 'Wicketkeepers', 'All-rounders', 'Fast bowlers', 'Spin bowlers'];
+  int get kind => switch (role) {
+    'Keeper' => 1,
+    'All-rounder' => 2,
+    'Bowler' => spins ? 4 : 3,
+    _ => 0,
+  };
+}
+
+extension type const Purchase(Json j) implements Object {
+  String get player => j['player'];
+  int get price => j['price'];
+}
+
+extension type const Team(Json j) implements Object {
+  int get id => j['id'];
+  String get name => j['name'];
+  String? get manager => j['manager'];
+  bool get computer => manager == null;
+
+  /// Who runs it: a person, or the computer under the name of a manager of its own.
+  String get runner => manager ?? (j['character'] == null ? 'Computer' : '${j['character']['manager']}, computer');
+
+  /// How a computer team plays, where it has a character.
+  Json? get character => j['character'];
+  int get left => j['left'];
+  int get players => j['players'];
+  bool get doneBuying => j['doneBuying'];
+  bool get squadIsFull => j['squadIsFull'];
+  String get pitch => j['pitch'];
+  String get ground => j['ground'];
+  String get jersey => j['jersey'];
+  String? get backupJersey => j['backupJersey'];
+  String get emblem => j['emblem'];
+  bool get ready => j['ready'];
+  List<Purchase> get squad => _list(j['squad']);
+  Json? get needs => j['needs'];
+  int get climate => j['climate'];
+  bool get auctionOk => j['auctionOk'] ?? false;
+  String? get slogan => j['slogan'];
+  String? get statement => j['statement'];
+  bool get signed => j['signed'] ?? false;
+  DateTime? get signedAt => _time(j['signedAt']);
+
+  /// The highest bid that still lets it complete its squad, 0 when it can buy nobody.
+  int? get mostToBid => j['mostToBid'];
+  bool get removed => j['removed'] ?? false;
+}
+
+extension type const Result(Json j) implements Object {
+  String get player => j['player'];
+  int? get team => j['team'];
+  int? get price => j['price'];
+}
+
+extension type const Bid(Json j) implements Object {
+  int get team => j['team'];
+  int? get price => j['price'];
+}
+
+extension type const Lot(Json j) implements Object {
+  String get phase => j['phase'];
+  int get round => j['round'];
+  bool get accelerated => j['accelerated'];
+  Json? get set => j['set'];
+  String? get player => j['player'];
+  int? get price => j['price'];
+  int? get leader => j['leader'];
+  int? get nextBid => j['nextBid'];
+  DateTime? get endsAt => _time(j['endsAt']);
+  int? get pausedLeftMs => j['pausedLeftMs'];
+  bool get paused => j['paused'];
+  String? get problem => j['problem'];
+  List<Bid> get bids => _list(j['bids']);
+  List<int> get passed => _list(j['passed']);
+  List<int> get waitingFor => _list(j['waitingFor']);
+  int get bidMs => j['bidMs'];
+  int get breakMs => j['breakMs'];
+  List<String> get coming => _list(j['coming']);
+  List<String> get unsold => _list(j['unsold']);
+}
+
+extension type const Cup(Json j) implements Object {
+  int get id => j['id'];
+  String get name => j['name'];
+  String get status => j['status'];
+  User? get organiser => j['organiser'];
+  int get size => j['size'];
+  bool get private => j['private'];
+  bool get fillComputers => j['fillComputers'];
+  int get minPlayers => j['minPlayers'];
+  int get maxPlayers => j['maxPlayers'];
+  int get maxOverseas => j['maxOverseas'];
+  List<Team> get teams => _list(j['teams']);
+  Lot? get auction => j['auction'];
+  List<Result> get results => _list(j['results']);
+  User? get coOrganiser => j['coOrganiser'];
+  bool get impactPlayer => j['impactPlayer'] ?? false;
+  bool get powerSurge => j['powerSurge'] ?? false;
+  DateTime? get auctionAt => _time(j['auctionAt']);
+  DateTime? get tradingEndsAt => _time(j['tradingEndsAt']);
+  List<Exchange> get trades => _list(j['trades']);
+  List<Round> get rounds => _list(j['rounds']);
+  List<Fixture> get fixtures => _list(j['fixtures']);
+  List<Standing> get table => _list(j['table']);
+  int? get champion => j['champion'];
+
+  /// Players that are not in the common pool.
+  bool get ownPlayers => j['ownPlayers'] ?? false;
+
+  /// Training improves one skill at a time.
+  bool get skillTraining => j['skillTraining'] ?? false;
+
+  /// Part of the Gullyverse.
+  bool get gullyverse => j['competition'] == 'glory' || j['competition'] == 'immortal';
+
+  Team? team(int? id) {
+    for (final t in teams) {
+      if (t.id == id) return t;
+    }
+    return null;
+  }
+}
+
+/// What the server says about the person looking at a cup, and what they may do in it.
+extension type const You(Json j) implements Object {
+  int? get team => j['team'];
+  bool get organiser => j['organiser'];
+  String? get code => j['code'];
+  String? get watchCode => j['watchCode'];
+  List<String> get invited => _list(j['invited']);
+  bool can(String action) => _can(j, action);
+  String? why(String action) => _why(j, action);
+  List<Offer> get trades => _list(j['trades']);
+
+  /// What an organiser may do about a team.
+  Managed managed(int team) => Managed(j['teams']?['$team'] ?? const <String, dynamic>{});
+  int? get autoBidLimit => j['auction']?['autoBidLimit'];
+  int get extraTimesLeft => j['auction']?['extraTimesLeft'] ?? 0;
+  List<String>? get nominated => (j['auction']?['nominated'] as List?)?.cast();
+  int get nominateLeast => j['auction']?['nominateLeast'] ?? 0;
+  int get nominateMost => j['auction']?['nominateMost'] ?? 0;
+}
+
+extension type const Managed(Json j) implements Object {
+  String? get handoverCode => j['handoverCode'];
+  bool can(String action) => _can(j, action);
+}
+
+// ---------- Trades ----------
+
+/// A trade that was made.
+extension type const Exchange(Json j) implements Object {
+  int get from => j['from'];
+  int get to => j['to'];
+  List<String> get gave => _list(j['gave']);
+  List<String> get got => _list(j['got']);
+}
+
+extension type const Terms(Json j) implements Object {
+  int get by => j['by'];
+
+  /// Players of the team that made the offer, and of the other.
+  List<String> get from => _list(j['from']);
+  List<String> get to => _list(j['to']);
+  String get message => j['message'];
+}
+
+extension type const Offer(Json j) implements Object {
+  int get id => j['id'];
+  int get from => j['from'];
+  int get to => j['to'];
+  String get status => j['status'];
+  int get version => j['version'];
+  List<Terms> get terms => _list(j['terms']);
+  bool can(String action) => _can(j, action);
+  String? why(String action) => _why(j, action);
+}
+
+// ---------- The league ----------
+
+extension type const Round(Json j) implements Object {
+  int get round => j['round'];
+  String get stage => j['stage'];
+  DateTime? get startsAt => _time(j['startsAt']);
+  bool get open => j['open'];
+}
+
+extension type const Fixture(Json j) implements Object {
+  int get id => j['id'];
+  String get stage => j['stage'];
+  int get round => j['round'];
+  bool get day => j['slot'] == 'day';
+  int get home => j['home'];
+  int get away => j['away'];
+  int get host => j['host'];
+  String get ground => j['ground'];
+  String get pitch => j['pitch'];
+  int? get strip => j['strip'];
+  DateTime? get startsAt => _time(j['startsAt']);
+  DateTime? get startedAt => _time(j['startedAt']);
+
+  /// When the server plays it if nobody starts it, in a cup without an organiser.
+  DateTime? get playsAt => _time(j['playsAt']);
+
+  /// The latest time it can be moved to, or null.
+  DateTime? get movesUntil => _time(j['movesUntil']);
+
+  /// The number of the match played for it, once both managers were in.
+  int? get match => j['match'];
+  int? get askedBy => j['proposal']?['team'];
+  DateTime? get askedFor => _time(j['proposal']?['at']);
+  Score? get result => j['result'];
+  bool has(int? team) => team != null && (home == team || away == team);
+}
+
+/// "163/7 (20)", and "163 (18.3)" for a side that is all out.
+String total(int runs, int wickets, int balls, bool allOut) =>
+    '$runs${allOut ? '' : '/$wickets'} (${balls ~/ 6}${balls % 6 == 0 ? '' : '.${balls % 6}'})';
+
+extension type const Score(Json j) implements Object {
+  int? get winner => j['winner'];
+  String get text => j['text'];
+  bool get played => !(j['abandoned'] ?? false) && !(j['awarded'] ?? false);
+
+  /// Of the home side at 0 and the away side at 1.
+  String side(int i) => total(j['runs'][i], j['wickets'][i], j['balls'][i], j['allOut']?[i] ?? false);
+}
+
+extension type const Standing(Json j) implements Object {
+  int get team => j['team'];
+  int get played => j['played'];
+  int get won => j['won'];
+  int get lost => j['lost'];
+  int get noResult => j['noResult'];
+  int get points => j['points'];
+  double get netRunRate => (j['netRunRate'] as num).toDouble();
+  List<String> get form => _list(j['form']);
+  String get place => j['place'];
+}
+
+/// Everything a manager needs before a match.
+extension type const Preparation(Json j) implements Object {
+  Fixture get fixture => Fixture(j['fixture']);
+  Ground get ground => Ground(j['ground']);
+  Json get forecast => j['forecast'];
+  Json? get report => j['report'];
+  List<Condition> get teams => _list(j['teams']);
+  Json get _you => j['you'];
+  int? get team => _you['team'];
+
+  /// Who can play.
+  List<String> get players => _list(_you['players']);
+  Json? get draft => _you['draft'];
+  Json? get saved => _you['saved'];
+  Json? get previous => _you['previous'];
+  List<Json> get swaps => _list(_you['swaps']);
+  bool can(String action) => _can(_you, action);
+  String? why(String action) => _why(_you, action);
+
+  /// The moment that the reason names in UTC.
+  DateTime? whyAt(String action) => _time(_you['actions']?[action]?['at']);
+}
+
+extension type const Condition(Json j) implements Object {
+  int get team => j['team'];
+  String get morale => j['morale']['text'];
+  List<String> get lifts => _list(j['lifts']);
+  List<Fitness> get players => _list(j['players']);
+}
+
+extension type const Fitness(Json j) implements Object {
+  String get player => j['player'];
+  num get fitness => j['fitness'];
+  String get band => j['band']['name'];
+  String get form => j['form'];
+  String? get injury => j['injury']?['text'];
+  num get batting => j['batting'];
+  num get bowling => j['bowling'];
+
+  /// Where training improves one skill at a time: those this player can train now, how far each is, and what each load brings.
+  List<Json> get training => _list(j['training']);
+}
+
+/// The words for them.
+const skillNames = {
+  'timing': 'Timing',
+  'power': 'Power',
+  'control': 'Control',
+  'variations': 'Variations',
+  'catching': 'Catching',
+  'ground': 'Ground fielding',
+};
+
+extension type const Ground(Json j) implements Object {
+  int get team => j['team'];
+  String get name => j['name'];
+  int get climate => j['climate'];
+
+  /// The rope in metres from the middle, at equal angles.
+  List<num> get edge => _list(j['shape']['edge']);
+  num get altitude => j['shape']['altitude'];
+  num get outfield => j['shape']['outfield'];
+  List<Strip> get strips => _list(j['strips']);
+  List<String> get attributeNames => _list(j['attributeNames']);
+  bool get curatorChooses => j['curatorChooses'];
+  Json? get record => j['record'];
+}
+
+extension type const Strip(Json j) implements Object {
+  int get id => j['id'];
+  String get type => j['type'];
+  String get soil => j['soil'];
+  bool get soilFixed => j['soilFixed'];
+  num get condition => j['condition'];
+  bool get reserved => j['reserved'];
+  bool get usable => j['usable'];
+  bool get warning => j['warning'];
+  List<num> get attributes => _list(j['attributes']);
+}
+
+// ---------- The Gullyverse ----------
+
+/// What does not change: the regions, the divisions and the rules that are numbers.
+extension type const World(Json j) implements Object {
+  List<Region> get regions => _list(j['regions']);
+
+  /// Their names, the first division first.
+  List<String> get divisions => _list(j['divisions']);
+  List<String> get philosophies => _list(j['philosophies']);
+  List<String> get difficulties => _list(j['difficulties']);
+  int get groupSize => j['groupSize'];
+  int get up => j['up'];
+  int get down => j['down'];
+  int get championsLeast => j['championsLeast'];
+  int get contract => j['contract'];
+  int get retiresAt => j['retiresAt'];
+  int get sloganMost => j['sloganMost'];
+  int get purse => j['purse'];
+  int get squadLeast => j['squadLeast'];
+  int get squadMost => j['squadMost'];
+  int get divisionMatches => j['divisionMatches'];
+  int get regionMatches => j['regionMatches'];
+  int get lastMatches => j['lastMatches'];
+
+  Region? region(String? id) => regions.where((r) => r.id == id).firstOrNull;
+}
+
+/// Which tournament a cup is.
+extension type const Competition(Json j) implements Object {
+  String get kind => j['kind'];
+  int? get division => j['division'];
+  String? get divisionName => j['divisionName'];
+  int? get cycle => j['cycle'];
+  String? get regionName => j['regionName'];
+  String? get level => j['difficulty'];
+  int? get attempt => j['attempt'];
+
+  /// What each place of the table leads to, the first one first.
+  List<String> get places => _list(j['places']);
+}
+
+/// How well the computer teams of a campaign play.
+const levels = {'contender': 'Contender', 'elite': 'Elite', 'legendary': 'Legendary', 'immortal': 'Immortal'};
+
+extension type const Region(Json j) implements Object {
+  String get id => j['id'];
+  String get name => j['name'];
+  String get tournament => j['tournament'];
+  String get champion => j['champion'];
+  String get manager => j['manager'];
+  String get personality => j['personality'];
+  String get philosophy => j['philosophy'];
+  String get slogan => j['slogan'];
+  String get crown => j['crown'];
+  String get pitch => j['pitch'];
+  int get climate => j['climate'];
+  String get culture => j['culture'];
+  String get history => j['history'];
+  List<String> get contenders => _list(j['contenders']);
+}
+
+/// Somebody's franchise with everything it has done.
+extension type const Career(Json j) implements Object {
+  Franchise? get franchise => j['franchise'];
+
+  /// The latest first.
+  List<Tournament> get tournaments => _list(j['tournaments']);
+  Tournament? get glory => _now('glory');
+  Tournament? get immortal => _now('immortal');
+  List<String> get crowns => _list(j['crowns']);
+
+  /// Whether the last tournament, against all legendary franchises, was won.
+  bool get wonLast => tournaments.any((t) => t.kind == 'immortality' && t.champion);
+
+  /// Franchises waiting for a group of the same division, and since when this one does.
+  int get waiting => j['waiting']['division'];
+  DateTime? get since => _time(j['waiting']['since']);
+  int get champions => j['waiting']['champions'];
+  DateTime? get championsSince => _time(j['waiting']['championsSince']);
+  bool can(String action) => j['you'][action]?['allowed'] ?? false;
+  String why(String action) => j['you'][action]?['reason'] ?? '';
+
+  Tournament? _now(String mode) => tournaments.where((t) => t.cup == j['current'][mode]).firstOrNull;
+}
+
+extension type const Franchise(Json j) implements Object {
+  String get name => j['name'];
+  String get region => j['region'];
+  String get slogan => j['slogan'];
+  String get philosophy => j['philosophy'];
+  String get pitch => j['pitch'];
+  String get ground => j['ground'];
+  int? get climate => j['climate'];
+  String get jersey => j['jersey'];
+  String get backupJersey => j['backupJersey'];
+  String get emblem => j['emblem'];
+  int get division => j['division'];
+  int get bestDivision => j['bestDivision'];
+  int get season => j['season'];
+  String get title => j['title'];
+  List<Signed> get squad => _list(j['squad']);
+}
+
+/// A player of a franchise between two seasons.
+extension type const Signed(Json j) implements Player {
+  int get price => j['price'];
+  int get contractLeft => j['contractLeft'];
+  bool get kept => j['kept'];
+  Json get gains => j['gains'];
+  int? get misses => j['injury']?['misses'];
+}
+
+extension type const Tournament(Json j) implements Object {
+  int get cup => j['cup'];
+  String get name => j['name'];
+  String get status => j['status'];
+  String get kind => j['kind'];
+  int? get division => j['division'];
+  int? get cycle => j['cycle'];
+  String? get region => j['region'];
+  String? get difficulty => j['difficulty'];
+  DateTime? get finishedAt => _time(j['finishedAt']);
+  int? get rank => j['rank'];
+  int get played => j['played'];
+  int get won => j['won'];
+  bool get champion => j['champion'];
+  int? get nextDivision => j['nextDivision'];
+  String? get best => j['bestPlayer']?['name'];
+}
+
+extension type const Message(Json j) implements Object {
+  int get id => j['id'];
+  String get title => j['title'];
+  String get body => j['body'];
+  int? get cup => j['data']?['cup'];
+  int? get match => j['data']?['match'];
+
+  /// The moment that [body] names in UTC.
+  DateTime? get named => _time(j['data']?['at']);
+  DateTime get at => _time(j['createdAt'])!;
+  bool get read => j['read'];
+}
+
+extension type const CupSummary(Json j) implements Object {
+  int get id => j['id'];
+  String get name => j['name'];
+  String get status => j['status'];
+  String? get organiser => j['organiser'];
+  int get size => j['size'];
+  int get managers => j['managers'];
+  bool get private => j['private'];
+  bool get organising => j['organising'];
+  Json? get team => j['team'];
+  bool get yours => organising || team != null;
+}
+
+/// A match of yours in any cup, still to play or over.
+extension type const MyFixture(Json j) implements Object {
+  int get id => j['id'];
+  int get cup => j['cup']['id'];
+  String get cupName => j['cup']['name'];
+  String get stage => j['stage'];
+  int get round => j['round'];
+  DateTime? get startsAt => _time(j['startsAt']);
+  String get jersey => j['team']['jersey'];
+  String get emblem => j['team']['emblem'];
+  String get against => j['against'];
+
+  /// The jersey the other team wears in this match, and its emblem. An older server does not tell.
+  (String, String)? get rival => switch (j['rival']) {
+    {'jersey': final String jersey, 'emblem': final String emblem} => (jersey, emblem),
+    _ => null,
+  };
+
+  /// The match itself, once both managers were in.
+  int? get match => j['match'];
+
+  /// Who has to come before it can start: you, them, or nobody any more.
+  String? get waitingFor => j['waitingFor'];
+  bool get over => j['result'] != null;
+  String? get text => j['result']?['text'];
+  String? get outcome => j['result']?['outcome'];
+  bool get scorecard => j['result']?['scorecard'] ?? false;
+
+  /// Null without play, and from an older server.
+  ({String you, String them})? get score {
+    final Json? score = j['result']?['score'];
+    String of(Json s) => total(s['runs'], s['wickets'], s['balls'], s['allOut']);
+    return score == null ? null : (you: of(score['you']), them: of(score['them']));
+  }
+}
+
+/// How good a squad is next to the others of its cup, and to usual ones.
+extension type const SquadGrade(Json j) implements Object {
+  int get team => j['team'];
+  String get grade => j['grade'];
+  String get assessment => j['assessment'];
+
+  /// Out of 100.
+  num get rating => j['rating'];
+  int get place => j['place'];
+  List<({String name, int weight, int score})> get parts => [
+    for (final p in j['parts'] as List) (name: p['name'], weight: p['weight'], score: p['score']),
+  ];
+
+  /// The rating as the auction left the squad, for a team that has traded.
+  num? get beforeTrades => j['beforeTrades'];
+}
+
+extension type const ChatMessage(Json j) implements Object {
+  int get id => j['id'];
+  User get from => j['from'];
+  String get body => j['body'];
+  DateTime get sentAt => DateTime.parse(j['sentAt']).toLocal();
+  bool get removed => j['removed'];
+}

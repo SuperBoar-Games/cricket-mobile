@@ -1,0 +1,159 @@
+/// What belongs to this person: their franchise, their cups, followed live, and their matches. The home page and the matches
+/// share it.
+library;
+
+import 'package:flutter/widgets.dart';
+
+import 'game.dart';
+import 'models.dart';
+import 'room.dart';
+import 'session.dart';
+
+class Mine extends ChangeNotifier {
+  Mine(this.session) {
+    _life = AppLifecycleListener(onResume: load);
+    session.link.unread.addListener(load);
+    session.link.addListener(_back);
+  }
+
+  final Session session;
+  late final AppLifecycleListener _life;
+  static const _followed = 6, _shown = 3;
+
+  /// Null until the server has answered.
+  List<CupSummary>? cups;
+
+  /// The latest ones with their own page, the friendly ones among them.
+  List<Json> matches = const [];
+
+  /// How those stand that are being played, as last asked. They are not followed: to the server, whoever watches a match leads
+  /// their team there, and the assistant would not take over.
+  Map<int, String> scores = const {};
+
+  static bool isOn(Json match) => match['result'] == null && !const ['invited', 'finished', 'closed'].contains(match['status']);
+
+  /// In all your cups, the next one first. Null until the server has answered.
+  List<MyFixture>? toPlay;
+
+  /// The latest ones of all your cups.
+  List<MyFixture> results = const [];
+
+  /// Those with matches of yours, the finished ones too.
+  List<({int id, String name})> playedIn = const [];
+
+  /// Your franchise in the Gullyverse and its tournaments, known as soon as [cups] is.
+  Career? career;
+  World? world;
+  String? error;
+  int _asked = 0;
+  bool _over = false;
+
+  /// Your running cups, so that a bid or a trade shows at once and a cup opens without waiting.
+  final rooms = <int, Room>{};
+
+  void _back() {
+    if (error != null && !session.link.offline) load();
+  }
+
+  @override
+  void dispose() {
+    _over = true;
+    _life.dispose();
+    session.link.unread.removeListener(load);
+    session.link.removeListener(_back);
+    for (final r in rooms.values) {
+      r.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> load() async {
+    try {
+      await ask();
+    } on Exception catch (e) {
+      if (_over) return;
+      error = '$e';
+      notifyListeners();
+    }
+  }
+
+  /// Changes something in the Gullyverse, which answers with the whole career.
+  Future<Career> act(String method, String path, [Json? body]) async {
+    final now = Career(await session.api.call(method, '/v1/gullyverse/$path', body: body));
+    if (_over) return now;
+    career = now;
+    notifyListeners();
+    load().ignore();
+    return now;
+  }
+
+  Future<void> ask() async {
+    final asked = ++_asked;
+    Future<Json?> maybe(String path) async {
+      try {
+        return await session.api.call('GET', path);
+      } on Exception {
+        return null;
+      }
+    }
+
+    final more = Future.wait([
+      for (final path in ['matches', 'me/fixtures', 'me/results', if (world == null) 'gullyverse/world']) maybe('/v1/$path'),
+    ]);
+    final [Json answer, Json career] = await Future.wait<dynamic>([
+      session.api.call('GET', '/v1/cups?limit=50'),
+      session.api.call('GET', '/v1/gullyverse'),
+    ]);
+    final [played, coming, results, ...rest] = await more;
+    if (_over || asked != _asked || session.user == null) return;
+    cups = [for (final c in answer['cups'] as List) CupSummary(c)];
+    this.career = Career(career);
+    if (rest.firstOrNull case final got?) world = World(got);
+    for (final id in [..._tournaments, ...yours.where((c) => c.status != 'finished').take(_followed).map((c) => c.id)]) {
+      final known = rooms[id];
+      known == null
+          ? rooms[id] = (Room(session.api, session.link, id, me: session.user!.id)..addListener(notifyListeners))
+          : session.link.catchUp(known);
+    }
+    matches = (played?['matches'] as List?)?.cast() ?? matches;
+    if (coming != null) {
+      toPlay = (coming['fixtures'] as List).cast();
+      playedIn = [for (final c in (coming['cups'] as List).cast<Json>()) (id: c['id'], name: c['name'])];
+    }
+    this.results = (results?['results'] as List?)?.cast() ?? this.results;
+    error = null;
+    notifyListeners();
+    final on = matches.where(isOn).take(_shown).toList();
+    if (on.isEmpty && scores.isEmpty) return;
+    final states = await Future.wait([for (final m in on) maybe('/v1/matches/${m['id']}')]);
+    if (_over || asked != _asked) return;
+    scores = {
+      for (final (i, state) in states.indexed)
+        if (state == null) on[i]['id']: ?scores[on[i]['id']] else on[i]['id']: ?_score(Game(state)),
+    };
+    notifyListeners();
+  }
+
+  static String? _score(Game g) {
+    final card = g.play?.cards.lastOrNull;
+    return card == null ? null : '${card.batting == g.own ? 'You' : 'They'} ${card.score} (${oversText(card.balls)})';
+  }
+
+  /// Those of your franchise under way, which the list of cups leaves out.
+  List<int> get _tournaments => [
+    for (final t in [?career?.glory, ?career?.immortal])
+      if (t.status != 'finished') t.cup,
+  ];
+
+  List<CupSummary> get yours => [...?cups?.where((c) => c.yours)];
+
+  /// Cups of others with a free place, the one closest to full first.
+  List<CupSummary> get free =>
+      [...?cups?.where((c) => !c.yours && c.status == 'open' && c.managers < c.size)]
+        ..sort((a, b) => (a.size - a.managers) - (b.size - b.managers));
+
+  List<Room> get followed => [
+    for (final id in [..._tournaments, ...yours.map((c) => c.id)])
+      if (rooms[id] case final r? when r.loaded && session.knows(r.cup)) r,
+  ];
+}

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- tool/mark.svg without its tile. At this scale the tile would be the 72dp that a launcher shows, and all of it is in the safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:scaleX="1.125" android:scaleY="1.125" android:translateX="18" android:translateY="18">
+        <path android:pathData="M5.799,41h9M8.799,47h6" android:strokeColor="#FFFAF0" android:strokeLineCap="round" android:strokeWidth="2.7" />
+        <group android:translateX="3.6">
+            <path android:fillColor="#3A1838" android:pathData="M26,28.5a2.5,2.5 0,0 1,5 0v23a2.5,2.5 0,0 1,-5 0z" />
+            <group android:pivotX="36" android:pivotY="54" android:rotation="10">
+                <path android:fillColor="#3A1838" android:pathData="M33.5,27.5a2.5,2.5 0,0 1,5 0v24a2.5,2.5 0,0 1,-5 0z" />
+            </group>
+            <group android:pivotX="43.5" android:pivotY="54" android:rotation="4">
+                <path android:fillColor="#3A1838" android:pathData="M41,28.5a2.5,2.5 0,0 1,5 0v23a2.5,2.5 0,0 1,-5 0z" />
+            </group>
+            <group android:pivotX="27.5" android:pivotY="12.8" android:rotation="-40">
+                <path android:fillColor="#3A1838" android:pathData="M23.8,11h7.4a1.8,1.8 0,0 1,0 3.6h-7.4a1.8,1.8 0,0 1,0 -3.6z" />
+            </group>
+            <group android:pivotX="45.5" android:pivotY="16.8" android:rotation="18">
+                <path android:fillColor="#3A1838" android:pathData="M41.8,15h7.4a1.8,1.8 0,0 1,0 3.6h-7.4a1.8,1.8 0,0 1,0 -3.6z" />
+            </group>
+        </group>
+        <group android:translateX="22.099" android:translateY="44">
+            <path android:fillColor="#C4352C" android:pathData="M-6.8,0a6.8,6.8 0,1 1,13.6 0a6.8,6.8 0,1 1,-13.6 0z" />
+            <group android:rotation="24">
+                <clip-path android:pathData="M-6.8,0a6.8,6.8 0,1 1,13.6 0a6.8,6.8 0,1 1,-13.6 0z" />
+                <path android:pathData="M-0.816,-7.48Q2.856,0 -0.816,7.48" android:strokeColor="#FFFAF0" android:strokeLineCap="round" android:strokeWidth="1.7" />
+            </group>
+        </group>
+    </group>
+</vector>

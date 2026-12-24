@@ -1,0 +1,283 @@
+/// Your franchise in the Gullyverse: how it begins, and the form to create or change it.
+library;
+
+import 'package:material_ui/material_ui.dart';
+
+import 'cup.dart';
+import 'gullyverse.dart';
+import 'kit_picker.dart';
+import 'map.dart' show Island;
+import 'models.dart';
+import 'motion.dart';
+import 'scene.dart';
+import 'sections.dart';
+import 'team_form.dart';
+import 'theme.dart';
+import 'verse_guide.dart';
+import 'widgets.dart';
+
+/// What somebody sees who has no franchise yet.
+class Beginning extends StatelessWidget {
+  const Beginning(this.world, this.create, this.refresh, {super.key});
+  final World world;
+  final VoidCallback create;
+  final Future<void> Function() refresh;
+
+  @override
+  Widget build(BuildContext context) => Coast(
+    'beginning',
+    refresh: refresh,
+    scene: (_, room) =>
+        Mountain(room, world.divisions.length, foot: 184, words: Text('Every legend begins in a gully', style: big(25, height: 1.02))),
+    sea: [
+      Night(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            const Text('A franchise of your own keeps its name, its colours and everything it wins.', style: seaText),
+            Give(FilledButton(onPressed: create, child: const Text('Create franchise'))),
+          ],
+        ),
+      ),
+    ],
+    sand: [ModeGuide.glory(world), ModeGuide.immortal(world)],
+  );
+}
+
+// ---------- The form ----------
+
+/// In three steps: the region, the club and its colours. Without [own] it creates a franchise.
+class FranchisePage extends StatefulWidget {
+  const FranchisePage(this.world, this.save, {super.key, this.own, this.why, this.then});
+  final World world;
+  final Franchise? own;
+  final Future<void> Function(Json body) save;
+
+  /// What it is needed for, when the person was on the way to something else.
+  final String? why;
+
+  /// Goes on from this page once it has saved, instead of back.
+  final void Function(BuildContext page)? then;
+
+  @override
+  State<FranchisePage> createState() => _FranchisePageState();
+}
+
+class _FranchisePageState extends State<FranchisePage> with SingleTickerProviderStateMixin {
+  static const _steps = ['Region', 'Club', 'Colours'];
+  late final _tabs = TabController(length: _steps.length, vsync: this)..addListener(() => setState(() {}));
+  late final _name = TextEditingController(text: widget.own?.name)..addListener(() => setState(() {}));
+  late final _slogan = TextEditingController(text: widget.own?.slogan)..addListener(() => setState(() {}));
+  late final _ground = TextEditingController(text: widget.own?.ground)..addListener(() => setState(() {}));
+  late Region? _region = widget.world.region(widget.own?.region);
+  late String _pitch = widget.own?.pitch ?? 'sporting';
+  late int? _climate = widget.own?.climate;
+  late String _philosophy = widget.own?.philosophy ?? widget.world.philosophies.first;
+  late Kit _kit = switch (widget.own) {
+    null => (jersey: 'mantas', backup: 'outlaws', emblem: someEmblem()),
+    final f => (jersey: f.jersey, backup: f.backupJersey, emblem: f.emblem),
+  };
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    _name.dispose();
+    _slogan.dispose();
+    _ground.dispose();
+    super.dispose();
+  }
+
+  /// Home is what the region is known for, until the person decides otherwise.
+  void _settle(Region r) => setState(() {
+    if (widget.own == null) {
+      _pitch = r.pitch;
+      _climate = r.climate;
+      _philosophy = r.philosophy;
+    }
+    _region = r;
+  });
+
+  Future<void> _save() async {
+    await widget.save({
+      'name': _name.text.trim(),
+      'region': _region?.id ?? '',
+      'slogan': _slogan.text.trim(),
+      'philosophy': _philosophy,
+      'pitch': _pitch,
+      'ground': _ground.text.trim(),
+      'climate': _climate,
+      'jersey': _kit.jersey,
+      'backupJersey': _kit.backup,
+      'emblem': _kit.emblem,
+    });
+    if (!mounted) return;
+    widget.then == null ? Navigator.pop(context) : widget.then!(context);
+  }
+
+  void _next() {
+    FocusScope.of(context).unfocus();
+    _tabs.animateTo(_tabs.index + 1);
+  }
+
+  /// Whether the step shown is filled in. The server judges the words themselves.
+  bool get _filled => switch (_tabs.index) {
+    0 => _region != null,
+    1 => _name.text.trim().isNotEmpty && _slogan.text.trim().isNotEmpty && _ground.text.trim().isNotEmpty,
+    _ => true,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final own = widget.own, typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return ScenePage(
+      title: own == null ? 'Create your franchise' : 'Change your franchise',
+      actions: const [],
+      body: Footed(
+        foot: own != null || _tabs.index == _steps.length - 1
+            ? Go(own == null ? 'Create franchise' : 'Save the franchise', _save)
+            : Give(
+                FilledButton(onPressed: _filled ? _next : null, child: const Text('Next')),
+                on: _filled,
+              ),
+        child: OpenSky(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                child: NameBar(_steps, controller: _tabs, height: 42, ground: nameGround),
+              ),
+              // The keyboard leaves no room for it.
+              typing ? const SizedBox(height: 18) : _home(),
+              Expanded(
+                child: Shore(
+                  child: TabBarView(
+                    controller: _tabs,
+                    children: [
+                      _regions(),
+                      _club(),
+                      CustomScrollView(
+                        slivers: [
+                          const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                          KitPicker(_kit, (kit) => setState(() => _kit = kit), both: true),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The club on the island it is from.
+  Widget _home() {
+    final name = _name.text.trim(), slogan = _slogan.text.trim();
+    Text line(String text, TextStyle style) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    return CustomPaint(
+      painter: const FarShore(Offset(252, 34), 22),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+        child: Row(
+          children: [
+            Expanded(
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.3,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    line(name.isEmpty ? 'Your franchise' : name, big(26, color: Shade.dark)),
+                    line(slogan.isEmpty ? 'Its slogan' : slogan, const TextStyle(fontSize: 14, color: Shade.dark)),
+                    if (_region case final region?) line('From ${region.name}', const TextStyle(fontSize: 14, color: Shade.dark)),
+                  ],
+                ),
+              ),
+            ),
+            SizedBox(
+              width: 136,
+              height: 124,
+              child: Stack(
+                alignment: Alignment.bottomCenter,
+                children: [
+                  AnimatedSwitcher(
+                    duration: Motion.still ? Duration.zero : Motion.long,
+                    child: SizedBox(key: ValueKey(_region?.id), child: _region == null ? null : Island.picture(_region!.id, 1.08)),
+                  ),
+                  Positioned(
+                    bottom: _region == null ? 0 : 38,
+                    child: Shirt(_kit.jersey, _kit.emblem, size: _region == null ? 104 : 80),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _regions() => ListView(
+    key: const PageStorageKey('regions'),
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+    children: [
+      if (widget.why case final why?)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(why, style: sandText.copyWith(fontSize: 16)),
+        ),
+      for (final r in widget.world.regions)
+        Semantics(
+          selected: r.id == _region?.id,
+          child: SandRow(
+            r.name,
+            about: '${r.culture}\n${pitches[r.pitch]!.$1}',
+            lead: ExcludeSemantics(child: Island.picture(r.id, 0.56)),
+            end: r.id == _region?.id ? const Icon(Icons.check) : null,
+            arrow: false,
+            own: r.id == _region?.id,
+            last: r == widget.world.regions.last,
+            onTap: () => _settle(r),
+          ),
+        ),
+    ],
+  );
+
+  Widget _club() {
+    Widget line(String label, TextEditingController text, String hint, int most) => Named(
+      label,
+      TextField(
+        controller: text,
+        maxLength: most,
+        textCapitalization: identical(text, _slogan) ? TextCapitalization.sentences : TextCapitalization.words,
+        decoration: InputDecoration(hintText: hint, counterText: ''),
+      ),
+    );
+    final parts = [
+      line('Name', _name, 'Franchise name', 30),
+      line('Slogan', _slogan, 'What you stand for, in a few words', widget.world.sloganMost),
+      line('Home ground', _ground, 'Name of the ground', 30),
+      Pick(
+        _pitch,
+        {for (final MapEntry(:key, :value) in pitches.entries) key: value.$1},
+        (p) => setState(() => _pitch = p),
+        label: 'Pitch at home',
+        notes: {for (final MapEntry(:key, :value) in pitches.entries) key: value.$2},
+      ),
+      ClimatePick(_climate, (c) => setState(() => _climate = c), none: 'Not decided'),
+      Pick(_philosophy, {for (final p in widget.world.philosophies) p: p}, (p) => setState(() => _philosophy = p), label: 'Philosophy'),
+      const Text('Tournaments are played in the region that holds them, not at your home.', style: sandText),
+    ];
+    return ListView.separated(
+      key: const PageStorageKey('club'),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      itemCount: parts.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 16),
+      itemBuilder: (_, i) => parts[i],
+    );
+  }
+}

@@ -1,0 +1,340 @@
+/// What the organisers arrange: who helps, when the auction starts, who runs a team, the watch link, and cancelling.
+library;
+
+import 'package:material_ui/material_ui.dart';
+
+import 'cup.dart';
+import 'models.dart';
+import 'room.dart';
+import 'scene.dart';
+import 'session.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+class OrganisePage extends StatelessWidget {
+  const OrganisePage(this.room, {super.key});
+  final Room room;
+
+  @override
+  Widget build(BuildContext context) => ScenePage(
+    title: 'Run the cup',
+    actions: const [],
+    body: ListenableBuilder(
+      listenable: room,
+      builder: (context, _) {
+        if (!room.loaded) return const Beach(child: Blank.loading());
+        return SandList('organise ${room.id}', [
+          if (room.you.can('resetCode')) ..._code(context),
+          if (room.cup.status == 'open') ..._auction(context),
+          ..._helper(),
+          ..._teams(context),
+          ..._watch(context),
+          if (room.you.can('cancel')) ...[const SizedBox(height: 28), _cancel(context)],
+        ]);
+      },
+    ),
+  );
+
+  static Widget _about(String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Text(text, style: sandText),
+  );
+
+  List<Widget> _auction(BuildContext context) {
+    final at = room.cup.auctionAt;
+    Future<void> plan(DateTime? to) => room.act('planAuction', 'PUT', 'auction-time', {'at': to?.toUtc().toIso8601String()});
+    return [
+      SandHead('Auction time', aside: at == null ? null : Text(when(context, at))),
+      _about('It starts by itself once every manager is ready and has agreed to the time.'),
+      Abreast([
+        Go(at == null ? 'Plan the auction' : 'Change the time', () async {
+          final to = await pickWhen(context, at);
+          if (to != null) await plan(to);
+        }, primary: false),
+        if (at != null) Go('No planned time', () => plan(null), primary: false),
+      ]),
+    ];
+  }
+
+  List<Widget> _helper() {
+    final helper = room.cup.coOrganiser;
+    Future<void> choose(String? name) => room.act('coOrganiser', 'PUT', 'co-organiser', {'username': name});
+    return [
+      SandHead('Co-organiser', aside: Text(helper?.name ?? 'Nobody')),
+      _about('They can do everything you can, except choose the co-organiser. They do not need a team.'),
+      if (room.you.can('coOrganiser'))
+        helper == null ? PersonField(room, 'Choose', choose) : Go('Remove ${helper.name}', () => choose(null), primary: false),
+    ];
+  }
+
+  List<Widget> _teams(BuildContext context) => [
+    const SandHead('Teams and managers'),
+    if (room.cup.teams.isEmpty) const Text('Nobody has registered yet.', style: sandText),
+    for (final t in room.cup.teams)
+      if (!t.removed)
+        SandRow(
+          t.name,
+          about: [t.runner, if (room.you.managed(t.id).handoverCode != null) 'hand-over link open'].join(', '),
+          lead: Shirt(t.jersey, t.emblem, size: 45),
+          onTap: () => openSheet<void>(context, _Manage(room, t.id)),
+        ),
+  ];
+
+  List<Widget> _watch(BuildContext context) {
+    final code = room.you.watchCode;
+    return [
+      const SandHead('Watch link'),
+      _about('Anyone with it can follow the matches and see the results, without an account.'),
+      Abreast([
+        FilledButton(
+          style: second,
+          onPressed: code == null ? null : () => copy(context, address('/watch/$code'), 'Watch link copied.'),
+          child: const Text('Copy watch link', textAlign: TextAlign.center),
+        ),
+        Go('Make a new link', () async {
+          final sure = await confirm(
+            context,
+            title: 'Make a new watch link?',
+            body: 'The link you shared stops working. Send the new one to everyone who should watch.',
+            yes: 'Make a new link',
+          );
+          if (sure) await room.act('resetWatchLink', 'POST', 'watch-link');
+        }, primary: false),
+      ]),
+    ];
+  }
+
+  List<Widget> _code(BuildContext context) => [
+    const SizedBox(height: 12),
+    Night(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 4,
+        children: [
+          Text('Cup code', style: big(20)),
+          if (room.you.code case final code?)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(code, style: big(44, color: Shade.gold)),
+            ),
+          const Text('Whoever has it can find this cup and register.', style: seaText),
+          const SizedBox(height: 6),
+          Go('Make a new code', () async {
+            final sure = await confirm(
+              context,
+              title: 'Make a new cup code?',
+              body: 'The old code and its link stop working. Managers who have a team stay in the cup.',
+              yes: 'Make a new code',
+            );
+            if (sure) await room.act('resetCode', 'POST', 'code');
+          }, primary: false),
+        ],
+      ),
+    ),
+  ];
+
+  Widget _cancel(BuildContext context) => Go('Cancel the cup', () async {
+    final navigator = Navigator.of(context);
+    final sure = await confirm(
+      context,
+      title: 'Cancel ${room.cup.name}?',
+      body: 'All teams, players and matches of this cup are over for everyone. It cannot be undone.',
+      yes: 'Cancel the cup',
+      danger: true,
+    );
+    if (!sure) return;
+    await room.act('cancel', 'POST', 'cancel');
+    navigator.popUntil((r) => r.isFirst);
+  }, danger: true);
+}
+
+/// Somebody from the list of people, and what to do with them. The server gives the list to the organiser alone: anybody
+/// else types the username.
+class PersonField extends StatefulWidget {
+  const PersonField(this.room, this.yes, this.action, {super.key, this.guests = false});
+  final Room room;
+  final String yes;
+  final Future<void> Function(String name)? action;
+
+  /// Only those who can be invited.
+  final bool guests;
+
+  @override
+  State<PersonField> createState() => _PersonFieldState();
+}
+
+class _PersonFieldState extends State<PersonField> {
+  final _typed = TextEditingController();
+  List<Json>? _people;
+  String _name = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _typed.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final Json answer = await context.session.api.call('GET', '/v1/cups/${widget.room.id}/people');
+      if (mounted) setState(() => _people = (answer['people'] as List).cast());
+    } on Exception catch (_) {}
+  }
+
+  Future<void> _go() async {
+    await widget.action!(_people == null ? _typed.text.trim() : _name);
+    if (!mounted) return;
+    _typed.clear();
+    setState(() => _name = '');
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final names = {
+      '': 'Choose a person',
+      for (final p in _people ?? const <Json>[])
+        if (!widget.guests || p['mayInvite']) p['name'] as String: p['name'] as String,
+    };
+    if (_people != null && names.length == 1) {
+      return Text('There is nobody to choose now.', style: small.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant));
+    }
+    return Row(
+      spacing: 8,
+      children: [
+        Expanded(
+          child: _people == null
+              ? TextField(
+                  controller: _typed,
+                  autocorrect: false,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(hintText: 'Username'),
+                )
+              : Pick<String>(names.containsKey(_name) ? _name : '', names, (name) => setState(() => _name = name)),
+        ),
+        Go(widget.yes, widget.action == null || (_people == null ? _typed.text.trim() : _name).isEmpty ? null : _go, primary: false),
+      ],
+    );
+  }
+}
+
+/// What can be done about one team.
+class _Manage extends StatelessWidget {
+  const _Manage(this.room, this.id);
+  final Room room;
+  final int id;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: room,
+    builder: (context, _) {
+      final team = room.cup.team(id), may = room.you.managed(id), code = may.handoverCode;
+      if (team == null) return const SizedBox();
+      final started = room.cup.status != 'open';
+      Future<void> sure(String title, String body, String yes, String path) async {
+        final navigator = Navigator.of(context);
+        if (!await confirm(context, title: title, body: body, yes: yes, danger: true)) return;
+        await room.act('team$id', 'DELETE', path);
+        navigator.pop();
+      }
+
+      return Sheet(team.name, [
+        if (may.can('handOver')) ...[
+          const Text(
+            'Whoever opens a hand-over link signed in takes over this team, with its players and money. It works once.',
+            style: seaText,
+          ),
+          if (code == null)
+            Go('Make a hand-over link', () => room.act('team$id', 'PUT', 'teams/$id/handover'), primary: false, inline: true)
+          else ...[
+            FilledButton(
+              onPressed: () {
+                copy(context, address('/cups/${room.id}/takeover', code), 'Hand-over link copied.');
+                Navigator.pop(context);
+              },
+              child: const Text('Copy hand-over link'),
+            ),
+            Go('Cancel the link', () => room.act('team$id', 'DELETE', 'teams/$id/handover'), primary: false, inline: true),
+          ],
+        ],
+        if (may.can('removeManager'))
+          Go(
+            started ? 'Hand to the computer' : 'Remove from the cup',
+            () => sure(
+              started ? 'Hand ${team.name} to the computer?' : 'Remove ${team.manager}?',
+              started
+                  ? '${team.manager} no longer runs the team. The computer goes on with its players and money.'
+                  : '${team.name} leaves the cup, and the place is free again.',
+              started ? 'Hand over' : 'Remove',
+              'teams/$id/manager',
+            ),
+            primary: false,
+            inline: true,
+          ),
+        if (may.can('removeTeam'))
+          Go(
+            'Remove team',
+            () => sure(
+              'Remove ${team.name}?',
+              started ? 'The team leaves the cup, and its players go with it.' : 'The place is free again.',
+              'Remove team',
+              'teams/$id',
+            ),
+            danger: true,
+            inline: true,
+          ),
+      ]);
+    },
+  );
+}
+
+/// What a hand-over link opens: the team, and taking it.
+class TakeOverPage extends StatelessWidget {
+  const TakeOverPage(this.cup, this.code, {super.key});
+  final int cup;
+  final String code;
+
+  @override
+  Widget build(BuildContext context) => ScenePage(
+    title: 'Take over a team',
+    actions: const [],
+    body: Fetch('/v1/cups/$cup/takeover?${Uri(queryParameters: {'code': code}).query}', around: (blank) => Beach(child: blank), (
+      context,
+      answer,
+      _,
+    ) {
+      final Json team = answer['team'];
+      return Footed(
+        foot: Go('Take over the team', () async {
+          await context.session.api.call('POST', '/v1/cups/$cup/takeover', body: {'code': code});
+          if (context.mounted) {
+            await Navigator.pushReplacement(context, MaterialPageRoute<void>(builder: (_) => CupPage(CupLink(cup))));
+          }
+        }),
+        child: Coast(
+          'takeover',
+          refresh: null,
+          scene: bay(
+            200,
+            Align(alignment: Alignment.bottomCenter, child: Shirt(team['jersey'], team['emblem'], size: 180)),
+            sun: const Offset(70, 40),
+          ),
+          sand: [
+            SandHead(team['name']),
+            Text(answer['cupName'], style: sandText.copyWith(fontSize: 15)),
+            const SizedBox(height: 8),
+            Text('You take over the team with its players and money.', style: sandText.copyWith(fontSize: 15)),
+          ],
+        ),
+      );
+    }),
+  );
+}

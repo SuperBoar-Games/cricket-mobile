@@ -1,0 +1,737 @@
+/// A whole friendly match as the server sent it, played through the app; and the pages of a match in their states.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:cricket/api.dart';
+import 'package:cricket/ball_view.dart';
+import 'package:cricket/game.dart';
+import 'package:cricket/link.dart';
+import 'package:cricket/match.dart';
+import 'package:cricket/match_room.dart';
+import 'package:cricket/models.dart';
+import 'package:cricket/report.dart';
+import 'package:cricket/session.dart';
+import 'package:cricket/settings.dart';
+import 'package:cricket/theme.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fixtures.dart';
+
+Json _phase(int phase, List<int> overs, String? batting, String? bowling, {double? needed}) => {
+  'phase': phase,
+  'overs': overs,
+  'surge': overs.length > 2,
+  'runs': 48,
+  'wickets': 2,
+  'balls': 6 * overs.length,
+  'boundaries': 5,
+  'rate': 8.0,
+  'average': 7.25,
+  'needed': needed,
+  'batting': batting,
+  'bowling': bowling,
+  'bowlers': <Json>[],
+};
+
+Json _batted(int side, List<Json> phases) => {
+  'batting': side,
+  'overs': [
+    for (final (i, score) in [11, 14, 30, 31].indexed)
+      {
+        'over': i,
+        'bowler': 'r253',
+        'runs': 11,
+        'wickets': i % 2,
+        'score': score,
+        'down': 1,
+        'balls': 6 * i + 6,
+        'rate': 8.0,
+        'needed': null,
+      },
+  ],
+  'afterSix': phases.length > 1 ? {'runs': 53, 'wickets': 2} : null,
+  'phases': phases,
+  'stands': [
+    {
+      'wicket': 1,
+      'batters': ['r123', 'r32'],
+      'batterRuns': [20, 18],
+      'batterBalls': [15, 15],
+      'runs': 40,
+      'balls': 30,
+    },
+  ],
+  'falls': [
+    {'wicket': 1, 'player': 'r32', 'score': 12, 'over': 1, 'ball': 3},
+  ],
+  'matchUps': [
+    for (final batter in ['r123', 'r32'])
+      {'batter': batter, 'bowler': 'r253', 'balls': 12, 'runs': 19, 'dots': 3, 'fours': 2, 'sixes': 1, 'outs': 1},
+  ],
+  'kinds': <Json>[],
+  'gaps': <Json>[],
+  'bestBowler': null,
+};
+
+final Json _analysis = {
+  'event': 400,
+  'story': {
+    'result': {'kind': 'won', 'winner': 1},
+    'decider': null,
+    'turning': null,
+    'best': [null, null],
+  },
+  'innings': [
+    _batted(0, [
+      _phase(0, [0, 1, 3], 'cost runs', 'worked'),
+      _phase(1, [2], 'neutral', 'neutral'),
+    ]),
+    _batted(1, [
+      _phase(0, [0], null, null, needed: 9.5),
+    ]),
+    _batted(1, []),
+  ],
+};
+
+final _text = utf8.decode(gzip.decode(File('test/friendly.jsonl.gz').readAsBytesSync()));
+List<Json> _record() => [for (final line in const LineSplitter().convert(_text)) jsonDecode(line)];
+int _ms(Object? time) => DateTime.parse(time! as String).millisecondsSinceEpoch;
+
+/// What makes a ball of the record one that took a wicket.
+Json _outBy(String how, String contact) => {
+  'boundary': 0,
+  'contact': contact,
+  'dismissal': {'how': how, 'batter': 'r123'},
+};
+
+/// Ids of the record with made-up names.
+final _players = {
+  for (final id in {for (final t in _record().first['teams']) ...(t['squad'] as List).cast<String>()})
+    id: Player(player(id, name: 'First Name$id', role: id.hashCode.isEven ? 'Batter' : 'Bowler')),
+};
+
+/// A finished message of the [kind] of break, or of plain play, as the only thing the app knows.
+Json _at(String? kind) {
+  final all = _record(), whole = all.first;
+  final m = all.firstWhere((m) => m['type'] == 'turn' && m['play'] != null && m['break']?['kind'] == kind);
+  return {...whole, ...m, 'type': 'match', 'endsAt': null};
+}
+
+void main() {
+  setUpAll(() async {
+    for (final font in ['InstrumentSans', 'RobotoCondensed']) {
+      await (FontLoader(font)..addFont(rootBundle.load('assets/fonts/$font.ttf'))).load();
+    }
+  });
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('cricket/phone'),
+      (_) async => null,
+    );
+  });
+
+  testWidgets('the whole match: each ball at its time, and the figures those of the server', (tester) async {
+    final record = _record();
+    var now = _ms(record.first['now']);
+    final link = DeadLink(device: () => now);
+    final room = MatchRoom(FakeApi(), link, 2)..receive(record.first);
+    final events = {
+      for (final m in _record())
+        if (m['type'] == 'event') m['number'] as int: Event(m),
+    };
+    void check() {
+      final last = room.events.lastOrNull;
+      if (last != null) expect(now, greaterThanOrEqualTo(last.at));
+      final card = room.game.play?.cards.lastOrNull;
+      final ball = room.events.lastWhere((e) => e.ball != null, orElse: () => const Event({'innings': -1}));
+      if (card != null && ball.innings == room.game.play!.cards.length - 1) {
+        expect(card.runs, ball.ball!.score);
+        expect(card.wickets, ball.ball!.wickets);
+      }
+    }
+
+    for (final m in record.skip(1)) {
+      while (now < _ms(m['now'])) {
+        now += 5;
+        await tester.pump(const Duration(milliseconds: 5));
+        check();
+      }
+      final Json? play = m['type'] == 'turn' ? jsonDecode(jsonEncode(m['play'])) : null;
+      room.receive(m);
+      check();
+      if (play == null) continue;
+      // What the app worked out itself up to here is what the server says.
+      final mine = room.game.play;
+      if (mine == null || room.events.lastOrNull?.number != m['event'] || mine.cards.isEmpty) continue;
+      final Json theirs = (play['cards'] as List).last;
+      final own = mine.cards.last;
+      expect(own.runs, theirs['runs']);
+      expect(own.extras, Innings(theirs).extras);
+    }
+    now += 3000;
+    await tester.pump(const Duration(seconds: 3));
+    expect(room.events.map((e) => e.number), events.keys);
+    expect(room.game.status, 'finished');
+    expect(room.game.play!.result!.text(room.game), 'Jhansi Rebels won by 3 wickets');
+    expect(room.game.play!.cards, hasLength(2));
+    room.dispose();
+  });
+
+  testWidgets('figures between two states follow the balls', (tester) async {
+    final record = _record();
+    var now = 0;
+    final room = MatchRoom(FakeApi(), DeadLink(device: () => now), 2);
+    var compared = 0;
+    for (final (i, m) in record.indexed) {
+      now = _ms(m['now']) + 100000;
+      if (m['type'] != 'turn') {
+        room.receive(m);
+        continue;
+      }
+      final play = room.game.play;
+      final Json said = m['play'];
+      // A late state right behind its event: what the balls gave so far has to be the same.
+      if (play != null &&
+          room.events.lastOrNull?.number == m['event'] &&
+          play.cards.last.batting == (said['cards'] as List).last['batting']) {
+        final mine = play.cards.last, theirs = Innings((said['cards'] as List).last);
+        expect(
+          (mine.runs, mine.wickets, mine.balls, mine.extras),
+          (theirs.runs, theirs.wickets, theirs.balls, theirs.extras),
+          reason: '$i',
+        );
+        for (final b in theirs.bat) {
+          // Whoever just came in is on the server's card before their first ball.
+          expect((mine.batter(b.player)?.runs ?? 0, mine.batter(b.player)?.how), (b.runs, b.how), reason: '$i ${b.player}');
+        }
+        for (final b in theirs.bowl) {
+          expect(mine.bowler(b.player)?.figures, b.figures);
+        }
+        // Only the state says who comes in after a wicket.
+        if (m['break'] == null && room.events.last.ball?.out == null) {
+          final crease = Crease(said['now']);
+          expect((play.now.over, play.now.number), (crease.over, crease.number), reason: '$i');
+          expect({play.now.striker, play.now.nonStriker}, {crease.striker, crease.nonStriker}, reason: '$i');
+          expect(play.now.striker, crease.striker, reason: '$i');
+        }
+        compared++;
+      }
+      room.receive(m);
+    }
+    expect(compared, greaterThan(50));
+    room.dispose();
+  });
+
+  test('a film fits between the balls, at the pace of the match, and is over only after the ball', () {
+    for (final m in _record()) {
+      final e = Event(m), b = e.ball;
+      if (m['type'] != 'event' || b == null) continue;
+      final lasts = max(Film.hit(b) + max(0.15, b.track('end')), b.track('dead'));
+      // As the server gives it, and too short a time.
+      for (final takes in [max(5500, 3200 + 1000 * lasts).ceil(), 3000]) {
+        final film = Film(Event({...m, 'takes': takes + (b.j['review'] == null ? 0 : 8000)}));
+        expect(film.pace, lessThanOrEqualTo(1));
+        if (takes > 3000) expect(film.pace, 1, reason: '${e.number}');
+        expect(film.settles, greaterThan(film.runUp + 1000 * lasts * film.pace), reason: '${e.number}');
+        expect(film.settles, lessThanOrEqualTo(film.event.takes));
+        expect(film.seconds(e.at + film.runUp), 0);
+      }
+    }
+  });
+
+  test('balls that were missed are caught up with at once', () {
+    final record = _record();
+    final balls = [
+      for (final m in record)
+        if (m['type'] == 'event') m,
+    ].take(40).toList();
+    final now = _ms(balls.last['at']) + 60000;
+    final room = MatchRoom(FakeApi(), DeadLink(device: () => now), 2)..receive(record.first);
+    room.receive({'type': 'events', 'match': 2, 'now': record.first['now'], 'events': balls});
+    expect(room.events, hasLength(40));
+    expect(room.settled, isTrue);
+    expect(room.moment.value, isNull);
+    room.dispose();
+  });
+
+  testWidgets('an order shows at once, and goes again with the same id until there is an answer', (tester) async {
+    var tries = 0;
+    final api = FakeApi({
+      'POST /v1/matches/2/actions': (_) => ++tries < 3 ? throw const NoAnswer() : {'turn': 11},
+    });
+    final room = MatchRoom(api, DeadLink(), 2)..receive(_at('wicket'));
+    final done = room.order({'kind': 'batter', 'player': 'r44'});
+    expect(room.asked('batter'), isNotNull);
+    expect(room.asked('batter')!.$2, isFalse);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    room.receive(_at('wicket'));
+    await tester.pump(const Duration(seconds: 3));
+    await done;
+    final sent = [
+      for (final (what, body) in api.asked)
+        if (what.startsWith('POST')) body!['id'],
+    ];
+    expect(sent, hasLength(3));
+    expect(sent.toSet(), hasLength(1));
+    expect(room.asked('batter'), isNull);
+    room.dispose();
+  });
+
+  testWidgets('an order sent as a break begins goes again for the new turn, a toss does not', (tester) async {
+    final now = _at('wicket');
+    final int turn = now['turn'];
+    var refused = false;
+    final api = FakeApi({
+      'POST /v1/matches/2/actions': (_) {
+        if (refused) return {'turn': turn + 1};
+        refused = true;
+        throw Refused(409, 'moved_on', 'The match has moved on.', {..._at('wicket'), 'turn': turn + 1});
+      },
+    });
+    final room = MatchRoom(api, DeadLink(), 2)..receive(now);
+    final done = room.order({'kind': 'batter', 'player': 'r44'});
+    await tester.pump(const Duration(seconds: 5));
+    await done;
+    final sent = [
+      for (final (what, body) in api.asked)
+        if (what.startsWith('POST')) body!['turn'],
+    ];
+    expect(sent, [turn, turn + 1]);
+    refused = false;
+    await expectLater(room.act('toss', {'choice': 'bat'}), throwsA(isA<Refused>()));
+    room.dispose();
+  });
+
+  var judged = true, analysed = true, early = 0;
+  Future<(MatchRoom, FakeApi)> show(WidgetTester tester, Json message, {double text = 1, int Function()? device}) async {
+    tester.view
+      ..physicalSize = const Size(720, 1280)
+      ..devicePixelRatio = 2;
+    tester.platformDispatcher.textScaleFactorTestValue = text;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    final events = [
+      for (final m in _record())
+        if (m['type'] == 'event' && m['number'] <= message['event']) m,
+    ];
+    final squads = [
+      for (final (i, t) in (message['teams'] as List).indexed) {'id': 's$i', 'name': 'Squad $i', 'jersey': t['jersey']},
+    ];
+    final api = FakeApi({
+      'GET /v1/matches/squads': (_) => {'squads': squads},
+      'GET /v1/cups/7/players': (_) => {
+        'players': [
+          for (final t in message['teams'] as List)
+            for (final id in t['squad'] as List) player(id, name: 'Orlo $id'),
+        ],
+      },
+      'GET /v1/matches/2/events?after=0': (_) => {'events': events},
+      'GET /v1/matches/2/events?after=${message['event'] - 14}': (_) => {'events': events.skip(events.length - 14).toList()},
+      'GET /v1/matches/2/analysis': (_) =>
+          analysed ? {..._analysis, if (early-- > 0) 'story': null} : throw const Refused(409, 'not_begun', 'The match has not begun.'),
+      'POST /v1/matches/2/actions': (_) => {'turn': message['turn']},
+      'GET /v1/matches/2/timeouts': (_) => {
+        'state': judged ? 'ready' : 'working',
+        'timeouts': [
+          if (judged)
+            for (final (i, verdict) in ['helped', 'unclear'].indexed)
+              {'side': 0, 'innings': i, 'over': 13, 'gain': 0.02, 'margin': 0.01, 'runs': 2000, 'verdict': verdict},
+        ],
+      },
+    });
+    final s = Session(api, link: DeadLink(device: device))
+      ..user = User({'id': 1, 'name': 'me'})
+      ..players = _players;
+    await tester.pumpWidget(
+      SessionScope(
+        session: s,
+        child: MaterialApp(theme: theme, home: const MatchPage(2)),
+      ),
+    );
+    final room = (s.link as DeadLink).watcher as MatchRoom..receive(message);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    return (room, api);
+  }
+
+  Future<void> part(WidgetTester tester, String name) async {
+    final there = find.descendant(of: find.byType(TabBar), matching: find.text(name));
+    await tester.ensureVisible(there);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(there);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    // What changed during the way there is shown in the next frame.
+    await tester.pump();
+  }
+
+  final whole = _record().first;
+  final last = _record().last;
+  final states = <String, Json>{
+    'invited': {
+      ...whole,
+      'status': 'invited',
+      'toss': null,
+      'you': {
+        'side': 0,
+        'may': ['accept', 'withdraw'],
+        'orders': <String>[],
+        'sheet': null,
+      },
+    },
+    'waiting': {
+      ...whole,
+      'status': 'invited',
+      'toss': null,
+      'you': {
+        'side': 0,
+        'may': ['withdraw'],
+        'orders': <String>[],
+        'sheet': null,
+      },
+    },
+    'toss': {
+      ...whole,
+      'status': 'toss',
+      'toss': {'winner': 0},
+      'you': {
+        ...whole['you'],
+        'may': ['toss', 'withdraw'],
+      },
+    },
+    'teams': whole,
+    'playing': _at(null),
+    for (final stop in ['wicket', 'timeout', 'injury', 'innings']) stop: _at(stop),
+    'watching': {
+      ..._at('wicket'),
+      'you': null,
+      'assistant': [true, false],
+    },
+    'finished': {...whole, ...last, 'type': 'match'},
+    'super over': {
+      ..._at(null),
+      'play': {
+        ..._at(null)['play'],
+        'cards': [
+          for (final limit in [120, 120, 6]) {...(_at(null)['play']['cards'] as List).first, 'limit': limit},
+        ],
+      },
+    },
+    'closed': {...whole, 'status': 'closed', 'reason': 'The invitation was withdrawn.'},
+  };
+  for (final MapEntry(key: name, value: message) in states.entries) {
+    for (final text in [1.0, 2.0]) {
+      testWidgets('$name at 360 by 640, text x$text', (tester) async {
+        final (room, _) = await show(tester, jsonDecode(jsonEncode(message)), text: text);
+        expect(room.error, isNull);
+        for (final name in find.descendant(of: find.byType(TabBar), matching: find.byType(RichText)).evaluate()) {
+          final box = name.renderObject! as RenderParagraph;
+          expect(box.getMaxIntrinsicWidth(double.infinity), lessThanOrEqualTo(box.size.width + 0.1), reason: box.text.toPlainText());
+        }
+        for (final tab in ['Scorecard', 'Analysis', 'Commentary', 'Shots']) {
+          if (find.descendant(of: find.byType(TabBar), matching: find.text(tab)).evaluate().isEmpty) continue;
+          await part(tester, tab);
+          final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable();
+          for (var i = 0; i < 3; i++) {
+            await tester.drag(list.first, const Offset(0, -900));
+            await tester.pump(const Duration(milliseconds: 600));
+          }
+        }
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+  }
+
+  testWidgets('large enough for a thumb, labelled, and readable', (tester) async {
+    final semantics = tester.ensureSemantics();
+    for (final name in ['invited', 'toss', 'teams', 'playing', 'wicket', 'timeout', 'finished']) {
+      await show(tester, jsonDecode(jsonEncode(states[name])));
+      await tester.pump(const Duration(seconds: 2));
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline), reason: name);
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline), reason: name);
+      await expectLater(tester, meetsGuideline(textContrastGuideline), reason: name);
+      await tester.pumpWidget(const SizedBox());
+    }
+    semantics.dispose();
+  });
+
+  testWidgets('how they bat is said with one tap in a break', (tester) async {
+    final (_, api) = await show(tester, _at('timeout'));
+    await tester.tap(find.text('Attack'));
+    await tester.pump(const Duration(seconds: 3));
+    final sent = api.asked.lastWhere((a) => a.$1.startsWith('POST')).$2!;
+    expect(sent['commands'], [
+      {'kind': 'aggression', 'phase': 1, 'level': 3},
+    ]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('while a ball is on its way only it is drawn again, not the ground below it nor the page', (tester) async {
+    final next = _record().firstWhere((m) => m['type'] == 'event' && m['number'] > _at(null)['event'] && m['ball'] != null);
+    var now = _ms(next['at']) - 1000;
+    final (room, _) = await show(tester, _at(null), device: () => now);
+    // The record was played at forty times the speed.
+    room.receive({...next, 'takes': 6667});
+    // Until the words of the new ball stand still.
+    for (var i = 0; i < 18; i++) {
+      now += 100;
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final view = find.byType(BallView);
+    final layers = [
+      for (final e in find.descendant(of: view, matching: find.byType(RepaintBoundary)).evaluate())
+        e.renderObject! as RenderRepaintBoundary,
+    ];
+    final page = tester.renderObject<RenderRepaintBoundary>(
+      find.descendant(of: find.byType(MatchPage), matching: find.byType(RepaintBoundary)).first,
+    );
+    final drawn = <RenderRepaintBoundary, int>{
+      for (final l in [...layers, page]) l: l.debugSymmetricPaintCount + l.debugAsymmetricPaintCount,
+    };
+    for (var i = 0; i < 5; i++) {
+      now += 16;
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    int more(RenderRepaintBoundary l) => l.debugSymmetricPaintCount + l.debugAsymmetricPaintCount - drawn[l]!;
+    expect(more(layers.last), greaterThanOrEqualTo(5));
+    expect(layers.take(layers.length - 1).map(more), everyElement(0));
+    expect(more(page), 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a ball is heard once, as it happens, and nothing of one that came late', (tester) async {
+    var now = 0;
+    final heard = <(Object?, int)>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('cricket/phone'), (call) async {
+      if (call.method == 'play') heard.add((call.arguments, now));
+      return null;
+    });
+    final four = _record().firstWhere((m) => m['ball']?['boundary'] == 4 && m['number'] > _at(null)['event']);
+    final before = {..._at(null), 'event': four['number'] - 1}, starts = _ms(four['at']);
+    // At 24 m/s: at the bat after .75 s, behind it or over the rope 2 s later. Without a run the server sends no `dead`.
+    for (final (kind, late, change, sign, sounds) in <(String, int, Json, String?, List<(String, double)>)>[
+      ('four', 0, {'boundary': 4, 'contact': 'bat'}, 'Four', [('pitch', 0.52), ('bat1', 0.75), ('four', 2.75)]),
+      ('six', 0, {'boundary': 6, 'contact': 'bat'}, 'Six', [('pitch', 0.52), ('bat1', 0.75), ('six', 2.75)]),
+      ('caught', 0, _outBy('caught', 'bat'), 'Wicket', [('pitch', 0.52), ('bat1', 0.75), ('wicket', 2.75)]),
+      ('bowled', 0, _outBy('bowled', 'none'), 'Wicket', [('pitch', 0.52), ('wicket', 0.836)]),
+      ('dot', 0, {'boundary': 0, 'contact': 'pad'}, null, [('pitch', 0.52)]),
+      ('late', 60000, {'boundary': 4, 'contact': 'bat'}, null, []),
+    ]) {
+      heard.clear();
+      now = starts - 500 + late;
+      final (room, _) = await show(tester, before, device: () => now);
+      final Json was = four['ball'];
+      room.receive({
+        ...four,
+        'takes': 6000,
+        'ball': <String, dynamic>{
+          ...was,
+          'shot': 'drive',
+          ...change,
+          'tracking': <String, dynamic>{...was['tracking'], 'pitched': true, 'bounceY': 6.0, 'speed': 24.0, 'end': 2.0, 'dead': 0},
+        },
+      });
+      final there = starts + 900 + 2750;
+      int? signed;
+      for (var i = 0; i < 320; i++) {
+        now += 25;
+        await tester.pump(const Duration(milliseconds: 25));
+        if (sign != null && signed == null && find.text(sign).evaluate().isNotEmpty) signed = now;
+        if (late == 0 && now < there) expect(room.events.lastOrNull?.number, isNot(four['number']), reason: '$kind is known early');
+      }
+      expect(
+        [for (final (name, _) in heard) (name! as String).replaceAll('Against', '')],
+        [for (final (name, _) in sounds) name],
+        reason: kind,
+      );
+      for (final (i, (name, seconds)) in sounds.indexed) {
+        final at = heard[i].$2 - starts - 900;
+        // A caught ball is a wicket only once the page may say so.
+        expect(
+          at,
+          inInclusiveRange(1000 * seconds - 1, 1000 * seconds + (kind == 'caught' && name == 'wicket' ? 600 : 60)),
+          reason: '$kind: $name',
+        );
+      }
+      if (sign != null) expect(signed, greaterThanOrEqualTo(there), reason: kind);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('that a ball is reviewed is said once the ball is dead, and how it ended after the review', (tester) async {
+    final next = _record().firstWhere((m) => m['ball'] != null && m['number'] > _at(null)['event']);
+    final starts = _ms(next['at']);
+    var now = starts - 500;
+    final (room, _) = await show(tester, {..._at(null), 'event': next['number'] - 1}, device: () => now);
+    final Json was = next['ball'];
+    room.receive({
+      ...next,
+      'takes': 14000,
+      'ball': <String, dynamic>{
+        ...was,
+        ..._outBy('lbw', 'pad'),
+        'review': {'by': 0, 'asker': was['batter'], 'given': true, 'out': true, 'umpiresCall': false},
+        'tracking': <String, dynamic>{...was['tracking'], 'speed': 24.0, 'end': 0.5, 'dead': 0},
+      },
+    });
+    int? checking, out;
+    for (; now < starts + 14000; now += 25) {
+      await tester.pump(const Duration(milliseconds: 25));
+      if (find.textContaining('third umpire').evaluate().isNotEmpty) checking ??= now - starts;
+      if (find.textContaining('Out: ').evaluate().isNotEmpty) out ??= now - starts;
+    }
+    // Run-up of 1 s, at the bat after .75 s, dead .5 s later.
+    expect(checking, inInclusiveRange(2250, 2350));
+    expect(out, greaterThanOrEqualTo(12500));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('tactics are changed in a break and sent as the commands that changed', (tester) async {
+    final (_, api) = await show(tester, _at('timeout'));
+    await tester.tap(find.text('Tactics'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(TabBar), matching: find.text('Tactics')).last);
+    await tester.pumpAndSettle();
+    await tester.tapAt(
+      tester.getCenter(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Batting, Middle overs')) +
+          const Offset(120, 0),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use these tactics'));
+    await tester.pump(const Duration(seconds: 3));
+    final sent = api.asked.lastWhere((a) => a.$1.startsWith('POST')).$2!;
+    expect(sent['kind'], 'orders');
+    expect(sent['commands'], [
+      {'kind': 'aggression', 'phase': 1, 'level': 4},
+    ]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the result stands above the card, and a match without an analysis shows the rest', (tester) async {
+    addTearDown(() => analysed = true);
+    final message = jsonEncode(states['finished']);
+    final page = find.descendant(of: find.byType(ReportTab), matching: find.byType(Scrollable)).first;
+    Future<void> to(Finder what) => tester.scrollUntilVisible(what, 100, scrollable: page);
+    for (final text in [1.0, 2.0]) {
+      final (room, api) = await show(tester, jsonDecode(message), text: text);
+      expect(find.text('Jhansi Rebels won by 3 wickets'), findsOneWidget);
+      await part(tester, 'Analysis');
+      await to(find.text('Worm'));
+      await to(find.text('${room.game.name(0)} by phase'));
+      await to(find.textContaining('after 6 overs'));
+      await to(find.text('Powerplay and Power Surge'));
+      await to(find.text('Overs 1 to 2, 4'));
+      await to(find.text('Batting cost runs'));
+      await to(find.text('Bowling worked'));
+      await to(find.text('Over 1, 9.5 an over needed'));
+      await to(find.text('Super Over, ${room.game.name(1)} by over'));
+      await to(find.text('Batter against bowler'));
+      expect(api.asked.any((a) => a.$1.endsWith('/report')), isFalse);
+      await tester.pumpWidget(const SizedBox());
+    }
+
+    analysed = false;
+    await show(tester, jsonDecode(message));
+    await part(tester, 'Analysis');
+    await tester.pump(const Duration(seconds: 15));
+    await to(find.text('Your timeouts'));
+    expect(find.text('Worm'), findsNothing);
+    expect(find.textContaining('not begun'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an analysis that came before the last ball was shown is asked for once more', (tester) async {
+    for (final (times, asked) in [(1, 2), (9, 2), (0, 1)]) {
+      early = times;
+      final (_, api) = await show(tester, jsonDecode(jsonEncode(states['finished'])));
+      await part(tester, 'Analysis');
+      await tester.pump(const Duration(seconds: 20));
+      expect(api.asked.where((a) => a.$1.endsWith('/analysis')), hasLength(asked));
+      await tester.pumpWidget(const SizedBox());
+    }
+    early = 0;
+  });
+
+  testWidgets('time-outs are judged after the match', (tester) async {
+    judged = false;
+    final (room, _) = await show(tester, jsonDecode(jsonEncode({...states['finished']!, 'you': null})));
+    await part(tester, 'Analysis');
+    expect(find.textContaining('This takes some seconds'), findsOneWidget);
+    judged = true;
+    room.receive({'type': 'timeouts', 'match': 2});
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Helped'), findsOneWidget);
+    expect(find.text('No clear effect'), findsOneWidget);
+    expect(find.textContaining('2000 times'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a match of a cup with its own players has their names', (tester) async {
+    final Json message = jsonDecode(jsonEncode({..._at(null), 'cup': 7}));
+    (message['teams'][0]['squad'] as List).add('own');
+    final (_, api) = await show(tester, message);
+    await tester.pump();
+    expect(tester.element(find.byType(BallView)).session.players['own']?.name, 'Orlo own');
+    expect(api.asked.where((a) => a.$1.endsWith('/players')).length, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('players who share a surname are told apart', () {
+    expect(callNames({'a': 'Orlo Fenwick', 'b': 'Dax Merrow', 'c': 'Milo Merrow', 'd': 'Tavi Thorn', 'e': 'Tomas Thorn'}).values, [
+      'Fenwick',
+      'D Merrow',
+      'M Merrow',
+      'Tavi Thorn',
+      'Tomas Thorn',
+    ]);
+  });
+
+  test('a computer team says who runs it, when it has a name', () {
+    String runner(String manager, bool computer) => Side({'manager': manager, 'computer': computer}).runner;
+    expect([runner('Orlo Fenwick', true), runner('', true), runner('rival', false)], ['Orlo Fenwick, computer', 'Computer', 'rival']);
+  });
+
+  test('a side that is all out has no ten behind its runs', () {
+    final whole = Innings({'runs': 125, 'wickets': 10, 'end': 'all out'}), short = Innings({'runs': 8, 'wickets': 2, 'end': 'all out'});
+    expect([whole.score, whole.at(125, 10, tight: true), whole.at(90, 7)], ['125 all out', '125', '90/7']);
+    expect([short.score, short.at(3, 1)], ['8 all out', '3/1']);
+    expect(Innings({'runs': 90, 'wickets': 7, 'end': 'overs'}).score, '90/7');
+  });
+
+  testWidgets('the setting for 3D is there only with a 3D view', (tester) async {
+    addTearDown(() => scene3d = null);
+    for (final view in [null, (MatchRoom _, Widget flat) => flat]) {
+      scene3d = view;
+      await tester.pumpWidget(
+        SessionScope(
+          key: UniqueKey(),
+          session: session(FakeApi()),
+          child: MaterialApp(theme: theme, home: const SettingsPage()),
+        ),
+      );
+      expect(find.text('Sound'), findsOneWidget);
+      expect(find.text('3D match'), view == null ? findsNothing : findsOneWidget);
+    }
+  });
+
+  testWidgets('without the 3D view everything is there', (tester) async {
+    expect(scene3d, isNull);
+    await show(tester, _at(null));
+    expect(find.byType(BallView), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('a match and its cup are told apart', () {
+    final Watcher room = MatchRoom(FakeApi(), DeadLink(), 7);
+    expect((room.kind, room.id), ('match', 7));
+    expect(room.request, {'type': 'watch', 'match': 7});
+  });
+}
