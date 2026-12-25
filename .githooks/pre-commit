@@ -1,0 +1,28 @@
+#!/bin/bash
+# Quick checks before a commit; flutter test and the release workflow do the rest.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+fail() { echo "Not committed: $1" >&2; exit 1; }
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -n "$staged" ] || exit 0
+! grep -E '(^|/)\.env$|\.(jks|keystore|p12|dump|apk)$|(^|/)filmed\.bin$' <<<"$staged" || fail "these files do not belong in a repository"
+added=$(git diff --cached -U0 --no-color -- . ':!.githooks' | grep -a '^+' || true)
+! grep -aE '^\+(<<<<<<<|>>>>>>>) ' <<<"$added" || fail "a merge conflict is left"
+! grep -aqE 'BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30}|github_pat_|AKIA[0-9A-Z]{16}' <<<"$added" || fail "this looks like a secret key"
+# Formats what is staged. Of a file that also has changes which are not staged, those would be committed too: it stays as it is.
+mapfile -t whole < <(comm -23 <(sort <<<"$staged") <(git diff --name-only | sort))
+formatted() { # PATTERN COMMAND...
+    local files
+    mapfile -t files < <(printf '%s\n' "${whole[@]}" | grep -E "$1" | grep -v third_party || true)
+    [ ${#files[@]} -eq 0 ] || { "${@:2}" "${files[@]}" && git add -- "${files[@]}"; } || fail "the formatter could not read a file"
+}
+PATH=$PATH:$PWD/../.tools/flutter/bin
+command -v flutter > /dev/null || fail "flutter is not in PATH"
+formatted '\.dart$' dart format
+
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+
+grep -qE '\.dart$|^(pubspec|analysis_options)\.' <<<"$staged" || exit 0
+flutter analyze || fail "flutter analyze found something"

@@ -6,6 +6,8 @@ Flutter, Android and iPhone from one code. It shows pages only: every rule, pric
     flutter test
     flutter build apk --release --dart-define=API=https://...
 
+After a clone, turn on the checks before each commit (`.githooks/pre-commit`: formatting, secrets, analysis): `git config core.hooksPath .githooks`.
+
 `API` defaults to a server on port 18080 of the machine that runs the emulator.
 
 | File | Holds |
