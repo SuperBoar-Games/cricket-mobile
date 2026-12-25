@@ -87,11 +87,11 @@ class _ChatPageState extends State<ChatPage> {
           builder: (context, _) {
             final all = _chat.messages;
             if (!_chat.loaded) return const Blank.loading();
-            if (all.isEmpty) return const Blank('No messages yet');
+            if (all.isEmpty) return const EmptyList(Nothing('No messages yet', null));
             return ListView.builder(
               controller: _scroll,
               reverse: true,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
               itemCount: all.length,
               itemBuilder: (_, i) {
                 final at = all.length - 1 - i, m = all[at];
@@ -103,7 +103,7 @@ class _ChatPageState extends State<ChatPage> {
         ),
       ),
       Padding(
-        padding: EdgeInsets.fromLTRB(12, 6, 12, 8 + MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(16, 6, 16, 8 + MediaQuery.paddingOf(context).bottom),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           spacing: 8,
@@ -130,7 +130,7 @@ class _Line extends StatelessWidget {
   final Room room;
   final ChatMessage m;
 
-  /// Several by one person are one row: its [first] carries the shirt and the name, and its [last] the line below.
+  /// Several by one person are one card: its [first] carries the shirt and the name.
   final bool first, last;
   final VoidCallback remove;
 
@@ -141,27 +141,22 @@ class _Line extends StatelessWidget {
     for (final t in cup.teams) {
       if (t.manager == m.from.name) team = t;
     }
-    final time = TimeOfDay.fromDateTime(m.sentAt).format(context), organiser = cup.organiser?.id == m.from.id;
+    final time = timeText(context, m.sentAt), organiser = cup.organiser?.id == m.from.id;
     final ink = mine ? Shade.cream : Shade.dark, soft = sandText.copyWith(color: mine ? Shade.onSea : Shade.onSand);
     final removable = room.you.organiser && !m.removed;
-    const round = Radius.circular(12);
+    const round = Radius.circular(18);
     return MergeSemantics(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onLongPress: removable ? remove : null,
         child: Container(
           constraints: BoxConstraints(minHeight: removable ? 44 : 0),
-          padding: EdgeInsets.fromLTRB(8, first ? 10 : 3, 8, last ? 10 : 3),
-          decoration: mine
-              ? BoxDecoration(
-                  color: Shade.dark,
-                  borderRadius: BorderRadius.vertical(top: first ? round : Radius.zero, bottom: last ? round : Radius.zero),
-                )
-              : last
-              ? const BoxDecoration(
-                  border: Border(bottom: BorderSide(color: Shade.line, width: 1.5)),
-                )
-              : null,
+          margin: EdgeInsets.only(bottom: last ? 8 : 0),
+          padding: EdgeInsets.fromLTRB(SandCard.margin, first ? 10 : 3, SandCard.margin, last ? 10 : 3),
+          decoration: BoxDecoration(
+            color: mine ? Shade.dark : SandCard.ground.color,
+            borderRadius: BorderRadius.vertical(top: first ? round : Radius.zero, bottom: last ? round : Radius.zero),
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 12,

@@ -38,32 +38,6 @@ Fixture? nextOf(Iterable<Fixture> matches) {
   return open.firstOrNull;
 }
 
-/// A side of a match and the jersey it wears in it.
-typedef Shirts = ({Team team, String jersey});
-
-List<Shirts> kitsOf(Cup cup, Fixture f) {
-  final home = cup.team(f.home), away = cup.team(f.away);
-  if (home == null || away == null) return const [];
-  return [
-    (team: home, jersey: home.jersey),
-    (team: away, jersey: away.jersey == home.jersey ? away.backupJersey ?? away.jersey : away.jersey),
-  ];
-}
-
-/// "won by 4 wickets", as the [team] sees it.
-String howOf(Cup cup, Score r, {required int team}) {
-  final name = cup.team(r.winner)?.name, text = r.text;
-  if (name != null && text.startsWith('$name won')) return '${r.winner == team ? 'won' : 'lost'}${text.substring(name.length + 4)}';
-  return text.isEmpty ? '' : text[0].toLowerCase() + text.substring(1);
-}
-
-String _place(Cup cup, int team) {
-  final at = cup.table.indexWhere((s) => s.team == team), row = at < 0 ? null : cup.table[at];
-  if (row == null || row.played == 0) return 'Not played yet';
-  final n = at + 1, end = n ~/ 10 % 10 == 1 ? 'th' : const {1: 'st', 2: 'nd', 3: 'rd'}[n % 10] ?? 'th';
-  return '$n$end, ${count(row.points, 'point')}';
-}
-
 // ---------- The page ----------
 
 class CupMatches extends StatefulWidget {
@@ -76,14 +50,25 @@ class CupMatches extends StatefulWidget {
 
 class _CupMatchesState extends State<CupMatches> with SingleTickerProviderStateMixin {
   late final _tabs = TabController(length: 2, vsync: this, initialIndex: widget.room.cup.champion == null ? 0 : 1)
-    ..addListener(() => setState(() {}));
+    ..addListener(() => _show(_team));
+  final _scroll = ScrollController(), _above = GlobalKey();
   int? _team;
 
   @override
   void dispose() {
     _tabs.dispose();
+    _scroll.dispose();
     super.dispose();
   }
+
+  /// Another list is read from its head, unless that is still further down.
+  void _show(int? team) {
+    setState(() => _team = team);
+    final head = _top + (_above.currentContext?.size?.height ?? 0);
+    if (_scroll.hasClients && _scroll.offset > head) _scroll.jumpTo(head);
+  }
+
+  static const _top = 10.0;
 
   @override
   Widget build(BuildContext context) {
@@ -91,24 +76,27 @@ class _CupMatchesState extends State<CupMatches> with SingleTickerProviderStateM
     final own = room.own, champion = cup.team(cup.champion);
     final next = nextOf(cup.fixtures.where((f) => f.has(own?.id))) ?? nextOf(cup.fixtures);
     // Who has no team here follows the first of the table.
-    final followed = cup.team(_team) ?? own ?? cup.team(cup.table.firstOrNull?.team);
+    final followed = own ?? cup.team(cup.table.firstOrNull?.team);
     final lists = _team == null ? _rounds(context, done) : _ofTeam(context, _team!, done);
     return Beach(
       refresh: room.ask,
       child: LayoutBuilder(
         builder: (context, box) => CustomScrollView(
           key: const PageStorageKey('matches'),
+          controller: _scroll,
           slivers: [
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              padding: const EdgeInsets.fromLTRB(16, _top, 16, 0),
               sliver: SliverToBoxAdapter(
                 child: Column(
+                  key: _above,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 14,
                   children: [
-                    if (champion != null) _Won(cup, champion) else if (next != null) _Next(room, next),
+                    if (champion != null) _Won(cup, champion) else if (next != null) NextMatch(room, next),
                     if (followed != null) SeasonWay(room, followed),
-                    if (you.can('times') && cup.rounds.any((r) => r.open))
+                    // Without a date the next match has this as its button.
+                    if (you.can('times') && cup.rounds.any((r) => r.open) && (next?.startsAt != null || next?.startedAt != null))
                       SandCard([
                         SandRow(
                           'Match dates',
@@ -135,7 +123,7 @@ class _CupMatchesState extends State<CupMatches> with SingleTickerProviderStateM
                     spacing: 8,
                     children: [
                       NameBar(const ['To come', 'Results'], controller: _tabs, height: 46, ground: nameGround),
-                      Pick<int?>(_team, {null: 'All teams', for (final t in cup.teams) t.id: t.name}, (t) => setState(() => _team = t)),
+                      Pick<int?>(_team, {null: 'All teams', for (final t in cup.teams) t.id: t.name}, _show),
                     ],
                   ),
                 ),
@@ -143,22 +131,15 @@ class _CupMatchesState extends State<CupMatches> with SingleTickerProviderStateM
             ),
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              sliver: SliverList.separated(
+              sliver: SliverList.builder(
                 itemCount: max(1, lists.length),
-                itemBuilder: (_, i) => lists.isEmpty
-                    ? SandCard([
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Text(done ? 'No match has been played yet.' : 'No matches to come.', style: sandText),
-                        ),
-                      ])
-                    : lists[i],
-                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (_, i) =>
+                    lists.isEmpty ? SandCard([Blank(done ? 'No match has been played yet.' : 'No matches to come.')]) : lists[i],
               ),
             ),
             // A short list keeps the room of a long one, so that the choices above it stay where they are.
             SliverToBoxAdapter(
-              child: SizedBox(height: max(24 + MediaQuery.paddingOf(context).bottom, lists.length > 1 ? 0 : box.maxHeight - 220)),
+              child: SizedBox(height: max(24 + MediaQuery.paddingOf(context).bottom, box.maxHeight - 120 - 100 * max(1, lists.length))),
             ),
           ],
         ),
@@ -166,27 +147,22 @@ class _CupMatchesState extends State<CupMatches> with SingleTickerProviderStateM
     );
   }
 
-  /// A round is shown whole, with what was played and what is to come of it.
+  /// Of a round under way each match stands where it belongs: with those to come, or with the results.
   List<Widget> _rounds(BuildContext context, bool done) {
     final room = widget.room, cup = room.cup, rounds = <int, List<Fixture>>{}, playoffs = <Fixture>[];
     for (final f in cup.fixtures) {
-      f.stage == 'league' ? (rounds[f.round] ??= []).add(f) : playoffs.add(f);
+      if ((f.result != null) == done) f.stage == 'league' ? (rounds[f.round] ??= []).add(f) : playoffs.add(f);
     }
-    bool shown(List<Fixture> all) => all.any((f) => (f.result != null) == done);
     final numbers = [...rounds.keys]..sort((a, b) => done ? b - a : a - b);
-    final cards = [
-      for (final n in numbers)
-        if (shown(rounds[n]!)) _RoundCard(room, 'Round $n', rounds[n]!..sort(byTime)),
-    ];
+    final cards = [for (final n in numbers) RoundCard(room, 'Round $n', rounds[n]!..sort(byTime))];
     final after = [
-      for (final r in cup.rounds)
-        if (r.stage != 'league' && !playoffs.any((f) => f.stage == r.stage)) r,
+      if (!done && cup.champion == null)
+        for (final r in cup.rounds)
+          if (r.stage != 'league' && !cup.fixtures.any((f) => f.stage == r.stage)) r,
     ];
-    final last = done
-        ? (shown(playoffs) ? _RoundCard(room, 'Playoffs', playoffs..sort(byTime)) : null)
-        : shown(playoffs) || (after.isNotEmpty && cup.champion == null)
-        ? _RoundCard(room, 'Playoffs', playoffs..sort(byTime), after: after)
-        : null;
+    final last = playoffs.isEmpty && after.isEmpty
+        ? null
+        : RoundCard(room, 'Playoffs', playoffs..sort((a, b) => done ? byTime(b, a) : byTime(a, b)), after: after);
     return done ? [?last, ...cards] : [...cards, ?last];
   }
 
@@ -197,13 +173,14 @@ class _CupMatchesState extends State<CupMatches> with SingleTickerProviderStateM
     ]..sort((a, b) => done ? byTime(b, a) : byTime(a, b));
     if (matches.isEmpty) return const [];
     return [
-      SandCard([for (final f in matches) MatchRow(widget.room, f)]),
+      SandCard([for (final f in matches) MatchRow(widget.room, f, of: team, last: f == matches.last)]),
     ];
   }
 }
 
-class _RoundCard extends StatelessWidget {
-  const _RoundCard(this.room, this.title, this.matches, {this.after = const []});
+/// The matches of one round, or of the playoffs, whose rows then say which each is.
+class RoundCard extends StatelessWidget {
+  const RoundCard(this.room, this.title, this.matches, {super.key, this.after = const []});
   final Room room;
   final String title;
   final List<Fixture> matches;
@@ -220,32 +197,22 @@ class _RoundCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final days = {
+    // Without a date a match can still be played, and then the start counts.
+    final times = {
       for (final f in matches)
-        if (f.startsAt case final at?) dayText(context, at),
+        if (f.result != null)
+          if (f.startsAt ?? f.startedAt case final at?) dayText(context, at) else ''
+        else if (f.startedAt == null)
+          f.startsAt == null ? 'No date yet' : when(context, f.startsAt!),
     };
-    final one = title != 'Playoffs' && days.length == 1 ? days.first : null;
-    return SandCard([
-      Padding(
-        padding: const EdgeInsets.only(top: 6, bottom: 2),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.end,
-          spacing: 12,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(title, style: big(22, color: Shade.dark)),
-            ),
-            if (one != null) Text(one, style: sandText),
-          ],
-        ),
-      ),
-      for (final f in matches) MatchRow(room, f, underDay: one != null),
+    final one = matches.every((f) => f.stage == 'league') && times.length == 1 && times.first.isNotEmpty ? times.first : null;
+    return SandPart(title, aside: one == null ? null : Text(one), [
+      for (final f in matches)
+        MatchRow(room, f, inRound: f.stage == 'league', timed: one != null, last: f == matches.last && after.isEmpty),
       for (final r in after)
         SandRow(
           stages[r.stage] ?? '',
-          about: '${_meet[r.stage]}, ${r.startsAt == null ? 'no date yet' : whenMid(context, r.startsAt!)}',
+          about: '${_meet[r.stage]}\n${r.startsAt == null ? 'No date yet' : when(context, r.startsAt!)}',
           last: r == after.last,
         ),
     ]);
@@ -256,75 +223,109 @@ class _RoundCard extends StatelessWidget {
 
 /// The shirts on their line between two bats, under the sky of the hour, and on the dark below it what there is to know and
 /// to do.
-class _Stage extends StatelessWidget {
-  const _Stage(this.shirts, this.night, this.rows);
+class StageCard extends StatelessWidget {
+  const StageCard(this.shirts, this.night, this.rows, {super.key, this.signs = const [], this.onTap, this.bare = false});
   final List<(String, String)> shirts;
-  final bool night;
+
+  /// [bare] is for a sheet, which is as dark as the card: there the picture is round by itself.
+  final bool night, bare;
   final List<Widget> rows;
+
+  /// One for each shirt, over its hem.
+  final List<Widget?> signs;
+
+  /// For a card that is one button as a whole.
+  final VoidCallback? onTap;
 
   /// Units of the drawing above the bats that are left out, and its whole height.
   static const _cut = 26.0, _high = 262.0;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: const BorderRadius.all(Radius.circular(18)),
-    child: ColoredBox(
-      color: Shade.dark,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ExcludeSemantics(
-            child: LayoutBuilder(
-              builder: (_, box) {
-                // A wide card keeps the height of the scene and shows more sky beside it.
-                final u = unitOf(box.maxWidth, 1.15), size = Size(390 * u, 252 * u), wide = 122 * u, two = shirts.length > 1;
-                return SizedBox(
-                  height: (_high - _cut) * u,
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      painter: _Ground(night, u),
-                      child: OverflowBox(
-                        alignment: Alignment.bottomCenter,
-                        minHeight: _high * u,
-                        maxHeight: _high * u,
-                        minWidth: size.width,
-                        maxWidth: size.width,
-                        child: Stack(
-                          children: [
-                            CustomPaint(
-                              size: size,
-                              painter: Bats(rope: night ? Shade.cream : Shade.dark, shade: const Color(0x40502c1c)),
-                            ),
-                            for (final (i, (jersey, emblem)) in shirts.indexed)
-                              Positioned(
-                                left: (two ? 125 + 140.0 * i : 195) * u - wide / 2,
-                                top: (two ? 66 : 70) * u,
-                                child: Transform.rotate(
-                                  alignment: Alignment.topCenter,
-                                  angle: two ? (i == 0 ? 0.07 : -0.07) : 0,
-                                  child: Shirt(jersey, emblem, size: wide * 310 / 272),
-                                ),
-                              ),
-                            CustomPaint(size: size, painter: Pegs(shirts.length)),
-                          ],
-                        ),
+  Widget build(BuildContext context) {
+    const round = BorderRadius.all(Radius.circular(18));
+    final picture = LayoutBuilder(builder: (_, box) => _scene(unitOf(box.maxWidth, 1.15)));
+    final card = ClipRRect(
+      borderRadius: round,
+      child: ColoredBox(
+        color: Shade.dark,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (bare) ClipRRect(borderRadius: round, child: picture) else picture,
+            OnSea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(bare ? 0 : 16, 14, bare ? 0 : 16, bare ? 0 : 16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (onTap == null) return card;
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: Give(GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: card)),
+      ),
+    );
+  }
+
+  /// A wide card keeps the height of the scene and shows more sky beside it.
+  Widget _scene(double u) {
+    final size = Size(390 * u, 252 * u), wide = 122 * u, two = shirts.length > 1, room = (two ? 140 : 280) * u;
+    double middle(int i) => (two ? 125 + 140.0 * i : 195) * u;
+    return SizedBox(
+      height: (_high - _cut) * u,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: _Ground(night, u),
+          child: OverflowBox(
+            alignment: Alignment.bottomCenter,
+            minHeight: _high * u,
+            maxHeight: _high * u,
+            minWidth: size.width,
+            maxWidth: size.width,
+            child: Stack(
+              children: [
+                CustomPaint(
+                  size: size,
+                  painter: Bats(rope: night ? Shade.cream : Shade.dark, shade: const Color(0x40502c1c)),
+                ),
+                for (final (i, (jersey, emblem)) in shirts.indexed)
+                  Positioned(
+                    left: middle(i) - wide / 2,
+                    top: (two ? 66 : 70) * u,
+                    child: ExcludeSemantics(
+                      child: Transform.rotate(
+                        alignment: Alignment.topCenter,
+                        angle: two ? (i == 0 ? 0.07 : -0.07) : 0,
+                        child: Shirt(jersey, emblem, size: wide * 310 / 272),
                       ),
                     ),
                   ),
-                );
-              },
+                CustomPaint(size: size, painter: Pegs(shirts.length)),
+                for (final (i, sign) in signs.indexed)
+                  if (sign != null)
+                    Positioned(
+                      left: middle(i) - room / 2,
+                      width: room,
+                      top: 214 * u,
+                      child: FractionalTranslation(
+                        translation: const Offset(0, -0.5),
+                        child: Center(
+                          heightFactor: 1,
+                          child: FittedBox(fit: BoxFit.scaleDown, child: sign),
+                        ),
+                      ),
+                    ),
+              ],
             ),
           ),
-          OnSea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
-            ),
-          ),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// A sunset with hills for a match in daylight, or a ground under its lamps, and the sand in front.
@@ -407,7 +408,7 @@ class _Won extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final last = cup.fixtures.where((f) => f.stage != 'league' && f.result != null).toList()..sort(byTime);
-    return _Stage(
+    return StageCard(
       [(team.jersey, team.emblem)],
       false,
       [
@@ -435,10 +436,13 @@ class _Won extends StatelessWidget {
   }
 }
 
-class _Next extends StatelessWidget {
-  const _Next(this.room, this.fixture);
+class NextMatch extends StatelessWidget {
+  const NextMatch(this.room, this.fixture, {super.key, this.watch});
   final Room room;
   final Fixture fixture;
+
+  /// Opens a match for somebody without an account.
+  final void Function(int match)? watch;
 
   @override
   Widget build(BuildContext context) {
@@ -456,7 +460,7 @@ class _Next extends StatelessWidget {
   Widget _stage(BuildContext context, Preparation? p) {
     final cup = room.cup, f = fixture, live = _live(f), asked = f.askedBy;
     final kits = kitsOf(cup, f);
-    return _Stage(
+    return StageCard(
       [for (final k in kits) (k.jersey, k.team.emblem)],
       !f.day,
       [
@@ -481,7 +485,7 @@ class _Next extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              '${asked == room.you.team ? 'You ask' : '${cup.team(asked)?.name} ask'} to play ${whenMid(context, f.askedFor!)} instead.',
+              '${asked == room.you.team ? 'You ask' : '${cup.team(asked)?.name} ask'} for a new time:\n${when(context, f.askedFor!)}',
               textAlign: TextAlign.center,
               style: seaText.copyWith(color: Shade.gold, fontWeight: FontWeight.w600),
             ),
@@ -502,7 +506,7 @@ class _Next extends StatelessWidget {
   }
 
   Widget _side(BuildContext context, Team team) {
-    final form = room.cup.table.where((s) => s.team == team.id).firstOrNull?.form ?? const [];
+    final s = room.cup.table.where((s) => s.team == team.id).firstOrNull, place = placeOf(room.cup, team.id);
     return Column(
       spacing: 4,
       children: [
@@ -513,8 +517,12 @@ class _Next extends StatelessWidget {
           textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
           style: big(21, color: Shade.cream),
         ),
-        Text(_place(room.cup, team.id), textAlign: TextAlign.center, style: seaText),
-        if (form.isNotEmpty) LastResults(form),
+        Text(
+          place == null ? 'Not played yet' : '$place, ${count(s!.points, 'point').replaceFirst(' ', '\u00a0')}',
+          textAlign: TextAlign.center,
+          style: seaText,
+        ),
+        if (s != null && s.form.isNotEmpty) IntrinsicWidth(child: LastResults(s.form)),
       ],
     );
   }
@@ -531,7 +539,14 @@ class _Next extends StatelessWidget {
       ),
     );
     if (_live(f)) {
-      return button(yours ? 'Go to the match' : 'Watch the match', () => match == null ? page() : openMatch(context, match));
+      return button(
+        yours ? 'Go to the match' : 'Watch the match',
+        () => match == null
+            ? page()
+            : watch != null
+            ? watch!(match)
+            : openMatch(context, match),
+      );
     }
     if (p != null && p.can('declineMove')) {
       Future<void> answer(String a) =>
@@ -559,7 +574,9 @@ class _Next extends StatelessWidget {
     }
 
     final team = button(picks ? 'Choose your team' : 'Change your team', page, main: picks && !late);
-    return Abreast(picks && !late ? [team, Go('Play now', play, primary: false)] : [Go('Play now', play), team]);
+    return picks && !late
+        ? Abreast([team, Go('Play now', play, primary: false)], wide: const [3, 2])
+        : Abreast([Go('Play now', play), team], wide: const [2, 3]);
   }
 }
 
@@ -610,10 +627,12 @@ class _WhenState extends State<_When> {
           child: Text(title, style: big(left > 0 ? 40 : 30, color: Shade.gold)),
         ),
         if (about != null)
-          Text(
-            about,
-            textAlign: TextAlign.center,
-            style: seaText.copyWith(fontSize: 16, color: Shade.cream, fontWeight: FontWeight.w600),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              about,
+              style: seaText.copyWith(fontSize: 16, color: Shade.cream, fontWeight: FontWeight.w600),
+            ),
           ),
       ],
     );
@@ -633,8 +652,7 @@ typedef _Stop = ({
   String? second,
   String name,
   String about,
-  int? fixture,
-  int? match,
+  Fixture? fixture,
   bool asked,
 });
 
@@ -658,7 +676,13 @@ class _SeasonWayState extends State<SeasonWay> {
   int? _shown;
   int _last = 0;
 
-  static const _above = 44.0, _band = 60.0, _rise = 17.0, _least = 64.0;
+  static const _above = 44.0, _band = 44.0, _rise = 17.0, _least = 64.0;
+
+  /// What a [SandCard] leaves free beside and below its rows.
+  static const _side = 16.0, _foot = 10.0;
+
+  /// How far the words of a stop reach up under its picture.
+  static double _tuck(_Stop s) => s.state == _State.now ? 8 : 14;
 
   @override
   void didUpdateWidget(SeasonWay old) {
@@ -676,8 +700,7 @@ class _SeasonWayState extends State<SeasonWay> {
 
   void _open(_Stop s) {
     _hide();
-    if (s.match case final match?) return openMatch(context, match);
-    if (s.fixture case final fixture?) open<void>(context, FixturePage(widget.room, fixture)).ignore();
+    if (s.fixture case final fixture?) openFixture(context, widget.room, fixture);
   }
 
   void _tap(int i, _Stop s) => _shown == i && s.fixture != null
@@ -694,104 +717,97 @@ class _SeasonWayState extends State<SeasonWay> {
     final played = stops.where((s) => _marks.containsKey(s.state)).length;
     final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5), large = scaler.scale(1);
     final (ys, base) = _levels(stops);
-    final high = _above + _band + 28 + 38 * large;
-    return SandCard([
-      TapRegion(
-        onTapOutside: (_) => _hide(),
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final each = max(box.maxWidth / stops.length, _least * large), whole = each * stops.length;
-            final next = stops.indexWhere((s) => s.state == _State.now), goal = next < 0 ? stops.length - 1 : next;
-            final along = _along ??= ScrollController(
-              initialScrollOffset: ((goal + 0.5) * each - box.maxWidth / 2).clamp(0, max(0, whole - box.maxWidth)),
-            );
-            return Stack(
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.end,
-                        spacing: 12,
-                        children: [
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              team.id == widget.room.you.team ? 'Your season' : 'Season of ${team.name}',
-                              style: big(22, color: Shade.dark),
-                            ),
-                          ),
-                          Text('$played of ${stops.length - 1} played', style: sandText),
-                        ],
-                      ),
-                    ),
-                    SizedBox(
-                      height: high,
-                      child: SingleChildScrollView(
-                        key: PageStorageKey('season ${team.id}'),
-                        controller: along,
-                        scrollDirection: Axis.horizontal,
-                        child: CustomPaint(
-                          painter: _Line(ys, base, each, played),
-                          child: SizedBox(
-                            width: whole,
-                            child: Stack(
-                              children: [
-                                for (final (i, s) in stops.indexed)
-                                  Positioned(left: i * each, top: ys[i] - _above, width: each, child: _stop(i, s, scaler)),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                for (final left in const [true, false])
-                  Positioned(
-                    left: left ? 0 : null,
-                    right: left ? null : 0,
-                    bottom: 0,
+    final high = stops.indexed.fold(0.0, (most, stop) {
+      final (i, s) = stop;
+      return max(most, ys[i] + _above - _tuck(s) + (s.second == null ? 1 : 2) * 18 * large + 4);
+    });
+    return TapRegion(
+      onTapOutside: (_) => _hide(),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final wide = box.maxWidth - 2 * _side, each = max(wide / stops.length, _least * large), whole = each * stops.length;
+          final next = stops.indexWhere((s) => s.state == _State.now), goal = next < 0 ? stops.length - 1 : next;
+          final along = _along ??= ScrollController(initialScrollOffset: ((goal + 0.5) * each - wide / 2).clamp(0, max(0, whole - wide)));
+          return Stack(
+            children: [
+              SandPart(
+                team.id == widget.room.you.team ? 'Your season' : 'Season of ${team.name}',
+                aside: Text('$played of ${stops.length - 1} played'),
+                [
+                  SizedBox(
                     height: high,
-                    width: 28,
-                    child: IgnorePointer(
-                      child: ListenableBuilder(
-                        listenable: along,
-                        builder: (_, _) => Opacity(
-                          opacity: ((left ? _off(along) : whole - box.maxWidth - _off(along)) / 24).clamp(0, 1),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: left ? Alignment.centerLeft : Alignment.centerRight,
-                                end: left ? Alignment.centerRight : Alignment.centerLeft,
-                                colors: [SandCard.ground.color!, SandCard.ground.color!.withValues(alpha: 0)],
+                    child: Stack(
+                      children: [
+                        SingleChildScrollView(
+                          key: PageStorageKey('season ${team.id}'),
+                          controller: along,
+                          scrollDirection: Axis.horizontal,
+                          child: CustomPaint(
+                            painter: _Line(ys, base, each, played),
+                            child: SizedBox(
+                              width: whole,
+                              child: Stack(
+                                children: [
+                                  for (final (i, s) in stops.indexed)
+                                    Positioned(left: i * each, top: ys[i] - _above, width: each, child: _stop(i, s, scaler)),
+                                ],
                               ),
                             ),
                           ),
                         ),
-                      ),
+                        for (final left in const [true, false]) _fade(along, left, whole - wide),
+                      ],
                     ),
                   ),
-                if (_last < stops.length)
-                  Positioned.fill(
-                    child: _Sign(
-                      stop: stops[_last],
-                      at: Offset((_last + 0.5) * each, high - ys[_last] + _above - 8),
-                      shown: _shown != null,
-                      along: along,
-                      onTap: stops[_last].fixture == null ? null : () => _open(stops[_last]),
-                    ),
+                ],
+              ),
+              // Over the heading too, so that it never covers the jersey it speaks of.
+              if (_last < stops.length)
+                Positioned(
+                  left: _side,
+                  right: _side,
+                  top: 0,
+                  bottom: _foot,
+                  child: _Sign(
+                    stop: stops[_last],
+                    at: Offset((_last + 0.5) * each, high - ys[_last] + _above - 8),
+                    shown: _shown != null,
+                    along: along,
+                    onTap: stops[_last].fixture == null ? null : () => _open(stops[_last]),
                   ),
-              ],
-            );
-          },
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// The row goes on beyond this edge.
+  Widget _fade(ScrollController along, bool left, double most) => Positioned(
+    left: left ? 0 : null,
+    right: left ? null : 0,
+    top: 0,
+    bottom: 0,
+    width: 28,
+    child: IgnorePointer(
+      child: ListenableBuilder(
+        listenable: along,
+        builder: (_, _) => Opacity(
+          opacity: ((left ? _off(along) : most - _off(along)) / 24).clamp(0, 1),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: left ? Alignment.centerLeft : Alignment.centerRight,
+                end: left ? Alignment.centerRight : Alignment.centerLeft,
+                colors: [SandCard.ground.color!, SandCard.ground.color!.withValues(alpha: 0)],
+              ),
+            ),
+          ),
         ),
       ),
-    ]);
-  }
+    ),
+  );
 
   /// How far down each stop is, and the line where the season began.
   (List<double>, double) _levels(List<_Stop> stops) {
@@ -805,8 +821,8 @@ class _SeasonWayState extends State<SeasonWay> {
         },
     ];
     final top = levels.fold(0, max), foot = levels.fold(0, min);
-    final rise = min(_rise, _band / max(1, top - foot)), start = _above + (_band - rise * (top - foot)) / 2;
-    return ([for (final l in levels) start + (top - l) * rise], start + top * rise);
+    final rise = min(_rise, _band / max(1, top - foot));
+    return ([for (final l in levels) _above + (top - l) * rise], _above + top * rise);
   }
 
   Widget _stop(int i, _Stop s, TextScaler scaler) {
@@ -881,22 +897,26 @@ class _SeasonWayState extends State<SeasonWay> {
               child: picture,
             ),
             Transform.translate(
-              offset: Offset(0, now ? -6 : -14),
-              child: Column(
-                children: [
-                  for (final (k, text) in [s.first, ?s.second].indexed)
-                    Text(
-                      text,
-                      maxLines: 1,
-                      textScaler: scaler,
-                      style: figures.copyWith(
-                        fontSize: 14,
-                        height: 1.25,
-                        color: k == 0 ? Shade.dark : Shade.onSand,
-                        fontWeight: k == 0 ? FontWeight.w600 : FontWeight.w500,
+              offset: Offset(0, -_tuck(s)),
+              // The line where the season began would cross the words.
+              child: ColoredBox(
+                color: SandCard.ground.color!,
+                child: Column(
+                  children: [
+                    for (final (k, text) in [s.first, ?s.second].indexed)
+                      Text(
+                        text,
+                        maxLines: 1,
+                        textScaler: scaler,
+                        style: figures.copyWith(
+                          fontSize: 14,
+                          height: 1.25,
+                          color: k == 0 ? Shade.dark : Shade.onSand,
+                          fontWeight: k == 0 ? FontWeight.w600 : FontWeight.w500,
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],
@@ -1077,7 +1097,7 @@ List<_Stop> _stopsOf(BuildContext context, Cup cup, Team team) {
         first: toCome
             ? 'Playoffs'
             : champion?.id == team.id
-            ? 'Champions'
+            ? 'Winners'
             : 'Trophy',
         second: null,
         name: toCome ? 'Playoffs' : 'The trophy',
@@ -1087,7 +1107,6 @@ List<_Stop> _stopsOf(BuildContext context, Cup cup, Team team) {
             ? 'after the league'
             : 'still to be won',
         fixture: null,
-        match: null,
         asked: false,
       ),
   ];
@@ -1101,7 +1120,11 @@ _Stop _stopOf(BuildContext context, Cup cup, Team team, Fixture f, bool next) {
           for (final i in [mine, 1 - mine]) r.side(i).split(' ').first,
         ]
       : null;
-  final day = at == null ? 'No date' : MaterialLocalizations.of(context).formatShortMonthDay(at);
+  final day = at != null
+      ? MaterialLocalizations.of(context).formatShortMonthDay(at)
+      : f.stage == 'league'
+      ? stageText(f)
+      : 'No date';
   return (
     state: r == null
         ? (next ? _State.now : _State.ahead)
@@ -1128,8 +1151,7 @@ _Stop _stopOf(BuildContext context, Cup cup, Team team, Fixture f, bool next) {
       else
         whenMid(context, at),
     ].join(', '),
-    fixture: f.id,
-    match: f.match,
+    fixture: f,
     asked: r == null && f.askedBy != null && f.askedBy != team.id,
   );
 }

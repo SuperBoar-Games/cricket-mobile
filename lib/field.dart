@@ -11,6 +11,7 @@ import 'models.dart';
 import 'oval.dart';
 import 'plan.dart';
 import 'scene.dart';
+import 'sections.dart';
 import 'session.dart';
 import 'team_sheet.dart';
 import 'theme.dart';
@@ -209,15 +210,7 @@ class _FieldTabState extends State<FieldTab> with AutomaticKeepAliveClientMixin 
         ),
       ),
     );
-    final kind = SegmentedButton<bool>(
-      showSelectedIcon: false,
-      segments: const [
-        ButtonSegment(value: false, label: Text('Pace')),
-        ButtonSegment(value: true, label: Text('Spin')),
-      ],
-      selected: {_spin},
-      onSelectionChanged: (s) => setState(() => _spin = s.first),
-    );
+    final kind = Segments(const ['Pace', 'Spin'], {_spin ? 1 : 0}, (i) => setState(() => _spin = i == 1));
     return CustomScrollView(
       slivers: [
         SliverPadding(
@@ -312,16 +305,7 @@ class _FieldTabState extends State<FieldTab> with AutomaticKeepAliveClientMixin 
             _far = !same;
           }),
         ),
-        if (_split)
-          SegmentedButton<bool>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: false, label: Text('Odd overs')),
-              ButtonSegment(value: true, label: Text('Even overs')),
-            ],
-            selected: {_far},
-            onSelectionChanged: (s) => _show(() => _far = s.first),
-          ),
+        if (_split) Segments(const ['Odd overs', 'Even overs'], {_far ? 1 : 0}, (i) => _show(() => _far = i == 1)),
       ],
       if (!widget.playing)
         SwitchListTile(

@@ -32,8 +32,12 @@ void showSquad(BuildContext context, Room room, int team, {bool flies = false}) 
       final shown = room.loaded ? room.cup.team(team) : null;
       if (shown == null) {
         return ScenePage(
-          title: '',
-          body: OpenSky(child: Blank.broken(room.error ?? 'This team is no longer there.')),
+          title: 'Team',
+          body: Beach(
+            child: room.error == null
+                ? const Blank.broken('This team is no longer there.')
+                : Blank.failed(room.error!, gone: room.gone, again: () => room.link.catchUp(room)),
+          ),
         );
       }
       return ScenePage(
@@ -155,7 +159,9 @@ class _Sky extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cup = room.cup, table = _standing(cup, team), tag = _inAuction(cup.auction, team), large = largeText(context);
-    final (String, String)? stand = table != null
+    final (String, String)? stand = cup.champion == team.id
+        ? ('Champions', table == null ? '' : placeText(table.place))
+        : table != null
         ? (placeText(table.place), count(table.s.points, 'point'))
         : cup.status == 'auction'
         ? ('${team.players}', 'of ${cup.minPlayers} players')
@@ -163,11 +169,12 @@ class _Sky extends StatelessWidget {
         ? null
         : (grade!.grade, 'Rating ${grade!.rating}');
     const words = TextStyle(fontSize: 14, height: 1.4, color: Shade.cream, fontWeight: FontWeight.w500);
+    final name = Text(team.name, style: big(22, color: Shade.cream));
     final about = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(team.name, style: big(22, color: Shade.cream)),
+        if (!large) name,
         Row(
           mainAxisSize: MainAxisSize.min,
           spacing: 6,
@@ -201,20 +208,40 @@ class _Sky extends StatelessWidget {
         if (table != null && table.s.form.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: LastResults(table.s.form)),
       ],
     );
-    const line = 156.0;
+    final line = large
+        ? 120.0
+        : MediaQuery.sizeOf(context).width < 380
+        ? 134.0
+        : 156.0;
+    final shirt = HungShirt(team, line, rope: Shade.cream, shade: const Color(0x592f2531), flies: true);
     return CustomPaint(
       painter: _SkyPainter(Color(jerseys[team.jersey]?.base ?? 0xff4b404d), line),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: line * 252 / 390 + 8),
-        child: Stack(
-          children: [
-            Padding(padding: EdgeInsets.fromLTRB(14, 10, large ? 14 : line + 14, large ? line * 252 / 390 + 6 : 10), child: about),
-            Positioned(
-              right: 6,
-              bottom: 2,
-              child: HungShirt(team, line, rope: Shade.cream, shade: const Color(0x592f2531), flies: true),
-            ),
-          ],
+        constraints: BoxConstraints(minHeight: line * 252 / 390 + 8),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 6, 2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              if (large) name,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                spacing: 4,
+                children: [
+                  Expanded(
+                    child: Container(
+                      constraints: BoxConstraints(minHeight: line * 252 / 390),
+                      alignment: Alignment.topLeft,
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: about,
+                    ),
+                  ),
+                  shirt,
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -292,10 +319,13 @@ class HungShirt extends StatelessWidget {
 
 /// What the squad is made of, as lengths of one bar, and the money that is left of all it had.
 class _Means extends StatelessWidget {
-  const _Means(this.cup, this.team, {this.own = false});
+  const _Means(this.cup, this.team, {this.own = false, this.named = false});
   final Cup cup;
   final Team team;
   final bool own;
+
+  /// With the names of the roles in place of the bar.
+  final bool named;
 
   static const _one = ['batter', 'keeper', 'all-rounder', 'fast bowler', 'spin bowler'];
   static const _least = 42.0, _gap = 3.0;
@@ -311,54 +341,58 @@ class _Means extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          label: [for (final (k, n) in counts.indexed) count(n, _one[k])].join(', '),
-          excludeSemantics: true,
-          child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.3,
-            child: SizedBox(
-              height: 30,
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final parts = free > 0 ? 6 : 5, all = counts.fold(free, (a, b) => a + b);
-                  final room = max(0.0, box.maxWidth - _gap * (parts - 1) - _least * 5);
-                  double wide(int n) => all == 0 ? room / 5 : room * n / all;
-                  BorderRadius round(int i) =>
-                      BorderRadius.horizontal(left: Radius.circular(i == 0 ? 9 : 4), right: Radius.circular(i == parts - 1 ? 9 : 4));
-                  return Row(
-                    spacing: _gap,
-                    children: [
-                      for (final (k, n) in counts.indexed)
-                        Container(
-                          width: _least + wide(n),
-                          decoration: BoxDecoration(color: n == 0 ? track : fill, borderRadius: round(k)),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            spacing: 3,
-                            children: [
-                              Art(RoleDisc.icons[k], size: 16, color: n == 0 ? ink : onFill),
-                              Text('$n', style: big(15, color: n == 0 ? ink : onFill)),
-                            ],
-                          ),
-                        ),
-                      if (free > 0)
-                        Expanded(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              border: Border.all(color: soft.withValues(alpha: 0.6), width: 1.5),
-                              borderRadius: round(5),
+        if (named)
+          RoleCounts(squad)
+        else
+          Semantics(
+            label: [for (final (k, n) in counts.indexed) count(n, _one[k])].join(', '),
+            excludeSemantics: true,
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.3,
+              child: SizedBox(
+                height: 30,
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final parts = free > 0 ? 6 : 5, all = counts.fold(free, (a, b) => a + b);
+                    final room = max(0.0, box.maxWidth - _gap * (parts - 1) - _least * 5);
+                    double wide(int n) => all == 0 ? room / 5 : room * n / all;
+                    BorderRadius round(int i) =>
+                        BorderRadius.horizontal(left: Radius.circular(i == 0 ? 9 : 4), right: Radius.circular(i == parts - 1 ? 9 : 4));
+                    return Row(
+                      spacing: _gap,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (k, n) in counts.indexed)
+                          Container(
+                            width: _least + wide(n),
+                            decoration: BoxDecoration(color: n == 0 ? track : fill, borderRadius: round(k)),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              spacing: 3,
+                              children: [
+                                Art(RoleDisc.icons[k], size: 16, color: n == 0 ? ink : onFill),
+                                Text('$n', style: big(15, color: n == 0 ? ink : onFill)),
+                              ],
                             ),
-                            child: const SizedBox.expand(),
                           ),
-                        ),
-                    ],
-                  );
-                },
+                        if (free > 0)
+                          Expanded(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                border: Border.all(color: soft.withValues(alpha: 0.6), width: 1.5),
+                                borderRadius: round(5),
+                              ),
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 8),
+        SizedBox(height: named ? 14 : 8),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -410,7 +444,6 @@ class _TeamPage extends StatelessWidget {
 
   /// So much sky is above the sand; the line reaches over it.
   static const _sky = 104.0;
-  static const _latest = 3;
 
   @override
   Widget build(BuildContext context) {
@@ -418,7 +451,7 @@ class _TeamPage extends StatelessWidget {
     final played = [
       for (final f in cup.fixtures)
         if (f.result != null && f.has(team.id)) f,
-    ];
+    ].reversed.take(3);
     return Coast(
       'squad ${team.id}',
       refresh: room.ask,
@@ -434,38 +467,39 @@ class _TeamPage extends StatelessWidget {
         _line(context),
         ..._stand(context),
         const SizedBox(height: 14),
-        SandCard([_Means(cup, team), const SizedBox(height: 8), _facts(context)]),
+        SandCard([_Means(cup, team, named: true), const SizedBox(height: 14), _facts(context)]),
         if (team.id == room.you.team && room.you.can('finishBuying')) ...[const SizedBox(height: 14), _finish(context, room)],
         if (grades.of[team.id] case final grade?)
           GradeCard(grade, grades.of.length)
-        else if (grades.error case final error?)
-          Padding(padding: const EdgeInsets.only(top: 14), child: Notice('The squad grade could not be loaded. $error', warn: true)),
-        if (played.isNotEmpty) ...[const SandHead('Latest matches'), for (final f in played.reversed.take(_latest)) MatchRow(room, f)],
-        const SandHead('Home ground'),
-        SandRow(
-          team.ground,
-          about: pitches[team.pitch]!.$1,
-          lead: const Icon(Icons.stadium_outlined),
-          onTap: () => open<void>(context, GroundPage(room, team.id)),
-        ),
-        if (groups.isEmpty)
-          const Padding(
-            padding: EdgeInsets.only(top: 14),
-            child: Text('No players bought yet.', style: sandText),
+        else if (grades.error case final error?) ...[
+          const SandHead('Squad grade'),
+          Notice('The squad grade could not be loaded. $error', warn: true),
+        ],
+        if (played.isNotEmpty) SandPart('Latest matches', [for (final f in played) MatchRow(room, f, of: team.id, last: f == played.last)]),
+        SandPart('Home ground', [
+          SandRow(
+            team.ground,
+            about: pitches[team.pitch]!.$1,
+            lead: const Icon(Icons.stadium_outlined),
+            onTap: () => open<void>(context, GroundPage(room, team.id)),
+            last: true,
           ),
+        ]),
+        if (groups.isEmpty)
+          SandPart('Players', [
+            Text(cup.status == 'auction' ? 'This team has not bought a player yet.' : 'This team has no players.', style: sandText),
+          ]),
       ],
       rest: [
-        for (final (name, group) in groups) ...[
-          FigureHead(name, priced, count: group.length),
-          for (final (player, price) in group) PlayerRow.price(player, price),
-        ],
+        for (final (name, group) in groups)
+          FigureTable(name, priced, count: group.length, [for (final (player, price) in group) PlayerRow.price(player, price)]),
       ],
     );
   }
 
   /// The bats stand in the sand a little below its edge.
   Widget _line(BuildContext context) {
-    final wide = min(MediaQuery.sizeOf(context).width - 32, 440) * 0.78, high = wide * 252 / 390;
+    final wide = min(MediaQuery.sizeOf(context).width - 32, 360) * 0.78, high = wide * 252 / 390;
     return SizedBox(
       height: 46,
       child: OverflowBox(
@@ -481,19 +515,20 @@ class _TeamPage extends StatelessWidget {
 
   /// How it stands, and who runs it.
   List<Widget> _stand(BuildContext context) {
-    final cup = room.cup, table = _standing(cup, team), who = team.character;
+    final cup = room.cup, table = _standing(cup, team), who = team.character, won = cup.champion == team.id;
+    final place = table == null ? null : '${placeText(table.place)}, ${count(table.s.points, 'point')}';
     Widget centred(String text) => Text(text, textAlign: TextAlign.center, style: sandText);
     return [
       const SizedBox(height: 8),
       Text(
-        table != null
-            ? '${placeText(table.place)}, ${count(table.s.points, 'point')}'
-            : cup.status == 'auction'
-            ? '${team.players} of ${cup.minPlayers} players'
-            : team.slogan ?? count(team.players, 'player'),
+        won
+            ? 'Champions'
+            : place ??
+                  (cup.status == 'auction' ? '${team.players} of ${cup.minPlayers} players' : team.slogan ?? count(team.players, 'player')),
         textAlign: TextAlign.center,
         style: big(28, color: Shade.dark),
       ),
+      if (won && place != null) centred(place),
       if (table != null && team.slogan != null) centred(team.slogan!),
       if (table != null && table.s.form.isNotEmpty)
         Padding(
@@ -530,27 +565,19 @@ class _TeamPage extends StatelessWidget {
 
   /// What the rules still ask for, and who can bowl.
   Widget _facts(BuildContext context) {
-    final needs = team.needs, buying = room.cup.status == 'auction';
-    final bowl = _boughtBy(context, team).where((b) => b.$1.bowl != null).length;
-    final lacks = [
-      if (needs != null && needs['keepers'] > 0) count(needs['keepers'], 'keeper'),
-      if (needs != null && needs['bowlers'] > 0) count(needs['bowlers'], 'bowler'),
-    ];
+    final needs = room.cup.status == 'auction' ? team.needs : null;
     final places = switch (needs) {
-      _ when !buying => null,
-      null => null,
-      {'places': 0} => 'The squad is full',
-      {'players': 0, 'places': final most} => 'Up to $most more',
-      {'players': final least, 'places': final most} => '$least to $most more to buy',
+      {'players': final least, 'places': final most} when most > 0 => least == 0 ? 'Up to $most' : '$least to $most',
       _ => null,
     };
-    return Text(
-      [
-        '${count(team.players, 'player')}, $bowl can bowl',
-        ?places,
-        if (buying && lacks.isNotEmpty) 'Still needs ${lacks.join(' and ')}',
-      ].join('\n'),
-      style: sandText,
-    );
+    return Numbers([
+      if (needs == null) ...[
+        ('Players', '${team.players}'),
+        ('Can bowl', '${_boughtBy(context, team).where((b) => b.$1.bowl != null).length}'),
+      ],
+      if (needs != null) ('Players to buy', places ?? 'None'),
+      if (needs != null && needs['keepers'] > 0) ('Keepers needed', '${needs['keepers']}'),
+      if (needs != null && needs['bowlers'] > 0) ('Bowlers needed', '${needs['bowlers']}'),
+    ]);
   }
 }

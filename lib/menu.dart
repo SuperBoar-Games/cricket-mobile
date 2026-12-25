@@ -185,18 +185,16 @@ class Menu extends StatelessWidget {
         children: [
           f == null ? Image.asset('assets/mark.webp', width: 62, height: 62) : Shirt(f.jersey, f.emblem, size: 70),
           Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  f?.name ?? appName,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: big(24, color: Shade.dark, height: 1.05),
-                ),
-                if (f != null) Text('Division ${f.division}', style: bold.copyWith(fontSize: 14, color: Shade.dark, height: 1.3)),
-              ],
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.3,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(f?.name ?? appName, style: big(24, color: Shade.dark, height: 1.05)),
+                  if (f != null) Text('Division ${f.division}', style: bold.copyWith(fontSize: 14, color: Shade.dark, height: 1.3)),
+                ],
+              ),
             ),
           ),
         ],

@@ -19,6 +19,9 @@ class Refused implements Exception {
 
   /// The moment that [message] names in UTC.
   final DateTime? at;
+
+  /// Whether it is not there, or not for this person: asking again cannot help.
+  bool get gone => const {HttpStatus.forbidden, HttpStatus.notFound, HttpStatus.gone}.contains(status);
   @override
   String toString() => message;
 }

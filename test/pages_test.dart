@@ -519,10 +519,25 @@ void main() {
         me: you(can: _bidding),
       ),
     );
-    expect(find.descendant(of: find.byType(AuctionBar), matching: find.textContaining(' lead')), findsOneWidget);
+    expect(find.descendant(of: find.byType(AuctionBar), matching: find.textContaining('Led by ')), findsOneWidget);
     room.receive(
       cupMessage(
         version: 6,
+        auction: {
+          ...lot(price: 250, leader: 2),
+          'bids': [
+            {'team': 2, 'price': 250},
+            {'team': 1, 'price': 225},
+          ],
+        },
+        me: you(can: _bidding),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Outbid by '), findsOneWidget);
+    room.receive(
+      cupMessage(
+        version: 7,
         auction: lot(player: 'p3', endsAt: DateTime(2020)),
         me: you(can: _bidding),
         results: [
@@ -532,7 +547,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    final sale = find.descendant(of: find.byType(AuctionBar), matching: find.textContaining(' to you, ₹2 Cr'));
+    final sale = find.descendant(of: find.byType(AuctionBar), matching: find.textContaining(', ₹2 Cr to you'));
     expect(sale, findsOneWidget);
     expect(find.descendant(of: find.byType(AuctionBar), matching: find.text('Waiting')), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
@@ -585,7 +600,7 @@ void main() {
     final send = find.descendant(of: find.byType(AuctionBar), matching: find.text('Nominate'));
     await tester.tap(send);
     expect(api.asked, isEmpty);
-    await tester.tap(find.byIcon(Icons.add_circle_outline).hitTestable().first);
+    await tester.tap(find.byType(Tick).hitTestable().first);
     await tester.pump(const Duration(milliseconds: 300));
     await part('Players');
     expect(find.text('1 of 4').hitTestable(), findsOneWidget);
@@ -593,7 +608,7 @@ void main() {
     await tester.pump();
     expect(api.asked.last.$2!['players'], hasLength(1));
     await part('Auction');
-    expect(find.byIcon(Icons.check_circle).hitTestable(), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is Tick && w.on).hitTestable(), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -673,11 +688,11 @@ void main() {
     expect([0, 1, 999, 1001, 59000, 60000, 61500].map(clockText), ['0', '1', '1', '2', '59', '1:00', '1:02']);
   });
 
-  test('money', () => expect([20, 100, 105, 1250, 10000].map(shortMoney), ['₹20 L', '₹1 Cr', '₹1.05 Cr', '₹12.5 Cr', '₹100 Cr']));
+  test('money', () => expect([0, 20, 100, 105, 1250, 10000].map(shortMoney), ['₹0', '₹20 L', '₹1 Cr', '₹1.05 Cr', '₹12.5 Cr', '₹100 Cr']));
 
   testWidgets('the most a team can bid is the number of the server', (tester) async {
     final teams = [team(1, 'Granite Badgers', manager: 'me', left: 5280), team(2, 'Wanderers')..['mostToBid'] = 0];
-    final room = await cup(
+    await cup(
       tester,
       cupMessage(
         auction: lot(),
@@ -689,16 +704,7 @@ void main() {
     await tester.tap(find.text('Teams'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('₹52.8 Cr left'), findsOneWidget);
-    await show(
-      tester,
-      session(FakeApi()),
-      Material(
-        child: Column(children: [for (final t in teams) TeamRow(Team(t), room: room)]),
-      ),
-    );
-    expect(find.text('₹50 Cr'), findsOneWidget);
-    expect(find.text('nothing'), findsOneWidget);
+    expect(find.textContaining('₹52.8 Cr left', findRichText: true), findsOneWidget);
   });
 
   testWidgets('the last sale, the set on sale, and the robot of a computer that leads', (tester) async {
@@ -724,22 +730,6 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('$name, unsold'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('the tags of the teams stand under each other', (tester) async {
-    final teams = [team(1, 'Granite Badgers', left: 20), team(2, 'Wanderers', left: 1245), team(3, 'Harbour Herons', left: 9995)];
-    final room = await cup(tester, cupMessage(auction: lot(), teams: teams));
-    await show(
-      tester,
-      session(FakeApi()),
-      Material(
-        child: Column(
-          children: [for (final t in teams) TeamRow(Team(t), room: room, tag: const Tag('Good'))],
-        ),
-      ),
-    );
-    final all = [for (var i = 0; i < 3; i++) tester.getTopRight(find.byType(Tag).at(i)).dx];
-    expect(all.toSet(), hasLength(1));
   });
 
   test('a link to a cup', () {

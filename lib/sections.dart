@@ -1,10 +1,13 @@
 /// Parts of one page side by side, under a row with their names: the finger moves them along and can turn round half way.
 library;
 
+import 'dart:math';
+
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'frame.dart';
+import 'scene.dart' show Shade, nameGround;
 import 'theme.dart';
 
 class Sections extends StatelessWidget {
@@ -60,6 +63,42 @@ class _KeptState extends State<Kept> with AutomaticKeepAliveClientMixin {
   }
 }
 
+/// How [names] in one row share its [room], with [beside] free on both sides of each: every name as wide as the others, or
+/// wider where it needs that. All letters have one size, less than wanted if they must. Before they get smaller than without
+/// large text, a row that [moves] rather gets wider than its room. When all are [alike] no name is wider than another.
+({List<double> widths, TextScaler scaler}) shareRow(
+  BuildContext context,
+  List<String> names,
+  TextStyle style,
+  double room, {
+  double beside = 8,
+  bool moves = true,
+  bool alike = false,
+}) {
+  final size = style.fontSize!, wanted = MediaQuery.textScalerOf(context).scale(size) / size;
+  final whole = DefaultTextStyle.of(context).style.merge(style), scaler = TextScaler.linear(wanted);
+  final lengths = [
+    for (final name in names)
+      TextPainter.computeWidth(
+        text: TextSpan(text: name, style: whole),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+      ),
+  ];
+  double sum(Iterable<double> all) => all.fold(0, (a, b) => a + b);
+  // A row that is wider by a rounding error could be moved.
+  final space = room - 0.01, most = alike ? lengths.reduce(max) * names.length : sum(lengths);
+  final fit = min(wanted, wanted * (space - 2 * beside * names.length) / most);
+  if (moves && fit < min(1, wanted)) return (widths: [for (final l in lengths) l + 28], scaler: scaler);
+  final needs = [for (final l in lengths) l * fit / wanted + 2 * beside];
+  var even = space / names.length;
+  for (final _ in names) {
+    final long = needs.where((n) => n > even);
+    if (long.length < names.length) even = (space - sum(long)) / (names.length - long.length);
+  }
+  return (widths: [for (final n in needs) max(n, even)], scaler: TextScaler.linear(fit));
+}
+
 /// The names. Without a [controller] it moves the [Sections] around it.
 class NameBar extends StatelessWidget {
   const NameBar(
@@ -74,33 +113,140 @@ class NameBar extends StatelessWidget {
   final BoxDecoration ground;
   final double height;
 
-  static const _round = BorderRadius.all(Radius.circular(10));
+  static const _round = BorderRadius.all(Radius.circular(10)), _marker = 2.0;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: ground,
+    // Where a page asks for its height beforehand, a LayoutBuilder alone cannot tell it.
+    child: SizedBox(
+      height: height + _marker,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final (:widths, :scaler) = shareRow(context, names, Theme.of(context).tabBarTheme.labelStyle!, box.maxWidth);
+          return TabBar(
+            controller: controller,
+            indicatorWeight: _marker,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            labelPadding: EdgeInsets.zero,
+            tabs: [
+              for (final (i, name) in names.indexed)
+                Tab(
+                  height: height,
+                  child: SizedBox(
+                    width: widths[i],
+                    child: Text(name, maxLines: 1, softWrap: false, textAlign: TextAlign.center, textScaler: scaler),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+}
+
+/// A few short names to choose from, with the look of the [NameBar]. When [several] can be chosen, each stands by itself.
+class Segments extends StatelessWidget {
+  const Segments(this.names, this.chosen, this.tap, {super.key, this.several = false});
+  final List<String> names;
+  final Set<int> chosen;
+  final void Function(int i)? tap;
+  final bool several;
+
+  static const _height = 48.0;
+
+  /// Between two that are chosen each by itself. Half of it is also before the first and after the last.
+  static const gap = 4.0;
 
   @override
   Widget build(BuildContext context) {
-    // Few names stay in sight whole: their letters grow only as far as all of them fit.
-    final most = 46 / names.fold(0, (n, name) => n + name.length + 3), scroll = most < 1;
-    final scaler = scroll ? null : MediaQuery.textScalerOf(context).clamp(maxScaleFactor: most);
-    return DecoratedBox(
-      decoration: ground,
-      child: TabBar(
-        controller: controller,
-        isScrollable: scroll,
-        tabAlignment: scroll ? TabAlignment.start : null,
-        labelPadding: EdgeInsets.symmetric(horizontal: scroll ? 14 : 4),
-        tabs: [
-          for (final name in names)
-            Tab(
-              height: height,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(name, maxLines: 1, textScaler: scaler),
+    final theme = Theme.of(context), tabs = theme.tabBarTheme, dark = theme.brightness == Brightness.dark;
+    final style = tabs.labelStyle!, pill = tabs.indicator! as Pill;
+    final ground = dark ? Shade.dark2 : nameGround.color!;
+    // Where a page asks for its height beforehand, a LayoutBuilder alone cannot tell it.
+    return SizedBox(
+      height: _height,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // Seven days are wide enough for a thumb only when none takes from another.
+          final beside = several ? 7.0 : 8.0;
+          final (:widths, :scaler) = shareRow(context, names, style, box.maxWidth, beside: beside, alike: several);
+          final before = widths.take(max(0, chosen.firstOrNull ?? 0)).fold(0.0, (a, b) => a + b);
+          return Material(
+            type: MaterialType.transparency,
+            child: DecoratedBox(
+              decoration: several ? const BoxDecoration() : BoxDecoration(color: ground, borderRadius: nameGround.borderRadius),
+              child: _Along(
+                min(before, max(0, widths.fold(0.0, (a, b) => a + b) - box.maxWidth)),
+                Row(
+                  children: [
+                    for (final (i, name) in names.indexed)
+                      if (chosen.contains(i) case final on)
+                        SizedBox(
+                          width: widths[i],
+                          child: Semantics(
+                            button: true,
+                            selected: on,
+                            enabled: tap != null,
+                            inMutuallyExclusiveGroup: !several,
+                            child: InkWell(
+                              onTap: tap == null ? null : () => tap!(i),
+                              borderRadius: BorderRadius.circular(pill.radius),
+                              child: Container(
+                                height: _height,
+                                // The gaps can be touched too: seven days leave little room for each.
+                                margin: several ? const EdgeInsets.symmetric(horizontal: gap / 2) : null,
+                                alignment: Alignment.center,
+                                decoration: several
+                                    ? BoxDecoration(color: on ? pill.color : ground, borderRadius: BorderRadius.circular(pill.radius))
+                                    : on
+                                    ? pill
+                                    : null,
+                                child: Text(
+                                  name,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  textScaler: scaler,
+                                  style: style.copyWith(color: on ? tabs.labelColor : tabs.unselectedLabelColor),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                  ],
+                ),
               ),
             ),
-        ],
+          );
+        },
       ),
     );
   }
+}
+
+/// A row that may be wider than its room, and begins moved on by [from].
+class _Along extends StatefulWidget {
+  const _Along(this.from, this.row);
+  final double from;
+  final Widget row;
+
+  @override
+  State<_Along> createState() => _AlongState();
+}
+
+class _AlongState extends State<_Along> {
+  late final _at = ScrollController(initialScrollOffset: widget.from);
+
+  @override
+  void dispose() {
+    _at.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(controller: _at, scrollDirection: Axis.horizontal, child: widget.row);
 }
 
 /// The part on the left has none before it: moving it to the right opens the menu, as on every other page.

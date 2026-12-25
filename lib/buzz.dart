@@ -1,164 +1,95 @@
 /// Gully Buzz: the news of a cup, its rivalries, what the managers say, and what they are known for. The server writes all of
-/// it from what happened; here it is read, and the managers have their say.
+/// it from what happened; here it is read. The forms with which managers have their say are in press.dart.
 library;
 
 import 'package:material_ui/material_ui.dart';
 
-import 'api.dart';
-import 'ground.dart';
-import 'match.dart';
+import 'cup_matches.dart' show StageCard;
+import 'cup_teams.dart';
+import 'fixtures.dart';
 import 'models.dart';
 import 'motion.dart';
+import 'players.dart' show showPlayer;
+import 'press.dart';
 import 'room.dart';
 import 'scene.dart';
+import 'session.dart';
+import 'speech.dart';
+import 'stories.dart';
+import 'table.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-const _longest = 280;
-
-String _capital(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
-
-class BuzzPage extends StatelessWidget {
+class BuzzPage extends StatefulWidget {
   const BuzzPage(this.room, {super.key});
   final Room room;
 
-  static const _parts = {'Newsroom': _news, 'Rivalries': _rivalries, 'Press room': _press, 'Legacy': _legacy};
-
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: room.news,
-    builder: (_, version, _) => Fetch(
-      '/v1/cups/${room.id}/buzz',
-      version: version,
-      around: (blank) => ScenePage.parts({for (final name in _parts.keys) name: Beach(child: blank)}, title: 'Gully Buzz'),
-      (context, answer, again) {
-        final view = _View(room, answer, again);
-        return ScenePage.parts({
-          for (final MapEntry(key: name, value: rows) in _parts.entries) name: SandList(name, rows(context, view), refresh: again),
-        }, title: 'Gully Buzz');
-      },
-    ),
-  );
-
-  // ---------- The four pages ----------
-
-  static List<Widget> _news(BuildContext context, _View v) {
-    final stories = v.list('stories');
-    return [
-      if (stories.isEmpty) ...const [
-        SandHead('The stage is set'),
-        Text('Headlines appear as things happen in the cup.', style: sandText),
-      ] else
-        _Story(v, stories.first, lead: true),
-      if (v.canSpeak) _Below(Go('Make a manager statement', () => _speak(context, v))),
-      if (v.previews.isNotEmpty) ...[const SandHead('Next in the spotlight'), for (final p in v.previews.take(2)) _Preview(v, p)],
-      if (stories.length > 1) ...[const SandHead('Latest headlines'), for (final s in stories.skip(1)) _Story(v, s)],
-      if (!v.muted && v.list('computerQuotes').isNotEmpty) ...[
-        const SandHead('Computer managers', aside: Text('Made up')),
-        for (final q in v.list('computerQuotes').take(4)) _Quote(v, q),
-      ],
-      if (!v.muted && v.list('fans').isNotEmpty) ...[
-        const SandHead('Fans', aside: Text('Made up')),
-        for (final f in v.list('fans').take(6)) _fan(v, f),
-      ],
-      const _Below(Text('Headlines are written from what happened in the cup.', style: sandText)),
-      const WeatherCredit(),
-    ];
-  }
-
-  static Widget _fan(_View v, Json f) => SandRow(
-    f['handle'],
-    about: '${f['body']}\n${f['personality']}, ${count(f['reactions'], 'reaction')}',
-    lead: _shirt(v, f['team'], 45),
-  );
-
-  static List<Widget> _rivalries(BuildContext context, _View v) => [
-    if (v.muted) ...const [
-      SandHead('Rivalries muted'),
-      Text('You see no rivalries, no banter of the managers and no fans.', style: sandText),
-    ] else if (v.list('rivalries').isEmpty)
-      const Text('Rivalries develop when teams join and compete.', style: sandText)
-    else
-      for (final r in v.list('rivalries')) _Rivalry(v, r),
-    _Below(Go(v.muted ? 'Unmute rivalries' : 'Mute rivalries', () => v.write('PUT', 'mute', {'muted': !v.muted}), primary: v.muted)),
-  ];
-
-  static List<Widget> _press(BuildContext context, _View v) => [
-    if (v.canSpeak) ...[const SandHead('Manager mind games'), Go('Make a statement', () => _speak(context, v))],
-    const SandHead('Press conference'),
-    if (!v.canPost)
-      const Text('Registered managers can answer questions after their matches.', style: sandText)
-    else if (v.list('conferences').isEmpty)
-      const Text('The press room opens after your first completed match.', style: sandText),
-    for (final c in v.list('conferences')) ...[
-      Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: Text(c['title'], style: sandText),
-      ),
-      for (final q in (c['questions'] as List).cast<Json>())
-        SandRow(
-          q['prompt'],
-          about: q['answer'] == null ? 'Not answered' : '“${q['answer']['body']}”',
-          lead: Icon(q['answer'] == null ? Icons.mic_none : Icons.mic),
-          onTap: q['answer'] == null && v.canPost ? () => openSheet<void>(context, _Answer(v, c, q)) : null,
-        ),
-    ],
-  ];
-
-  static List<Widget> _legacy(BuildContext context, _View v) {
-    final Json? legacy = v.j['legacy'];
-    final moments =
-        (legacy?['moments'] as List?)?.cast<Json>() ??
-        [
-          for (final s in v.list('stories'))
-            if (s['importance'] >= 70 || s['type'] == 'Manager statement') s,
-        ];
-    return [
-      if (legacy != null) ...[SandHead(legacy['title']), Text(legacy['body'], style: sandText)],
-      const SandHead('Manager reputation'),
-      if (v.list('reputations').isEmpty) const Text('A manager’s reputation starts when a team joins.', style: sandText),
-      for (final p in v.list('reputations'))
-        SandRow(
-          v.room.cup.team(p['team'])?.name ?? 'Former team',
-          about:
-              '${p['label']}\n${p['reason']}\n'
-              '${count(p['played'], 'match', 'matches')}, ${count(p['won'], 'win')}, ${count(p['titles'], 'title')}',
-          lead: _shirt(v, p['team'], 56),
-        ),
-      const SandHead('Season history'),
-      if (moments.isEmpty) const Text('Great victories, records and titles are kept here as they happen.', style: sandText),
-      for (final s in moments) _Story(v, s),
-    ];
-  }
-
-  static Widget _shirt(_View v, int? id, double size) {
-    final team = v.room.cup.team(id);
-    return team == null ? const Disc(Icon(Icons.groups)) : Shirt(team.jersey, team.emblem, size: size);
-  }
-
-  static Future<void> _speak(BuildContext context, _View v, {int? to, Json? post, Json? quote}) =>
-      openSheet<void>(context, _Statement(v, to: to, post: post, quote: quote));
+  State<BuzzPage> createState() => _BuzzPageState();
 }
 
-/// What the server sent, and the ways to change it.
-class _View {
-  _View(this.room, this.j, this.again);
+class _BuzzPageState extends State<BuzzPage> {
+  /// What was chosen, opened or typed: a new answer of the server, another part of the page or scrolling leaves it as it is.
+  final _kept = <String, Object?>{};
+  late final _parts = {'Newsroom': _news, 'Rivalries': _rivalries, 'Press room': _press, 'Legacy': _legacy};
+
+  void _keep(String key, Object? value) {
+    if (mounted) setState(() => _kept[key] = value);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([widget.room, widget.room.news]),
+    builder: (_, _) {
+      final room = widget.room;
+      Widget page(Widget Function(String name) part) =>
+          ScenePage.parts({for (final name in _parts.keys) name: part(name)}, title: 'Gully Buzz');
+      if (!room.loaded) {
+        final blank = room.error == null
+            ? const Blank.loading()
+            : Blank.failed(room.error!, gone: room.gone, again: () => room.link.catchUp(room));
+        return page((_) => Beach(child: blank));
+      }
+      return Fetch('/v1/cups/${room.id}/buzz', version: room.news.value, around: (blank) => page((_) => Beach(child: blank)), (
+        context,
+        answer,
+        again,
+      ) {
+        final v = BuzzView(room, answer, again, _kept, _keep);
+        return page((name) => SandList(name, _parts[name]!(context, v), refresh: again));
+      });
+    },
+  );
+}
+
+/// What the server sent, the ways to change it, and what the reader chose on the page.
+class BuzzView {
+  BuzzView(this.room, this.j, this.again, this._kept, this.keep);
   final Room room;
   final Json j;
   final Future<void> Function() again;
+  final Map<String, Object?> _kept;
+  final void Function(String key, Object? value) keep;
 
+  T kept<T>(String key, T start) => _kept[key] as T? ?? start;
+
+  Cup get cup => room.cup;
   bool get muted => j['muted'];
   bool get canPost => j['canPost'];
-  bool get canSpeak => canPost && !muted && room.cup.teams.length > 1;
+  bool get canSpeak => canPost && !muted && cup.teams.length > 1;
   int? get own => room.you.team;
   List<Json> list(String key) => (j[key] as List).cast();
+  late final stories = storiesOf(j['stories']);
 
-  /// Your own next match first.
-  List<Json> get previews {
-    final all = list('previews');
-    bool mine(Json p) => (p['teams'] as List).contains(own);
-    return [...all.where(mine), ...all.where((p) => !mine(p))];
-  }
+  /// Who said what last comes first.
+  late final posts = [...list('posts').reversed];
+
+  String nameOf(int? team) => cup.team(team)?.name ?? 'Former team';
+  (String, String)? shirtOf(int? team) => switch (cup.team(team)) {
+    final t? => (t.jersey, t.emblem),
+    null => null,
+  };
+  List<(String, String)> shirtsOf(Iterable<int?> teams) => [for (final id in teams) ?shirtOf(id)];
 
   Future<void> write(String method, String path, [Json? body]) async {
     await room.api.call(method, '/v1/cups/${room.id}/buzz/$path', body: body);
@@ -166,189 +97,643 @@ class _View {
   }
 }
 
-// ---------- Its parts ----------
+/// The jersey of a team, or people where it is no more.
+Widget _shirt(BuzzView v, int? id, double size) => switch (v.shirtOf(id)) {
+  (final jersey, final emblem) => Shirt(jersey, emblem, size: size),
+  null => const Disc(Icon(Icons.groups)),
+};
 
-class _Below extends StatelessWidget {
-  const _Below(this.child);
-  final Widget child;
+/// A card that belongs to the one above it, without a name of its own.
+Widget apart(Widget card) => Padding(padding: const EdgeInsets.only(top: 12), child: card);
 
-  @override
-  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(top: 16), child: child);
+/// A button as wide as its words, under what it belongs to.
+Widget _more(BuildContext context, String text, VoidCallback go) => Padding(
+  padding: const EdgeInsets.only(top: 12, bottom: 6),
+  child: Align(
+    alignment: Alignment.centerLeft,
+    child: Give(FilledButton(style: Around.of(context).second, onPressed: go, child: Text(text))),
+  ),
+);
+
+const _words = TextStyle(fontSize: 16, height: 1.4, color: Shade.onSea);
+
+Widget _headline(String text) => Text(text, style: big(28, color: Shade.cream));
+Widget _said(String text) => Padding(
+  padding: const EdgeInsets.only(top: 6),
+  child: Text(text, style: _words),
+);
+
+// ---------- The newsroom ----------
+
+/// How many rows a list begins with, and how many more each tap brings.
+const _few = 8, _next = 20;
+
+List<Widget> _news(BuildContext context, BuzzView v) {
+  final (:lead, :cards, :rest) = frontPage(v.stories);
+  final quotes = saidOnce(v.list('computerQuotes')), posts = v.posts.take(3).toList(), fans = saidOnce(v.list('fans'));
+  final ahead = [...v.list('previews')], shown = v.kept('fans', 4);
+  bool mine(Json p) => (p['teams'] as List).contains(v.own);
+  // Your next one, and what the others play until then.
+  final next = [...ahead.where(mine).take(1), ...ahead.where((p) => !mine(p)), ...ahead.where(mine).skip(1)].take(3).toList();
+  return [
+    if (lead == null) _Waiting(v) else _Lead(v, lead),
+    for (final s in cards) apart(_StoryCard(v, s)),
+    if (next.isNotEmpty)
+      SandPart('Next matches', [
+        for (final p in next)
+          if (fixtureOf(v.cup, p['fixture']) case final f?) MatchRow(v.room, f, note: _worth(context, v, p, f), last: p == next.last),
+      ]),
+    if (!v.muted && (posts.isNotEmpty || quotes.isNotEmpty || v.canSpeak))
+      SandPart('Managers', [
+        if (posts.isEmpty && quotes.isEmpty) _silence(v),
+        for (final p in posts) _Said(v, p),
+        for (final q in quotes.take(3 - posts.length)) _Quoted(v, q),
+        if (v.canSpeak) _speakUp(context, v),
+      ]),
+    if (rest.isNotEmpty) _Headlines(v, rest, rest.every((s) => s.kind == 'auction') ? 'More bidding wars' : 'More headlines'),
+    if (!v.muted && fans.isNotEmpty)
+      SandPart('Fans', aside: const Text('Made up from the results'), [
+        for (final f in fans.take(shown))
+          _spaced(
+            Speech(
+              f['body'],
+              name: f['handle'],
+              about: '${f['personality']}, ${count(f['reactions'], 'reaction')}',
+              shirt: v.shirtOf(f['team']),
+            ),
+          ),
+      ]),
+    if (!v.muted && fans.length > shown) _more(context, 'Show more', () => v.keep('fans', shown + _few)),
+  ];
 }
 
-/// One piece of news. The [lead] is a sheet of paper with the [shirts] of those it is about, the others are rows.
-class Headline extends StatelessWidget {
-  const Headline(
-    this.title,
-    this.body, {
-    super.key,
-    required this.kind,
-    this.at,
-    this.by,
-    this.shirts = const [],
-    this.lead = false,
-    this.onTap,
-    this.buttons = const [],
-  });
-  final String title, body, kind;
-  final String? at, by;
-  final List<(String jersey, String? emblem)> shirts;
-  final bool lead;
-  final VoidCallback? onTap;
-  final List<Widget> buttons;
+Widget _spaced(Widget child) => Padding(padding: const EdgeInsets.only(top: 6, bottom: 8), child: child);
+
+Widget _silence(BuzzView v) => Padding(
+  padding: const EdgeInsets.symmetric(vertical: 8),
+  child: Row(
+    spacing: 12,
+    children: [
+      _shirt(v, v.own, 48),
+      const Expanded(child: Text('Nobody has spoken yet. The first word is yours.', style: TextStyle(fontSize: 16, height: 1.35))),
+    ],
+  ),
+);
+
+Widget _speakUp(BuildContext context, BuzzView v) => Padding(
+  padding: const EdgeInsets.only(top: 10, bottom: 6),
+  child: Give(
+    FilledButton(
+      onPressed: () => speak(context, v),
+      child: const Text('Make a manager statement', textAlign: TextAlign.center),
+    ),
+  ),
+);
+
+/// What is special about a match to come, or nothing.
+String? _worth(BuildContext context, BuzzView v, Json preview, Fixture f) {
+  final words = f.stage == 'league' ? starsOf(preview) : preview['stakes'] as String;
+  if (words.isNotEmpty) return words;
+  final teams = preview['teams'] as List;
+  for (final r in v.list('rivalries')) {
+    if (!teams.every((r['teams'] as List).contains)) continue;
+    final bids = _duels(context, r);
+    if (bids.isNotEmpty) return bothBid(bids);
+  }
+  return null;
+}
+
+/// The players for whom two rivals bid against each other.
+List<String> _duels(BuildContext context, Json rivalry) {
+  final players = context.session.players;
+  return [
+    for (final e in (rivalry['events'] as List).cast<Json>())
+      if ('${e['id']}'.split(':') case ['auction', _, ...final id])
+        players[id.join(':')]?.name ?? '${e['label']}'.replaceFirst('Bidding duel for ', ''),
+  ];
+}
+
+/// Before the first story.
+class _Waiting extends StatelessWidget {
+  const _Waiting(this.v);
+  final BuzzView v;
 
   @override
   Widget build(BuildContext context) {
-    final large = largeText(context);
-    final name = Text(title, style: big(lead ? 27 : 19));
-    final day = at == null ? null : dayText(context, DateTime.parse(at!).toLocal());
-    final words = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 6,
-      children: [
-        if (lead && shirts.isNotEmpty)
-          Flex(
-            direction: large ? Axis.vertical : Axis.horizontal,
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: large ? CrossAxisAlignment.start : CrossAxisAlignment.center,
-            children: [
-              large ? name : Expanded(child: name),
-              Row(mainAxisSize: MainAxisSize.min, children: [for (final (jersey, emblem) in shirts) Shirt(jersey, emblem, size: 72)]),
-            ],
-          )
-        else
-          name,
-        Text(body, style: sandText.copyWith(fontSize: 15)),
-        Text([kind, ?day, ?by].join(', '), style: sandText.copyWith(fontSize: 13)),
-        if (buttons.isNotEmpty) Wrap(spacing: 8, runSpacing: 8, children: buttons),
-      ],
-    );
-    if (!lead) {
-      return SandLine(
-        onTap: onTap,
-        child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: words),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Press(
-        onTap: onTap,
-        color: Around.of(context).menu,
-        radius: 18,
-        child: Padding(padding: const EdgeInsets.all(16), child: words),
+    final cup = v.cup, open = cup.status == 'open', teams = [...cup.teams.where((t) => !t.removed)];
+    final shown = {?v.own, ...teams.map((t) => t.id)}.take(2);
+    return StageCard(v.shirtsOf(shown), false, [
+      _headline('The stage is set'),
+      _said(
+        '${open ? '${count(teams.length, 'team')} of ${cup.size} ${teams.length == 1 ? 'has' : 'have'} joined. ' : ''}'
+        '${open || cup.auction != null ? 'The auction writes the first headlines.' : 'The first match writes the first headline.'}',
       ),
-    );
+    ]);
   }
 }
 
-class _Story extends StatelessWidget {
-  const _Story(this.view, this.j, {this.lead = false});
-  final _View view;
-  final Json j;
-  final bool lead;
-
-  @override
-  Widget build(BuildContext context) {
-    final Json? post = j['post'];
-    final cup = view.room.cup, fixture = cup.fixtures.where((f) => f.id == j['fixture']).firstOrNull;
-    final toYou = post != null && post['target'] == view.own && post['kind'] != 'press';
-    final teams = [for (final id in (j['teams'] as List).take(2)) cup.team(id)].nonNulls;
-    return Headline(
-      j['title'],
-      post == null ? j['body'] : '“${j['body']}”',
-      kind: j['type'],
-      at: j['at'],
-      by: post == null ? null : '${post['author']}, ${cup.team(post['team'])?.name ?? 'former team'}',
-      shirts: [for (final t in teams) (t.jersey, t.emblem)],
-      lead: lead,
-      buttons: [
-        if (fixture?.match case final match?)
-          FilledButton(style: second, onPressed: () => open<void>(context, MatchPage(match)), child: const Text('Scorecard')),
-        if (view.canSpeak && toYou)
-          FilledButton(
-            onPressed: () => BuzzPage._speak(context, view, to: post['team'], post: post),
-            child: const Text('Respond'),
-          ),
-        if (post != null && view.j['canModerate'])
-          FilledButton(
-            style: second,
-            onPressed: () async {
-              final sure = await confirm(
-                context,
-                title: 'Hide this statement?',
-                body: 'The statement will be hidden from the Gully Buzz feed.',
-                yes: 'Hide statement',
-                danger: true,
-              );
-              if (sure && context.mounted) await attempt(context, () => view.write('DELETE', 'posts/${post['id']}'));
-            },
-            child: const Text('Hide statement'),
-          ),
-      ],
-    );
+/// Where a story leads: to its player, its match, or the page of its team.
+VoidCallback? _wayOf(BuildContext context, BuzzView v, Story s) {
+  final cup = v.cup, player = context.session.players[s.player], fixture = fixtureOf(cup, s.fixture);
+  if (player != null && (fixture == null || s.kind == 'star')) return () => showPlayer(context, player);
+  if (s.kind == 'qualify') {
+    return () => open<void>(context, ScenePage(title: 'Table', about: cup.name, body: TablePage(v.room))).ignore();
   }
+  if (fixture != null) return () => openFixture(context, v.room, fixture);
+  final team = s.teams.map(cup.team).nonNulls.firstOrNull;
+  return team == null ? null : () => showSquad(context, v.room, team.id);
 }
 
-/// Two teams facing each other, with what stands [between] them.
-class _Sides extends StatelessWidget {
-  const _Sides(this.view, this.teams, this.between);
-  final _View view;
-  final List<dynamic> teams;
-  final Widget between;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget side(int? id) => Expanded(
-      child: Column(
-        spacing: 4,
-        children: [
-          BuzzPage._shirt(view, id, 72),
-          Text(view.room.cup.team(id)?.name ?? 'Former team', textAlign: TextAlign.center, style: bold),
-        ],
-      ),
-    );
-    // Three columns leave a name no room for very large letters.
-    return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: 1.35,
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [side(teams[0]), between, side(teams[1])]),
-    );
-  }
+/// "Round 8, 11:45 PM" of today, and "Round 7, yesterday".
+String _whenOf(BuildContext context, BuzzView v, Story s) {
+  final at = s.at, day = at == null ? null : dayMid(context, at);
+  final time = day == 'today' ? timeText(context, at!) : day;
+  return [occasionOf(v.cup, s), ?time].map((part) => part.replaceAll(' ', '\u00a0')).join(', ');
 }
 
-class _Preview extends StatelessWidget {
-  const _Preview(this.view, this.j);
-  final _View view;
-  final Json j;
-
-  @override
-  Widget build(BuildContext context) => SandLine(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
+/// What stood out, to hang below a shirt: a price, what a player did, or the results in a row.
+Widget? signOf(BuildContext context, Story s) {
+  final row = '${s.facts['row'] ?? ''}', many = (int.tryParse(row) ?? 0).clamp(0, 8);
+  final results = switch (s.kind) {
+    'streak' => List.filled(many, 'W'),
+    'fall' => List.filled(many, 'L'),
+    'redemption' when many > 0 => [...List.filled(many, 'L'), 'W'],
+    _ => const <String>[],
+  };
+  if (results.isNotEmpty) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(color: Shade.dark, borderRadius: BorderRadius.all(Radius.circular(99))),
+      child: Padding(padding: const EdgeInsets.all(6), child: LastResults(results)),
+    );
+  }
+  final text = s.price != null ? shortMoney(s.price!) : [s.runs, s.wickets].where((t) => t.isNotEmpty).join(' and ');
+  if (text.isEmpty) return null;
+  final player = context.session.players[s.player];
+  return DecoratedBox(
+    decoration: const BoxDecoration(color: Shade.dark, borderRadius: BorderRadius.all(Radius.circular(99))),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        _Sides(
-          view,
-          j['teams'],
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Text('v', style: big(26)),
-          ),
-        ),
-        Text(j['title'], style: big(19)),
-        if (j['body'] != '') Text(j['body'], style: sandText.copyWith(fontSize: 15)),
-        if (j['stakes'] != '') Text(j['stakes'], style: bold),
-        if (j['quote'] case final Json quote?) Text('“${quote['body']}” ${quote['author']}', style: sandText),
-        if (!view.muted) Heat('Rivalry', j['rivalry']),
-        Text(
-          [j['stage'], if (j['at'] != null) dayText(context, DateTime.parse(j['at']).toLocal())].join(', '),
-          style: sandText.copyWith(fontSize: 13),
-        ),
+        if (player != null) Padding(padding: const EdgeInsets.only(left: 9), child: RoleMark(player, size: 18)),
+        Sign(text),
       ],
     ),
   );
 }
 
-/// How strong a rivalry is, up to 100.
+class _Lead extends StatelessWidget {
+  const _Lead(this.v, this.story);
+  final BuzzView v;
+  final Story story;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = story, f = fixtureOf(v.cup, s.fixture), scores = s.scores;
+    final teams = <int>{?s.buyer, ...s.teams};
+    final other = f == null || s.player == null ? null : (teams.contains(f.home) ? f.away : f.home);
+    final shirts = v.shirtsOf([...teams, ?other].take(2));
+    return StageCard(
+      shirts,
+      f != null && !f.day,
+      [_headline(s.title), _said(s.body), const SizedBox(height: 8), Text(_whenOf(context, v, s), style: seaText)],
+      signs: scores.length == shirts.length ? [for (final score in scores) Sign(score)] : [signOf(context, s)],
+      onTap: _wayOf(context, v, s),
+    );
+  }
+}
+
+/// One of the stories after the first, with the jersey it is about on its line.
+class _StoryCard extends StatelessWidget {
+  const _StoryCard(this.v, this.story);
+  final BuzzView v;
+  final Story story;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = story, large = largeText(context);
+    final words = Padding(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(s.title, style: big(20, color: Shade.dark)),
+          const SizedBox(height: 4),
+          Text(s.body, style: sandText.copyWith(fontSize: 15)),
+          const SizedBox(height: 4),
+          Text(_whenOf(context, v, s), style: sandText.copyWith(fontSize: 13)),
+        ],
+      ),
+    );
+    final picture = _Dusk(v.cup.team(s.buyer ?? s.teams.firstOrNull), signOf(context, s));
+    return Press(
+      onTap: _wayOf(context, v, s),
+      color: SandCard.ground.color!,
+      radius: 18,
+      child: large
+          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [picture, words])
+          : IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(width: _Dusk.wide, child: picture),
+                  Expanded(child: words),
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+/// A jersey on its line before the evening sun, with a [sign] over its hem.
+class _Dusk extends StatelessWidget {
+  const _Dusk(this.team, this.sign);
+  final Team? team;
+  final Widget? sign;
+
+  static const wide = 138.0;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
+      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: evening),
+    ),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 136),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          const DecoratedBox(
+            decoration: BoxDecoration(color: Shade.sun, shape: BoxShape.circle),
+            child: SizedBox.square(dimension: 86),
+          ),
+          if (team == null)
+            const Disc(Icon(Icons.groups))
+          else
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 22),
+              child: HungShirt(team!, wide, rope: Shade.cream, shade: const Color(0x592f2531)),
+            ),
+          if (sign != null)
+            Positioned(
+              left: 4,
+              right: 4,
+              bottom: 8,
+              child: FittedBox(fit: BoxFit.scaleDown, child: sign),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+// ---------- Lists of headlines ----------
+
+class _Headlines extends StatelessWidget {
+  const _Headlines(this.v, this.stories, this.title);
+  final BuzzView v;
+  final List<Story> stories;
+  final String title;
+
+  static const _all = 'All stories';
+
+  @override
+  Widget build(BuildContext context) {
+    final types = {for (final s in stories) s.type}, kept = v.kept('$title filter', _all), limit = v.kept('$title limit', _few);
+    final type = types.contains(kept) ? kept : _all;
+    final groups = inGroups(type == _all ? stories : [...stories.where((s) => s.type == type)]);
+    final alike = groups.length == 1 && groups.first.length > 1 ? _table(context, v, groups.first) : null, named = types.length == 1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (alike == null || !named) SandHead(title),
+        if (types.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Pick<String>(
+              type,
+              {
+                for (final t in [_all, ...types]) t: t,
+              },
+              (t) {
+                v
+                  ..keep('$title filter', t)
+                  ..keep('$title limit', _few);
+              },
+            ),
+          ),
+        if (alike case (final columns, final rows, final more)?) ...[
+          FigureTable(named ? title : '', columns, rows, above: named ? 20 : 0),
+          ?more,
+        ] else
+          SandCard([for (final (i, g) in groups.take(limit).indexed) _row(context, g, last: i == groups.length - 1 || i == limit - 1)]),
+        if (groups.length > limit) _more(context, 'Show more', () => v.keep('$title limit', limit + _next)),
+      ],
+    );
+  }
+
+  Widget _row(BuildContext context, List<Story> group, {required bool last}) {
+    final s = group.first;
+    if (group.length == 1) {
+      return SandRow(
+        s.title,
+        about: s.body,
+        more: Text(_whenOf(context, v, s), style: sandText.copyWith(fontSize: 13)),
+        lead: _shirt(v, s.teams.firstOrNull, 45),
+        onTap: _wayOf(context, v, s),
+        last: last,
+      );
+    }
+    return AlikeStories(
+      group,
+      _table(context, v, group),
+      name: '$title ${s.kind} ${s.at?.day}',
+      lead: _shirt(v, s.buyer ?? s.teams.firstOrNull, 45),
+      last: last,
+    );
+  }
+}
+
+String _playerOf(BuildContext context, Story s) => s.facts['name'] ?? context.session.players[s.player]?.name ?? s.title;
+
+/// Stories that say the same of others: the columns and rows of their figures, and what brings the rest of them.
+typedef StoryTable = (Columns, List<Widget> rows, Widget? more);
+
+/// Many stories that say the same of others, as one that opens to their [table].
+class AlikeStories extends StatelessWidget {
+  const AlikeStories(this.stories, this.table, {super.key, required this.name, required this.lead, this.last = false});
+  final List<Story> stories;
+  final StoryTable table;
+  final String name;
+  final Widget lead;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final names = {for (final s in stories) _playerOf(context, s)}.toList(), more = names.length - 3;
+    final (columns, rows, rest) = table;
+    // Its words begin where those of a SandRow do.
+    return ListTileTheme.merge(
+      horizontalTitleGap: 12,
+      child: SandMore(
+        stories.first.kind == 'auction' ? count(stories.length, 'bidding war') : '${count(stories.length, 'performance')} to remember',
+        // The row stands in a card already, so its figures get no second one.
+        [
+          FigureHead('', columns, above: 0, inset: 0),
+          for (final (i, row) in rows.indexed) LastRow(i == rows.length - 1, child: row),
+          ?rest,
+        ],
+        name: name,
+        about: '${names.take(3).join(', ')}${more > 0 ? ' and $more more' : ''}',
+        lead: lead,
+        last: last,
+      ),
+    );
+  }
+}
+
+const Columns _bidding = [('Bids', 34), ('Price', 78)], _playing = [('Runs', 60), ('Wickets', 66)];
+
+StoryTable storyTable(
+  BuildContext context,
+  List<Story> stories, {
+  required Widget Function(int? team) shirt,
+  required String Function(int? team) team,
+  required VoidCallback? Function(Story s) way,
+  Widget? more,
+}) {
+  final bidding = stories.first.kind == 'auction', columns = bidding ? _bidding : _playing;
+  final rows = [
+    for (final s in stories)
+      FigureRow(
+        _playerOf(context, s),
+        columns,
+        bidding ? ['${s.facts['bids'] ?? ''}', s.price == null ? '' : shortMoney(s.price!)] : [s.runs, s.wickets],
+        main: bidding ? 1 : null,
+        lead: shirt(s.buyer ?? s.teams.firstOrNull),
+        mark: switch (context.session.players[s.player]) {
+          final p? => RoleMark(p, size: 16, color: Shade.dark),
+          null => null,
+        },
+        about: team(s.buyer ?? s.teams.firstOrNull),
+        onTap: way(s),
+      ),
+  ];
+  return (columns, rows, more);
+}
+
+StoryTable _table(BuildContext context, BuzzView v, List<Story> group) {
+  final key = 'rows ${group.first.kind} ${group.last.id}', shown = v.kept(key, _few);
+  return storyTable(
+    context,
+    [...group.take(shown)],
+    shirt: (id) => _shirt(v, id, 40),
+    team: v.nameOf,
+    way: (s) => _wayOf(context, v, s),
+    more: group.length > shown ? _more(context, 'Show all ${group.length}', () => v.keep(key, group.length)) : null,
+  );
+}
+
+// ---------- Voices ----------
+
+String _to(BuzzView v, int? team) => team == null ? '' : ', to ${team == v.own ? 'you' : v.nameOf(team)}';
+
+/// A statement of a manager, with what the reader may do about it.
+class _Said extends StatelessWidget {
+  const _Said(this.v, this.post);
+  final BuzzView v;
+  final Json post;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = post, press = p['kind'] == 'press', at = DateTime.tryParse(p['at'] ?? '')?.toLocal();
+    final day = at == null ? '' : ', ${dayMid(context, at)}';
+    return _spaced(
+      Speech(
+        p['body'],
+        asked: p['prompt'],
+        name: v.nameOf(p['team']),
+        about: '${p['author']}${press ? '' : _to(v, p['target'])}$day',
+        shirt: v.shirtOf(p['team']),
+        own: p['team'] == v.own,
+        buttons: [
+          if (v.canSpeak && !press && p['target'] == v.own)
+            FilledButton(
+              onPressed: () => speak(context, v, to: p['team'], post: p),
+              child: const Text('Respond'),
+            ),
+          if (v.j['canModerate']) FilledButton(style: secondOnSand, onPressed: () => _hide(context), child: const Text('Hide')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _hide(BuildContext context) async {
+    final sure = await confirm(
+      context,
+      title: 'Hide this statement?',
+      body: 'Nobody sees it in the Buzz any more. This cannot be undone.',
+      yes: 'Hide statement',
+      danger: true,
+    );
+    if (sure && context.mounted) await attempt(context, () => v.write('DELETE', 'posts/${post['id']}'));
+  }
+}
+
+/// What a computer manager said after a match.
+class _Quoted extends StatelessWidget {
+  const _Quoted(this.v, this.quote);
+  final BuzzView v;
+  final Json quote;
+
+  @override
+  Widget build(BuildContext context) {
+    final q = quote;
+    final String? manager = q['manager'];
+    final named = manager != null && !manager.startsWith('Computer');
+    return _spaced(
+      Speech(
+        q['body'],
+        name: v.nameOf(q['team']),
+        about: '${named ? '$manager, computer' : 'Computer'}${_to(v, q['target'])}',
+        shirt: v.shirtOf(q['team']),
+        buttons: [
+          if (v.canSpeak && q['target'] == v.own)
+            FilledButton(
+              onPressed: () => speak(context, v, to: q['team'], quote: q),
+              child: const Text('Respond'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------- Rivalries ----------
+
+List<Widget> _rivalries(BuildContext context, BuzzView v) {
+  final all = [...v.list('rivalries').where((r) => r['intensity'] > 0)];
+  bool has(Json r, int? team) => (r['teams'] as List).contains(team);
+  // Yours first, then the hottest: the list comes in that order.
+  final lead = all.where((r) => has(r, v.own)).firstOrNull ?? all.firstOrNull;
+  final teams = [
+    ...v.cup.teams.where((t) => t.id == v.own),
+    ...v.cup.teams.where((t) => t.id != v.own),
+  ].where((t) => all.any((r) => has(r, t.id))).toList();
+  final asked = v.kept('rivals of', lead == null ? 0 : (has(lead, v.own) ? v.own! : (lead['teams'] as List).first as int));
+  final of = teams.any((t) => t.id == asked) ? asked : teams.firstOrNull?.id;
+  final rivals = [...all.where((r) => has(r, of))]..sort((a, b) => (b['intensity'] as int).compareTo(a['intensity']));
+  final want = v.kept<bool?>('banter', null);
+  return [
+    SandCard([
+      SandSwitch(
+        'Rivalries and banter',
+        want ?? !v.muted,
+        want != null
+            ? null
+            : (on) async {
+                v.keep('banter', on);
+                await attempt(context, () => v.write('PUT', 'mute', {'muted': !on}));
+                v.keep('banter', null);
+              },
+        about: 'Rivals, and what managers and fans say',
+        last: true,
+      ),
+    ]),
+    if (v.muted)
+      const Nothing(
+        'Rivalries are off',
+        'You see no rivalries, and nothing of what managers and fans say. The switch above brings them back.',
+      )
+    else if (lead == null)
+      const Nothing('No rivals yet', 'Rivalries begin when two managers bid for the same player, and grow with every match.')
+    else ...[
+      apart(_duel(context, v, lead, named: true)),
+      SandPart('All rivalries', [
+        ShirtChoice(teams, of!, (id) => v.keep('rivals of', id)),
+        const SizedBox(height: 4),
+        for (final r in rivals)
+          if ((r['teams'] as List).firstWhere((t) => t != of) case final int other)
+            SandRow(
+              v.nameOf(other),
+              about: r['status'],
+              lead: _shirt(v, other, 45),
+              end: Warmth(r['intensity']),
+              onTap: () => openSheet<void>(context, Sheet('${v.nameOf(of)} and ${v.nameOf(other)}', [_duel(context, v, r)])),
+              last: r == rivals.last,
+            ),
+      ]),
+    ],
+  ];
+}
+
+/// How strong a rivalry is, up to 100, on a ground that gets hotter with it.
+class Warmth extends StatelessWidget {
+  const Warmth(this.value, {super.key});
+  final int value;
+
+  static const _grounds = [Color(0xffead9b4), Color(0xfff0b27a), Color(0xffdb7a4a), Color(0xffa8322f), Color(0xff6b1530)];
+
+  @override
+  Widget build(BuildContext context) {
+    // The limits at which the server gives a rivalry its next name.
+    final heat = ((value - 1) ~/ 20).clamp(0, 4);
+    return DecoratedBox(
+      decoration: BoxDecoration(color: _grounds[heat], borderRadius: const BorderRadius.all(Radius.circular(10))),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: SizedBox(
+          width: MediaQuery.textScalerOf(context).scale(44),
+          child: Text(
+            '$value',
+            textAlign: TextAlign.center,
+            semanticsLabel: '$value of 100',
+            style: big(20, color: heat < 3 ? Shade.dark : Shade.cream),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Two rivals, how strong it is between them, and what made it so. Where the page tells their names already, it is not [named].
+Widget _duel(BuildContext context, BuzzView v, Json r, {bool named = false}) {
+  final teams = (r['teams'] as List).cast<int>(), wins = r['wins'] as List, met = r['ties'] > 0 || wins.any((n) => n > 0);
+  final events = (r['events'] as List).cast<Json>(), bids = [...events.where((e) => '${e['id']}'.startsWith('auction:'))];
+  final others = [...events.reversed.where((e) => !bids.contains(e))];
+  final next = v.list('previews').where((p) => teams.every((p['teams'] as List).contains)).firstOrNull;
+  final ahead = fixtureOf(v.cup, next?['fixture']);
+  String told(Fixture? f, DateTime? at) =>
+      [if (f != null) stageText(f), if (at != null) f == null ? when(context, at) : whenMid(context, at)].join(', ');
+  return StageCard(
+    v.shirtsOf(teams),
+    ahead != null && !ahead.day,
+    [
+      if (named) ...[_headline(teams.map(v.nameOf).join(' and ')), const SizedBox(height: 10)],
+      Heat(r['status'], r['intensity']),
+      const SizedBox(height: 6),
+      if (ahead != null) Happening('They meet again', told(ahead, ahead.startsAt), onTap: () => openFixture(context, v.room, ahead)),
+      for (final e in others)
+        if (fixtureOf(v.cup, int.tryParse('${e['id']}'.split(':').first)) case final f)
+          Happening(
+            e['label'],
+            told(f, DateTime.tryParse(e['at'] ?? '')?.toLocal()),
+            points: e['points'],
+            onTap: f == null ? null : () => openFixture(context, v.room, f),
+          ),
+      if (bids.isNotEmpty)
+        Happening(
+          count(bids.length, 'bidding duel'),
+          bothBid(_duels(context, r)),
+          points: bids.fold<int>(0, (n, e) => n + (e['points'] as int)),
+        ),
+    ],
+    bare: !named,
+    signs: met && v.shirtsOf(teams).length == 2 ? [for (final n in wins) Sign(count(n, 'win'))] : const [],
+  );
+}
+
+/// How strong a rivalry is, as a bar.
 class Heat extends StatelessWidget {
   const Heat(this.label, this.value, {super.key});
   final String label;
@@ -362,234 +747,185 @@ class Heat extends StatelessWidget {
       Row(
         spacing: 12,
         children: [
-          Expanded(child: Text(label, style: sandText)),
-          Text('$value of 100', style: sandText),
+          Expanded(child: Text(label, style: bold.copyWith(fontSize: 16))),
+          Text('$value of 100', style: sandText.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ],
       ),
       TweenAnimationBuilder(
         tween: Tween(begin: Motion.still ? value / 100 : 0.0, end: value / 100),
         duration: Motion.long,
         curve: Curves.easeOutCubic,
-        builder: (_, share, _) => LinearProgressIndicator(value: share, color: const Color(0xffc4352c), semanticsLabel: label),
+        builder: (_, share, _) => LinearProgressIndicator(value: share, semanticsLabel: label),
       ),
     ],
   );
 }
 
-class _Rivalry extends StatelessWidget {
-  const _Rivalry(this.view, this.j);
-  final _View view;
-  final Json j;
+/// Something that made a rivalry stronger, on the sand or on the dark.
+class Happening extends StatelessWidget {
+  const Happening(this.title, this.about, {super.key, this.points, this.onTap});
+  final String title, about;
+  final int? points;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final events = (j['events'] as List).cast<Json>(), wins = j['wins'] as List;
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
-        children: [
-          _Sides(
-            view,
-            j['teams'],
-            Column(
-              children: [
-                Text('${wins[0]} – ${wins[1]}', style: big(34), semanticsLabel: 'Head-to-head wins ${wins[0]} – ${wins[1]}'),
-                const ExcludeSemantics(child: Text('wins', style: sandText)),
-                if (j['ties'] > 0) Text('${j['ties']} tied', style: sandText),
-              ],
+    final colours = Theme.of(context).colorScheme;
+    final row = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          spacing: 12,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: bold.copyWith(fontSize: 16, color: colours.onSurface)),
+                  if (about.isNotEmpty) Text(about, style: sandText.copyWith(color: colours.onSurfaceVariant)),
+                ],
+              ),
             ),
-          ),
-          Heat(j['status'], j['intensity']),
-          Happened('${j['teams']}', events.reversed),
-        ],
+            if (points != null) Text('+$points', style: big(20, color: colours.onSurface)),
+            if (onTap != null) Icon(Icons.chevron_right, color: colours.onSurfaceVariant) else const SizedBox(width: 24),
+          ],
+        ),
+      ),
+    );
+    if (onTap == null) return MergeSemantics(child: row);
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: Give(GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: row)),
       ),
     );
   }
 }
 
-/// What made a rivalry, behind a tap.
-class Happened extends StatelessWidget {
-  const Happened(this.rivals, this.events, {super.key});
-  final String rivals;
-  final Iterable<Json> events;
+// ---------- The press room ----------
 
-  @override
-  Widget build(BuildContext context) => SandMore('What happened', name: rivals, [
-    for (final e in events)
-      Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Row(
-          spacing: 12,
-          children: [
-            Expanded(child: Text(e['label'], style: sandText)),
-            Text('+${e['points']}', style: figures),
-          ],
-        ),
+List<Widget> _press(BuildContext context, BuzzView v) {
+  final conferences = v.list('conferences'), held = v.kept('conferences', 3), said = v.kept('statements', _few);
+  final statements = [
+    for (final p in v.posts)
+      if (p['kind'] != 'press') _Said(v, p),
+    if (!v.muted)
+      for (final q in saidOnce(v.list('computerQuotes'))) _Quoted(v, q),
+  ];
+  String round(Json c) => switch (fixtureOf(v.cup, c['fixture'])) {
+    final f? => stageText(f),
+    null => '',
+  };
+  final open = [
+    for (final c in conferences)
+      for (final Json q in c['questions'])
+        if (q['answer'] == null) (c, q),
+  ].firstOrNull;
+  if (conferences.isEmpty && statements.isEmpty && !v.canSpeak) {
+    return [
+      Nothing(
+        'The press room is empty',
+        v.canPost ? 'It opens after your first match.' : 'The managers of this cup answer questions here after their matches.',
       ),
-  ]);
-}
-
-class _Quote extends StatelessWidget {
-  const _Quote(this.view, this.j);
-  final _View view;
-  final Json j;
-
-  @override
-  Widget build(BuildContext context) => SandRow(
-    view.room.cup.team(j['team'])?.name ?? 'Former team',
-    about: '“${j['body']}”\n${_capital(j['style'])}',
-    lead: BuzzPage._shirt(view, j['team'], 45),
-    more: view.canSpeak && j['target'] == view.own
-        ? Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: FilledButton(
-              onPressed: () => BuzzPage._speak(context, view, to: j['team'], quote: j),
-              child: const Text('Respond'),
+    ];
+  }
+  return [
+    if (open case (final c, final q))
+      StageCard(v.shirtsOf([v.own, c['rival']]), !(fixtureOf(v.cup, c['fixture'])?.day ?? true), [
+        _headline(q['prompt']),
+        _said('The press asks about your match with ${v.nameOf(c['rival'])}, ${round(c)}.'),
+        const SizedBox(height: 14),
+        Give(FilledButton(onPressed: () => answer(context, v, c, q), child: const Text('Answer'))),
+      ])
+    else if (conferences.isEmpty)
+      StageCard(v.shirtsOf([v.own ?? v.cup.teams.firstOrNull?.id]), false, [
+        _headline(v.canPost ? 'The press room opens after your first match' : 'The press waits for the first match'),
+        _said('Then the press asks what the managers make of the result, and the whole cup reads the answers.'),
+      ]),
+    if (conferences.isNotEmpty)
+      SandPart('Press conferences', [
+        for (final (i, c) in conferences.take(held).indexed) ...[
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 2 : 16, bottom: 2),
+            child: Row(
+              spacing: 12,
+              children: [
+                _shirt(v, c['rival'], 40),
+                Expanded(
+                  child: Text('After the match with ${v.nameOf(c['rival'])}', style: big(18, color: Shade.dark)),
+                ),
+                Text(round(c), style: sandText),
+              ],
             ),
-          )
-        : null,
-  );
+          ),
+          for (final Json q in c['questions'])
+            SandRow(
+              q['prompt'],
+              about: q['answer']?['body'],
+              end: q['answer'] == null ? const Sign('Answer') : null,
+              arrow: false,
+              onTap: q['answer'] == null ? () => answer(context, v, c, q) : null,
+              last: q == (c['questions'] as List).last,
+            ),
+        ],
+      ]),
+    if (conferences.length > held)
+      _more(context, 'Show all ${conferences.length} matches', () => v.keep('conferences', conferences.length)),
+    if (statements.isNotEmpty || v.canSpeak)
+      SandPart('Statements', [if (statements.isEmpty) _silence(v), ...statements.take(said), if (v.canSpeak) _speakUp(context, v)]),
+    if (statements.length > said) _more(context, 'Show more', () => v.keep('statements', said + _next)),
+  ];
 }
 
-// ---------- Having a say ----------
+// ---------- Legacy ----------
 
-/// A challenge to another manager, or an answer to what one said.
-class _Statement extends StatefulWidget {
-  const _Statement(this.view, {this.to, this.post, this.quote});
-  final _View view;
-  final int? to;
-  final Json? post, quote;
+/// From this weight on the server counts a story among the moments of a cup.
+const _lasting = 70;
 
-  @override
-  State<_Statement> createState() => _StatementState();
-}
+const Columns _record = [('Played', 50), ('Won', 40), ('Titles', 46)];
 
-class _StatementState extends State<_Statement> {
-  late final Map<String, List<dynamic>> _drafts = (widget.view.j['drafts'] as Json).cast();
-  late final _teams = widget.view.room.cup.teams.where((t) => t.id != widget.view.own).toList();
-  late int _to = widget.to ?? _teams.first.id;
-  late String _style = _drafts.containsKey('confident') ? 'confident' : _drafts.keys.first;
-  final _text = TextEditingController(), _id = newId();
-  int _next = 0;
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
+List<Widget> _legacy(BuildContext context, BuzzView v) {
+  final Json? legacy = v.j['legacy'];
+  final ids = {for (final Json m in (legacy?['moments'] as List?) ?? const []) m['id']};
+  // Told from the end of the cup back to its start.
+  final moments = [...v.stories.where((s) => s.post == null && (legacy == null ? s.importance >= _lasting : ids.contains(s.id)))];
+  final known = [...v.list('reputations').where((r) => r['played'] > 0 || r['titles'] > 0)];
+  if (legacy == null && moments.isEmpty && known.isEmpty) {
+    return const [Nothing('Nothing written yet', 'Great victories, records and titles are kept here as they happen.', trophy: true)];
   }
-
-  void _suggest() => setState(() {
-    final all = _drafts[_style]!;
-    _text.text = all[_next++ % all.length];
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final said = widget.post ?? widget.quote, answer = said != null;
-    return Sheet(answer ? 'Respond to a statement' : 'Manager mind games', [
-      if (said != null)
-        Text('“${said['body']}” ${said['author'] ?? widget.view.room.cup.team(widget.to)?.name ?? ''}', style: seaText)
-      else
-        Pick<int>(_to, {for (final t in _teams) t.id: t.name}, (id) => setState(() => _to = id), label: 'Opponent'),
-      Pick<String>(_style, {for (final s in _drafts.keys) s: _capital(s)}, (s) {
-        _style = s;
-        _next = 0;
-        _suggest();
-      }, label: 'Communication style'),
-      _Words(_text, 'Your statement', () => setState(() {})),
-      FilledButton(style: second, onPressed: _suggest, child: const Text('Suggest a statement')),
-      Go(
-        answer ? 'Publish response' : 'Publish challenge',
-        _text.text.trim().isEmpty
-            ? null
-            : () => _publish(context, widget.view, {
-                'id': _id,
-                'kind': answer ? 'response' : 'challenge',
-                'style': _style,
-                'body': _text.text.trim(),
-                'target': _to,
-                'fixture': ?widget.quote?['fixture'],
-                'replyTo': ?widget.post?['id'],
-              }),
-        inline: true,
+  return [
+    if (legacy != null)
+      StageCard(
+        v.shirtsOf([v.cup.champion]),
+        false,
+        [Text(legacy['title'], style: big(28, color: Shade.gold)), _said(legacy['body'])],
+        signs: const [Sign('Champions', gold: true)],
       ),
-    ]);
-  }
-}
-
-/// One question after a match.
-class _Answer extends StatefulWidget {
-  const _Answer(this.view, this.conference, this.question);
-  final _View view;
-  final Json conference, question;
-
-  @override
-  State<_Answer> createState() => _AnswerState();
-}
-
-class _AnswerState extends State<_Answer> {
-  final _text = TextEditingController(), _id = newId();
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Sheet(widget.question['prompt'], [
-    for (final String s in widget.question['suggestions'])
-      Press(
-        onTap: () => setState(() => _text.text = s),
-        color: _text.text == s ? Shade.gold : Shade.dark2,
-        radius: 10,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Text(s, style: seaText.copyWith(color: _text.text == s ? Shade.dark : Shade.cream)),
-        ),
-      ),
-    _Words(_text, 'Or write your own response', () => setState(() {})),
-    Go(
-      'Publish response',
-      _text.text.trim().isEmpty
-          ? null
-          : () => _publish(context, widget.view, {
-              'id': _id,
-              'kind': 'press',
-              'style': 'respectful',
-              'body': _text.text.trim(),
-              'fixture': widget.conference['fixture'],
-              'question': widget.question['key'],
-            }),
-      inline: true,
-    ),
-  ]);
-}
-
-Future<void> _publish(BuildContext context, _View view, Json post) async {
-  final page = Navigator.of(context), messenger = ScaffoldMessenger.of(context);
-  await view.write('POST', 'posts', post);
-  if (!context.mounted) return;
-  page.pop();
-  messenger.showSnackBar(const SnackBar(content: Text('Statement published')));
-}
-
-class _Words extends StatelessWidget {
-  const _Words(this.text, this.label, this.changed);
-  final TextEditingController text;
-  final String label;
-  final VoidCallback changed;
-
-  @override
-  Widget build(BuildContext context) => TextField(
-    controller: text,
-    minLines: 3,
-    maxLines: 6,
-    maxLength: _longest,
-    textCapitalization: TextCapitalization.sentences,
-    onChanged: (_) => changed(),
-    decoration: InputDecoration(labelText: label, hintText: 'Keep it about the cricket.', alignLabelWithHint: true),
-  );
+    if (known.isNotEmpty)
+      FigureTable('Manager reputation', _record, [
+        for (final r in known)
+          CustomPaint(
+            foregroundPainter: r == known.last ? null : const SandRule(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FigureRow(
+                  r['label'],
+                  _record,
+                  ['${r['played']}', '${r['won']}', '${r['titles']}'],
+                  lead: _shirt(v, r['team'], 45),
+                  about: v.nameOf(r['team']),
+                  last: true,
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(r['reason'], style: sandText),
+                ),
+              ],
+            ),
+          ),
+      ]),
+    if (moments.isNotEmpty) _Headlines(v, moments, 'Great moments'),
+  ];
 }

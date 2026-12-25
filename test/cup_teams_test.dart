@@ -171,13 +171,38 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('finish buying asks first', (tester) async {
-    await teams(tester, states['auction']!());
-    await tester.tap(find.text('Finish buying'));
-    await tester.pumpAndSettle();
-    expect(find.text('You cannot buy more players in this auction.'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-  });
+  for (final onPage in [false, true]) {
+    testWidgets('finish buying asks first, and only a yes is sent, ${onPage ? 'from the page of your team' : 'above the cards'}', (
+      tester,
+    ) async {
+      const path = 'POST /v1/cups/1/auction/finish-buying';
+      final api = FakeApi({
+        path: (_) => {'version': 1},
+      });
+      Iterable<Object> sent() => api.asked.where((a) => a.$1 == path);
+      final dialog = find.byType(AlertDialog);
+      await teams(tester, states['auction']!(), api: api);
+      if (onPage) {
+        await tester.tap(find.byType(TeamCard).first);
+        await tester.pumpAndSettle();
+      }
+      Future<void> answer(String word) async {
+        await tester.ensureVisible(find.text('Finish buying').hitTestable().first);
+        await tester.tap(find.text('Finish buying').hitTestable().first);
+        await tester.pumpAndSettle();
+        expect(find.text('You cannot buy more players in this auction.'), findsOneWidget);
+        await tester.tap(find.descendant(of: dialog, matching: find.text(word)));
+        await tester.pumpAndSettle();
+        expect(dialog, findsNothing);
+      }
+
+      await answer('Cancel');
+      expect(sent(), isEmpty);
+      await answer('Finish buying');
+      expect(sent(), hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets('touch areas, names and contrast', (tester) async {
     final semantics = tester.ensureSemantics();

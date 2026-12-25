@@ -3,6 +3,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'cup.dart';
@@ -128,7 +129,22 @@ class _FormState extends State<_Form> {
   @override
   Widget build(BuildContext context) {
     // A home ground of the player's own, made in the web game, is kept.
-    final known = grounds.any((g) => g.name == _ground);
+    final known = grounds.any((g) => g.name == _ground), large = largeText(context);
+    final shirt = Shirt(_kit.jersey, _kit.emblem, size: 104);
+    final name = Named(
+      'Team name',
+      TextField(
+        controller: _name,
+        maxLength: 30,
+        // In large text a long name takes a second line, but has no line break in it.
+        maxLines: null,
+        keyboardType: TextInputType.text,
+        textInputAction: TextInputAction.done,
+        inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
+        textCapitalization: TextCapitalization.words,
+        decoration: const InputDecoration(counterText: ''),
+      ),
+    );
     return Footed(
       foot: Go(widget.button, _save),
       child: Beach(
@@ -141,20 +157,18 @@ class _FormState extends State<_Form> {
                 children: [
                   if (widget.head != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: widget.head),
                   SandCard([
-                    Row(
-                      spacing: 16,
-                      children: [
-                        Shirt(_kit.jersey, _kit.emblem, size: largeText(context) ? 56 : 104),
-                        Expanded(
-                          child: TextField(
-                            controller: _name,
-                            maxLength: 30,
-                            textCapitalization: TextCapitalization.words,
-                            decoration: const InputDecoration(hintText: 'Team name', counterText: ''),
-                          ),
-                        ),
-                      ],
-                    ),
+                    if (large) ...[
+                      Center(child: shirt),
+                      const SizedBox(height: 12),
+                      name,
+                    ] else
+                      Row(
+                        spacing: 16,
+                        children: [
+                          shirt,
+                          Expanded(child: name),
+                        ],
+                      ),
                     const SizedBox(height: 16),
                     Pick<String?>(
                       _ground,

@@ -9,7 +9,8 @@ import 'controls.dart' show Loading;
 import 'kit.dart';
 import 'models.dart';
 import 'motion.dart';
-import 'scene.dart' show Coast, Footed, Guard, OnSand, OnSea, OpenSky, ScenePage, Shade, Shore, Wicket, bay, largeText;
+import 'scene.dart'
+    show Abreast, Coast, Footed, Guard, OnSand, OnSea, OpenSky, SandCard, ScenePage, Shade, Shore, Wicket, bay, largeText, sandText, second;
 import 'session.dart';
 import 'sheet.dart';
 import 'theme.dart';
@@ -26,9 +27,7 @@ Future<bool> attempt(BuildContext context, Future<void> Function() action) async
   } on Exception catch (e) {
     if (e is! Refused && e is! NoAnswer) rethrow;
     final text = e is Refused && context.mounted ? inLocal(context, e.message, e.at) : '$e';
-    messenger
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(text)));
+    tell(messenger, text, failed: true);
     return false;
   }
 }
@@ -41,19 +40,18 @@ Future<bool> confirm(BuildContext context, {required String title, required Stri
           // Material takes most of the space around large words away.
           titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0) * (largeText(context) ? 2 : 1),
           contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 24) * (largeText(context) ? 2 : 1),
+          actionsPadding: largeText(context) ? const EdgeInsets.fromLTRB(16, 0, 16, 16) : null,
           title: Text(title),
           content: SingleChildScrollView(child: Text(body)),
           actions: [
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: Shade.cream),
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              style: danger ? FilledButton.styleFrom(backgroundColor: Tone.dangerFill, foregroundColor: Tone.onNight) : null,
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(yes),
-            ),
+            Abreast([
+              FilledButton(
+                style: danger ? FilledButton.styleFrom(backgroundColor: Tone.dangerFill, foregroundColor: Tone.onNight) : null,
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(yes, textAlign: TextAlign.center),
+              ),
+              FilledButton(style: second, onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+            ]),
           ],
         ),
       ),
@@ -62,9 +60,22 @@ Future<bool> confirm(BuildContext context, {required String title, required Stri
 
 Future<T?> open<T>(BuildContext context, Widget page) => Navigator.push(context, Turn<T>((_) => page));
 
-void say(BuildContext context, String text) => ScaffoldMessenger.of(context)
+void say(BuildContext context, String text) => tell(ScaffoldMessenger.of(context), text);
+
+/// The same for who has to wait before it is said, when the page may be gone.
+void tell(ScaffoldMessengerState messenger, String text, {bool failed = false}) => messenger
   ..clearSnackBars()
-  ..showSnackBar(SnackBar(content: Text(text)));
+  ..showSnackBar(
+    SnackBar(
+      content: Row(
+        spacing: 12,
+        children: [
+          if (failed) const Icon(Icons.error_outline_rounded, size: 24, color: Shade.gold),
+          Expanded(child: Text(text)),
+        ],
+      ),
+    ),
+  );
 
 void copy(BuildContext context, Object text, String done) {
   Clipboard.setData(ClipboardData(text: '$text')).ignore();
@@ -83,11 +94,14 @@ String dayText(BuildContext context, DateTime at) {
   };
 }
 
-String timeText(BuildContext context, DateTime at) => TimeOfDay.fromDateTime(at).format(context);
+/// "PM" stays with its time at the end of a line.
+String timeText(BuildContext context, DateTime at) => TimeOfDay.fromDateTime(at).format(context).replaceAll(' ', '\u00a0');
 String when(BuildContext context, DateTime at) => '${dayText(context, at)}, ${timeText(context, at)}';
 
 /// The same in the middle of a sentence.
-String whenMid(BuildContext context, DateTime at) => when(context, at).replaceFirstMapped(RegExp('^(To|Yes)'), (m) => m[0]!.toLowerCase());
+String whenMid(BuildContext context, DateTime at) => _mid(when(context, at));
+String dayMid(BuildContext context, DateTime at) => _mid(dayText(context, at));
+String _mid(String text) => text.replaceFirstMapped(RegExp('^(To|Yes)'), (m) => m[0]!.toLowerCase());
 
 /// A sentence of the server that names the moment [at] in UTC, with the time on this phone instead.
 String inLocal(BuildContext context, String text, DateTime? at) =>
@@ -102,13 +116,16 @@ Future<DateTime?> pickWhen(BuildContext context, [DateTime? from, DateTime? unti
     initialDate: start.isBefore(now) ? now : start,
     firstDate: now,
     lastDate: last.isBefore(now) ? now : last,
-    builder: (_, dialog) => OnSea(child: dialog!),
+    helpText: 'Choose a day',
+    fieldLabelText: 'Day',
+    // Neither its boxes nor those of the time grow: larger letters lose digits there, and cut off "AM".
+    builder: (_, dialog) => MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: OnSea(child: dialog!)),
   );
   if (day == null || !context.mounted) return null;
   final time = await showTimePicker(
     context: context,
     initialTime: TimeOfDay.fromDateTime(start),
-    // Its boxes do not grow, and cut off "AM" in larger letters.
+    helpText: 'Choose a time',
     builder: (_, dialog) => MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: OnSea(child: dialog!)),
   );
   return time == null ? null : DateTime(day.year, day.month, day.day, time.hour, time.minute);
@@ -134,6 +151,7 @@ class Fetch extends StatefulWidget {
 class _FetchState extends State<Fetch> {
   Json? _answer;
   String? _error;
+  bool _gone = false;
   int _asked = 0;
   late final _link = context.session.link;
 
@@ -157,6 +175,8 @@ class _FetchState extends State<Fetch> {
   @override
   void didUpdateWidget(Fetch old) {
     super.didUpdateWidget(old);
+    // What another path said would stand under the wrong name.
+    if (old.path != widget.path) _answer = _error = null;
     if (old.version != widget.version || old.path != widget.path) _load();
   }
 
@@ -164,7 +184,11 @@ class _FetchState extends State<Fetch> {
     try {
       await _ask();
     } on Exception catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (!mounted) return;
+      setState(() {
+        _error = '$e';
+        _gone = e is Refused && e.gone;
+      });
     }
   }
 
@@ -184,9 +208,10 @@ class _FetchState extends State<Fetch> {
     if (widget.instead case final instead?) return instead(context, _error);
     final blank = _error == null
         ? const Blank.loading()
-        : Blank(
+        : Blank.failed(
             _error!,
-            retry: () {
+            gone: _gone,
+            again: () {
               setState(() => _error = null);
               _load();
             },
@@ -204,7 +229,7 @@ class Fill extends StatefulWidget {
   const Fill(this.title, this.lines, this.yes, this.action, {super.key, this.about, this.danger = false}) : page = false;
 
   /// The same as a page of its own, for a link that opens the app.
-  const Fill.page(this.title, this.lines, this.yes, this.action, {super.key}) : about = null, danger = false, page = true;
+  const Fill.page(this.title, this.lines, this.yes, this.action, {super.key, this.about}) : danger = false, page = true;
   final String title, yes;
   final String? about;
   final List<Line> lines;
@@ -217,6 +242,7 @@ class Fill extends StatefulWidget {
 
 class _FillState extends State<Fill> {
   late final _texts = [for (final l in widget.lines) TextEditingController(text: l.start)];
+  bool _shown = false;
 
   @override
   void dispose() {
@@ -230,12 +256,28 @@ class _FillState extends State<Fill> {
   Widget build(BuildContext context) {
     final lines = [
       for (final (i, l) in widget.lines.indexed)
-        TextField(
-          controller: _texts[i],
-          autofocus: i == 0,
-          autocorrect: false,
-          obscureText: l.secret,
-          decoration: InputDecoration(hintText: l.label),
+        Named(
+          l.label,
+          TextField(
+            controller: _texts[i],
+            autofocus: i == 0,
+            autocorrect: false,
+            obscureText: l.secret && !_shown,
+            keyboardType: l.key == 'email' ? TextInputType.emailAddress : null,
+            decoration: InputDecoration(
+              suffixIcon: l.secret
+                  ? Builder(
+                      // In the colour of the ground it stands on, which is only known from here on.
+                      builder: (context) => IconButton(
+                        tooltip: _shown ? 'Hide password' : 'Show password',
+                        icon: Icon(_shown ? Icons.visibility_off : Icons.visibility),
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        onPressed: () => setState(() => _shown = !_shown),
+                      ),
+                    )
+                  : null,
+            ),
+          ),
         ),
     ];
     final go = Go(
@@ -253,30 +295,90 @@ class _FillState extends State<Fill> {
       actions: const [],
       body: Footed(
         foot: go,
-        child: Coast(widget.title, refresh: null, scene: bay(150, const Guard()), sand: [const SizedBox(height: 12), ...lines]),
+        child: Coast(
+          widget.title,
+          refresh: null,
+          scene: bay(150, const Guard()),
+          sand: [
+            const SizedBox(height: 12),
+            SandCard([
+              if (widget.about != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(widget.about!, style: sandText.copyWith(fontSize: 16)),
+                ),
+              for (final l in lines) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: l),
+            ]),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Something to fill in or to choose, under its name.
+/// Something to fill in or to choose, under its name. The [field] can reach further [out] than the name on both sides.
 class Named extends StatelessWidget {
-  const Named(this.name, this.field, {super.key});
+  const Named(this.name, this.field, {super.key, this.out = 0});
   final String name;
   final Widget field;
+  final double out;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 6,
     children: [
-      Text(
-        name,
-        style: small.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w500),
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: out),
+        child: Text(
+          name,
+          style: small.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w500),
+        ),
       ),
       field,
     ],
   );
+}
+
+/// The first of [texts] that has room on one line, or else the last one cut with dots. The letters never get smaller.
+class Fits extends StatelessWidget {
+  const Fits(this.texts, this.style, {super.key});
+  final List<String> texts;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context), whole = DefaultTextStyle.of(context).style.merge(style);
+    bool fits(String text, double room) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: whole),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width <= room;
+    }
+
+    // Where a page asks for its height beforehand, a LayoutBuilder alone cannot tell it.
+    return SizedBox(
+      height: scaler.scale(whole.fontSize!) * 1.3,
+      child: LayoutBuilder(
+        builder: (_, box) => Align(
+          alignment: Alignment.centerLeft,
+          widthFactor: 1,
+          child: Text(
+            texts.firstWhere((t) => fits(t, box.maxWidth), orElse: () => texts.last),
+            semanticsLabel: texts.first,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// A row that opens something.
@@ -626,9 +728,50 @@ class Blank extends StatelessWidget {
 
   /// For what is not there, or never comes.
   const Blank.broken(this.text, {super.key}) : retry = null, loading = false, broken = true;
+
+  /// An error, with another try unless what was asked for is [gone].
+  const Blank.failed(this.text, {super.key, required bool gone, required VoidCallback again})
+    : retry = gone ? null : again,
+      loading = false,
+      broken = true;
   final String text;
   final VoidCallback? retry;
   final bool loading, broken;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    // Scrolls where there is little room for it.
+    child: SingleChildScrollView(
+      primary: false,
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: broken ? 0 : 32),
+      child: loading
+          ? const Loading()
+          : broken
+          ? Nothing(
+              retry == null ? 'This page cannot be shown' : 'This did not load',
+              text,
+              button: retry == null ? null : 'Try again',
+              go: retry,
+            )
+          : Text(
+              text,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 16, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.4),
+            ),
+    ),
+  );
+}
+
+/// What stands on a page, or in its place, when there is nothing to show: the drawing, a heading, one sentence, and the way
+/// on if there is one. At the end of a [SandList] or an [EmptyList] it takes the middle of the room that is left.
+class Nothing extends StatelessWidget {
+  const Nothing(this.title, this.text, {super.key, this.trophy = false, this.button, this.go});
+  final String title;
+  final String? text, button;
+  final VoidCallback? go;
+
+  /// Where cups or champions would stand, and not the wicket of the mark.
+  final bool trophy;
 
   static bool _onSky(BuildContext context) {
     Widget? ground;
@@ -640,32 +783,114 @@ class Blank extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Center(
-    // Scrolls where there is little room for it.
-    child: SingleChildScrollView(
-      primary: false,
-      padding: const EdgeInsets.all(32),
-      child: loading
-          ? const Loading()
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (broken) ...[
-                  CustomPaint(
-                    size: const Size(128, 104),
-                    painter: Wicket(Theme.of(context).scaffoldBackgroundColor, down: true, sky: _onSky(context)),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                Text(
-                  text,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 16, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.4),
-                ),
-                if (retry != null) ...[const SizedBox(height: 16), FilledButton(onPressed: retry, child: const Text('Try again'))],
-              ],
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 32),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 12,
+      children: [
+        trophy
+            ? const CustomPaint(size: Size(160, 104), painter: _Trophy())
+            : CustomPaint(
+                size: const Size(128, 104),
+                painter: Wicket(Theme.of(context).scaffoldBackgroundColor, down: true, sky: _onSky(context)),
+              ),
+        Text(title, textAlign: TextAlign.center, style: big(30)),
+        if (text != null)
+          Text(
+            text!,
+            textAlign: TextAlign.center,
+            style: small.copyWith(fontSize: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+        if (button != null)
+          Give(
+            FilledButton(
+              onPressed: go,
+              child: Text(button!, textAlign: TextAlign.center),
             ),
+          ),
+      ],
     ),
+  );
+}
+
+/// The trophy of the web's ui/Nothing.tsx, in a box of 160 by 104. Gold only on the dark of the cup: on sand it cannot be seen.
+class _Trophy extends CustomPainter {
+  const _Trophy();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line = Paint()
+      ..color = Shade.dark
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 8
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final cup = Path()
+      ..moveTo(57, 11)
+      ..lineTo(103, 11)
+      ..lineTo(103, 34)
+      ..quadraticBezierTo(103, 55, 86, 61)
+      ..quadraticBezierTo(85, 73, 93, 80)
+      ..lineTo(101, 80)
+      ..lineTo(101, 91)
+      ..lineTo(59, 91)
+      ..lineTo(59, 80)
+      ..lineTo(67, 80)
+      ..quadraticBezierTo(75, 73, 74, 61)
+      ..quadraticBezierTo(57, 55, 57, 34)
+      ..close();
+    final handles = Path()
+      ..moveTo(58, 20)
+      ..lineTo(40, 20)
+      ..quadraticBezierTo(39, 45, 64, 50)
+      ..moveTo(102, 20)
+      ..lineTo(120, 20)
+      ..quadraticBezierTo(121, 45, 96, 50);
+    canvas
+      ..scale(size.width / 160)
+      ..drawOval(const Rect.fromLTRB(6, 88, 154, 102), Paint()..color = Shade.dark.withValues(alpha: 0.12))
+      ..drawPath(handles, line)
+      ..drawPath(cup, Paint()..color = Shade.dark)
+      ..drawPath(cup, line)
+      ..drawLine(
+        const Offset(66, 24),
+        const Offset(94, 24),
+        line
+          ..color = Shade.gold
+          ..strokeWidth = 6,
+      );
+  }
+
+  @override
+  bool shouldRepaint(_Trophy old) => false;
+}
+
+/// Rows that end with [nothing], which stands in the middle of the room they leave.
+class EmptyList extends StatelessWidget {
+  const EmptyList(this.nothing, {super.key, this.rows = const [], this.padding = EdgeInsets.zero, this.gap = 0});
+  final Nothing nothing;
+  final List<Widget> rows;
+  final EdgeInsets padding;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) => CustomScrollView(
+    slivers: [
+      SliverPadding(
+        padding: padding.copyWith(bottom: 0),
+        sliver: SliverToBoxAdapter(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: gap, children: rows),
+        ),
+      ),
+      SliverFillRemaining(
+        hasScrollBody: false,
+        child: Padding(
+          padding: padding.copyWith(top: 0),
+          child: Center(child: nothing),
+        ),
+      ),
+    ],
   );
 }
 
@@ -677,9 +902,8 @@ class Facts extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => Grid(
-    columns: MediaQuery.textScalerOf(context).scale(10) > 13 ? 2 : columns,
-    children: [
+  Widget build(BuildContext context) {
+    final cells = [
       for (final (label, value) in rows)
         DecoratedBox(
           decoration: BoxDecoration(color: color ?? Around.of(context).menu, borderRadius: BorderRadius.circular(10)),
@@ -695,8 +919,18 @@ class Facts extends StatelessWidget {
             ),
           ),
         ),
-    ],
-  );
+    ];
+    final wide = largeText(context) ? 2 : columns, alone = wide == 2 && cells.length.isOdd;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        if (!alone || cells.length > 1) Grid(columns: wide, children: alone ? cells.sublist(0, cells.length - 1) : cells),
+        // Not one half of an empty row.
+        if (alone) cells.last,
+      ],
+    );
+  }
 }
 
 /// Rows of cells of one width, and of one height in a row.

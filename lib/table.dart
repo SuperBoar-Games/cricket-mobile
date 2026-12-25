@@ -3,12 +3,13 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'cup_teams.dart';
 import 'fixtures.dart';
 import 'models.dart';
 import 'motion.dart';
-import 'players.dart';
 import 'room.dart';
 import 'scene.dart';
+import 'statistics.dart' show Ranked;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -29,79 +30,98 @@ class TablePage extends StatelessWidget {
   };
   static const _good = Color(0xff14532d);
   static const _inks = {'up': _good, 'champions': _good, 'on': _good, 'down': Color(0xff8f1d2c)};
-  String _lead(int i) => places != null && i < places!.length ? places![i] : '';
 
   @override
   Widget build(BuildContext context) {
-    final cup = room.cup;
+    final cup = room.cup, places = this.places, columns = _columnsOf(cup.table);
     final playoffs = [
       for (final f in cup.fixtures)
         if (stages.containsKey(f.stage)) f,
     ];
-    // Beyond this size the names would have no room beside the numbers.
-    return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: 1.4,
-      child: SandList('table', refresh: room.ask, [
-        if (playoffs.isNotEmpty) ...[const SandHead('Playoffs'), for (final f in playoffs) MatchRow(room, f)],
-        const TableHead('NRR'),
-        for (final (i, s) in cup.table.indexed) ...[
-          if (_leads[_lead(i)] case final to? when i == 0 || _lead(i) != _lead(i - 1))
-            Padding(
-              padding: const EdgeInsets.only(top: 14, bottom: 4),
-              child: Text(to, style: sandText.copyWith(fontWeight: FontWeight.w600)),
+    // Without places of its own a cup has those who go on and the others.
+    String place(int i) => places == null
+        ? i < cup.through
+              ? 'on'
+              : 'out'
+        : i < places.length
+        ? places[i]
+        : '';
+    String lead(int i) => places != null
+        ? _leads[place(i)] ?? ''
+        : i == 0
+        ? 'Top ${cup.through} go through'
+        : 'The others';
+    // Neighbours who share what their places lead to share a card.
+    final starts = [
+      for (var i = 0; i < cup.table.length; i++)
+        if (i == 0 || place(i) != place(i - 1)) i,
+    ];
+    final groups = [for (final (n, from) in starts.indexed) (from, n + 1 < starts.length ? starts[n + 1] : cup.table.length)];
+    return SandList('table', refresh: room.ask, [
+      if (playoffs.isNotEmpty) ...[
+        const SandHead('Playoffs'),
+        SandCard([for (final f in playoffs) MatchRow(room, f, last: f == playoffs.last)]),
+      ],
+      FigureHead('Table', columns),
+      for (final (from, to) in groups) ...[
+        Padding(
+          padding: const EdgeInsets.only(top: 14, bottom: 4),
+          child: Semantics(
+            header: true,
+            child: Text(lead(from), style: sandText.copyWith(fontWeight: FontWeight.w600)),
+          ),
+        ),
+        RowCard([
+          for (final (i, s) in cup.table.indexed.skip(from).take(to - from))
+            _Moves(
+              i,
+              PlaceRow(room, i + 1, s, columns: columns, ink: _inks[place(i)]),
+              key: ValueKey(s.team),
             ),
-          _Moves(
-            i,
-            PlaceRow(room, i + 1, s, whole: true, ink: _inks[_lead(i)] ?? (places == null && s.place == 'in' ? _good : null)),
-            key: ValueKey(s.team),
-          ),
-        ],
-        if (places == null)
-          const Padding(
-            padding: EdgeInsets.only(top: 14),
-            child: Text('Top 4 go through', style: sandText),
-          ),
-      ]),
-    );
+        ]),
+      ],
+      const Padding(
+        padding: EdgeInsets.only(top: 14),
+        child: Text('A win is 2 points, a tie or no result 1. Level on points, the net run rate (NRR) decides.', style: sandText),
+      ),
+    ]);
   }
 }
 
-/// The two columns of numbers of a [PlaceRow].
-Widget _numbers(Widget left, Widget points) => Row(
-  mainAxisSize: MainAxisSize.min,
-  children: [
-    for (final (width, number) in [(58.0, left), (46.0, points)])
-      SizedBox(
-        width: width,
-        child: Center(
-          child: FittedBox(fit: BoxFit.scaleDown, child: number),
-        ),
-      ),
-  ],
-);
+/// A match without a winner is rare, so ties and no results are there only when a team has one. All that were played is their
+/// sum, and leaves its room to them.
+Columns _columnsOf(List<Standing> table) {
+  final off = table.any((s) => s.noResult > 0);
+  return [
+    if (!off) ('Played', 48),
+    ('Won', 33),
+    ('Lost', 33),
+    if (table.any((s) => s.tied > 0)) ('Tied', 33),
+    if (off) ('No result', 58),
+    ('NRR', off ? 58 : 66),
+    ('Points', 45),
+  ];
+}
 
-class TableHead extends StatelessWidget {
-  const TableHead(this.left, {super.key});
+const Columns _short = [('Played', 52), ('Points', 50)];
 
-  /// What stands before the points.
-  final String left;
+/// The table in short: how many each team has played, and the points.
+class ShortTable extends StatelessWidget {
+  const ShortTable(this.room, {super.key});
+  final Room room;
 
   @override
-  Widget build(BuildContext context) => SandHead(
-    'Table',
-    aside: _numbers(Text(left, style: sandText.copyWith(fontSize: 13)), Text('Points', style: sandText.copyWith(fontSize: 13))),
-  );
+  Widget build(BuildContext context) =>
+      FigureTable('Table', _short, [for (final (i, s) in room.cup.table.indexed) PlaceRow(room, i + 1, s)]);
 }
 
 /// A team in the table, your own on a dark ground.
 class PlaceRow extends StatelessWidget {
-  const PlaceRow(this.room, this.place, this.standing, {super.key, this.whole = false, this.ink});
+  const PlaceRow(this.room, this.place, this.standing, {super.key, this.columns = _short, this.ink});
   final Room room;
   final int place;
   final Standing standing;
-
-  /// With the net run rate, what it won and lost, and its last results.
-  final bool whole;
+  final Columns columns;
 
   /// Of the place, for what it leads to.
   final Color? ink;
@@ -110,31 +130,35 @@ class PlaceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = standing, team = room.cup.team(s.team), own = s.team == room.you.team;
+    final s = standing, team = room.cup.team(s.team), own = s.team == room.you.team, whole = columns != _short;
     if (team == null) return const SizedBox();
-    return SandRow(
+    final word = team.removed
+        ? 'Removed'
+        : whole && room.cup.status == 'league' && s.place == 'in'
+        ? 'Through'
+        : null;
+    return FigureRow(
       team.name,
+      columns,
+      [
+        for (final (name, _) in columns)
+          switch (name) {
+            'Played' => '${s.played}',
+            'Won' => '${s.won}',
+            'Lost' => '${s.lost}',
+            'Tied' => '${s.tied}',
+            'No result' => '${s.noResult}',
+            'NRR' => _rate(s.netRunRate),
+            _ => '${s.points}',
+          },
+      ],
+      main: columns.length - 1,
       own: own,
-      arrow: false,
       onTap: () => showSquad(context, room, s.team),
-      lead: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(minWidth: MediaQuery.textScalerOf(context).scale(24)),
-            child: Text('$place', style: big(19, color: own ? Shade.cream : ink ?? Shade.dark)),
-          ),
-          Shirt(team.jersey, null, size: 36),
-        ],
-      ),
-      about: whole ? 'Played ${s.played}, won ${s.won}, lost ${s.lost}${s.noResult > 0 ? ', ${s.noResult} no result' : ''}' : null,
-      more: whole && s.form.isNotEmpty ? Padding(padding: const EdgeInsets.only(top: 3), child: LastResults(s.form)) : null,
-      end: _numbers(
-        whole
-            ? Text(_rate(s.netRunRate), style: figures.copyWith(fontSize: 14))
-            : Text('${s.played}', semanticsLabel: '${s.played} played', style: const TextStyle(fontSize: 16)),
-        Roll(s.points, (n) => '$n', style: big(20)),
-      ),
+      lead: Ranked(place, Shirt(team.jersey, null, size: 36), ink: own ? Shade.cream : ink ?? Shade.dark),
+      mark: word == null ? null : Tag(word, color: own ? Shade.gold : Shade.dark2, ink: own ? Shade.dark : Shade.cream),
+      beside: whole && s.form.isNotEmpty ? LastResults(s.form.length > 5 ? s.form.sublist(s.form.length - 5) : s.form) : null,
+      about: whole ? '' : null,
     );
   }
 }
@@ -188,6 +212,7 @@ class LastResults extends StatelessWidget {
     excludeSemantics: true,
     child: Row(
       spacing: 3,
+      mainAxisSize: MainAxisSize.min,
       children: [
         for (final r in form)
           DecoratedBox(

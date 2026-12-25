@@ -46,9 +46,6 @@ class Stop extends StatelessWidget {
   final Widget? button;
   final VoidCallback onTap;
 
-  /// Stays on one line with its hour.
-  static final _noon = RegExp(' ([AP]M)');
-
   @override
   Widget build(BuildContext context) {
     final main = button != null, u = unitOf(MediaQuery.sizeOf(context).width), left = leg.stop.isEven;
@@ -108,7 +105,7 @@ class Stop extends StatelessWidget {
             score!,
             style: seaText.copyWith(color: Shade.cream, fontWeight: FontWeight.w600),
           ),
-        for (final line in lines) Text(line.replaceAllMapped(_noon, (m) => '\u00a0${m[1]}'), style: seaText),
+        for (final line in lines) Text(line, style: seaText),
         if (main)
           Padding(
             padding: const EdgeInsets.only(top: 8),

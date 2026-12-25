@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import 'session.dart';
 import 'stumps.dart';
 import 'theme.dart';
+import 'widgets.dart' show tell;
 
 abstract final class Motion {
   /// Answers a finger.
@@ -467,9 +468,7 @@ class _PullState extends State<Pull> with TickerProviderStateMixin {
       _run = _Run.hit;
     } on Exception catch (e) {
       _run = _Run.missed;
-      messenger
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text('$e')));
+      tell(messenger, '$e', failed: true);
     }
     if (!mounted) return;
     if (_run == _Run.hit) context.session.play('caught');

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'ball_view.dart';
 import 'game.dart';
+import 'live_facts.dart';
 import 'match_room.dart';
 import 'models.dart';
 import 'motion.dart';
@@ -24,6 +25,12 @@ const _splash = Duration(milliseconds: 1500);
 extension Names on BuildContext {
   /// The short name of a player, or nothing when the pool does not have them.
   String who(String? id) => session.called[id] ?? shortName(session.players[id]?.name ?? '');
+
+  /// The same for [Fits]: the short name with what comes [after] it, then the last name, with it and alone.
+  List<String> names(String? id, [String after = '']) {
+    final name = who(id), last = lastName(name);
+    return ['$name$after', '$last$after', if (after.isNotEmpty) last];
+  }
 }
 
 String phaseText(Play p) => switch (p.now.fieldPhase) {
@@ -43,42 +50,41 @@ class LiveTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final play = room.game.play;
-    // Larger words would leave no room for the ground.
-    return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: 1.3,
-      child: OnSea(
-        child: Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-          child: CustomScrollView(
-            slivers: [
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 160),
-                        child: Stack(
-                          children: [
-                            Positioned.fill(top: 40, child: BallView(room)),
-                            if (play != null) Positioned(left: 12, right: 12, bottom: 0, child: _Now(play)),
-                            Positioned(left: 16, right: 16, top: 8, child: _Said(room)),
-                            Positioned(left: 16, right: 16, top: 4, child: IgnorePointer(child: _Splash(room))),
-                          ],
-                        ),
+    return CustomScrollView(
+      key: const PageStorageKey('live'),
+      slivers: [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          // Larger words would leave no room for the ground.
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.3,
+            child: OnSea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 160),
+                      child: Stack(
+                        children: [
+                          Positioned.fill(top: 40, child: BallView(room)),
+                          if (play != null) Positioned(left: 12, right: 12, bottom: 0, child: _Now(play)),
+                          Positioned(left: 16, right: 16, top: 8, child: _Said(room)),
+                          Positioned(left: 16, right: 16, top: 4, child: IgnorePointer(child: _Splash(room))),
+                        ],
                       ),
                     ),
-                    if (play != null) _Middle(room, play),
-                    _Over(room),
-                    const SizedBox(height: 8),
-                  ],
-                ),
+                  ),
+                  if (play != null) _Middle(room, play),
+                  _Over(room),
+                  if (play != null) LiveMore(room) else const SizedBox(height: 8),
+                ],
               ),
-            ],
+            ),
           ),
         ),
-      ),
+        if (play != null) SliverToBoxAdapter(child: LiveFacts(room)),
+      ],
     );
   }
 }
@@ -352,7 +358,8 @@ class _Middle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = play.now, card = play.cards.last, own = card.batting == now.batting;
+    // There is no card before the first ball.
+    final now = play.now, card = play.cards.lastOrNull, own = card != null && card.batting == now.batting;
     final bowler = now.bowler ?? now.nextBowler, bowled = own ? card.bowler(bowler) : null;
     _Figure? batter(String? id, {bool end = false}) {
       if (id == null) return null;
@@ -366,8 +373,8 @@ class _Middle extends StatelessWidget {
       child: Column(
         children: [
           _Pair(batter(now.striker), batter(now.nonStriker, end: true)),
-          // Between two overs a break needs the room for its choices.
-          if (bowler != null || room.game.stop == null)
+          // Between two overs, and always on a small phone, a break needs the room for its choices.
+          if (room.game.stop == null || bowler != null && MediaQuery.sizeOf(context).height >= 700)
             _Pair(
               bowler == null
                   ? null
@@ -425,14 +432,7 @@ class _Figure extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 spacing: 6,
                 children: [
-                  Flexible(
-                    child: Text(
-                      name ?? context.who(id),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: big(19, color: Shade.cream),
-                    ),
-                  ),
+                  Flexible(child: Fits(name == null ? context.names(id) : [name!], big(19, color: Shade.cream))),
                   Rolling(number, big(21, color: Shade.gold)),
                 ],
               ),

@@ -473,8 +473,8 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
         _line(_name, 'Username or email', AutofillHints.username),
         _secret('Password', AutofillHints.password),
       ],
-      TextButton(
-        style: TextButton.styleFrom(foregroundColor: Shade.cream),
+      FilledButton(
+        style: second,
         onPressed: () => openSheet<void>(
           context,
           Fill('Forgot your password?', [line('email', 'Email')], 'Send the link', (v) async {
@@ -515,28 +515,26 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
     ),
   );
 
-  Widget _line(TextEditingController text, String hint, String fill, [TextInputType? keys]) => TextField(
-    controller: text,
-    decoration: InputDecoration(hintText: hint),
-    keyboardType: keys,
-    autocorrect: false,
-    textInputAction: TextInputAction.next,
-    autofillHints: [fill],
+  Widget _line(TextEditingController text, String name, String fill, [TextInputType? keys]) => Named(
+    name,
+    TextField(controller: text, keyboardType: keys, autocorrect: false, textInputAction: TextInputAction.next, autofillHints: [fill]),
   );
 
   final _button = GlobalKey<GoState>();
 
-  Widget _secret(String hint, String fill) => TextField(
-    controller: _password,
-    obscureText: !_shown,
-    onSubmitted: (_) => _button.currentState?.press(),
-    autofillHints: [fill],
-    decoration: InputDecoration(
-      hintText: hint,
-      suffixIcon: IconButton(
-        tooltip: _shown ? 'Hide password' : 'Show password',
-        icon: Icon(_shown ? Icons.visibility_off : Icons.visibility, color: Shade.onSea),
-        onPressed: () => setState(() => _shown = !_shown),
+  Widget _secret(String name, String fill) => Named(
+    name,
+    TextField(
+      controller: _password,
+      obscureText: !_shown,
+      onSubmitted: (_) => _button.currentState?.press(),
+      autofillHints: [fill],
+      decoration: InputDecoration(
+        suffixIcon: IconButton(
+          tooltip: _shown ? 'Hide password' : 'Show password',
+          icon: Icon(_shown ? Icons.visibility_off : Icons.visibility, color: Shade.onSea),
+          onPressed: () => setState(() => _shown = !_shown),
+        ),
       ),
     ),
   );

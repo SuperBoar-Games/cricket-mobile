@@ -30,15 +30,10 @@ class Nominate extends StatelessWidget {
         p,
         p.basePrice,
         after: [
-          IconButton(
-            style: IconButton.styleFrom(backgroundColor: Colors.transparent, fixedSize: const Size.square(48)),
-            isSelected: on,
-            tooltip: on ? 'Take ${p.name} off' : 'Choose ${p.name}',
-            icon: Icon(
-              on ? Icons.check_circle : Icons.add_circle_outline,
-              color: full && !on ? Shade.onSand.withValues(alpha: 0.4) : Shade.dark,
-            ),
-            onPressed: on || !full ? () => room.nominees.value = (lot.round, on ? chosen.difference({p.id}) : {...chosen, p.id}) : null,
+          Tick(
+            on,
+            on || !full ? () => room.nominees.value = (lot.round, on ? chosen.difference({p.id}) : {...chosen, p.id}) : null,
+            label: p.name,
           ),
         ],
       );

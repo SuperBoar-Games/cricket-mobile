@@ -46,53 +46,52 @@ String _day(BuildContext context, DateTime at) => dayText(context, at).replaceFi
 
 /// On the sand: the titles, the crowns and every tournament played, and the way to the rest.
 List<Widget> legacy(BuildContext context, Verse v) {
-  final f = v.career.franchise!, all = v.career.tournaments, crowns = v.career.crowns;
+  final f = v.career.franchise!, all = v.career.tournaments, taken = [...v.world.regions.where((r) => v.career.crowns.contains(r.id))];
   final won = [...all.where((t) => t.champion)], over = [...all.where((t) => t.finishedAt != null || t.status == 'closed')];
   SandRow way(String title, Widget page, {bool last = false}) => SandRow(title, onTap: () => open<void>(context, page), last: last);
   return [
-    if (over.isEmpty) const SandHead('No trophies yet'),
-    if (won.isNotEmpty) SandHead(count(won.length, 'title')),
-    for (final t in won)
-      SandRow(
-        v.world.region(t.region)?.crown ?? 'Champions',
-        about: [
-          '${t.name}${t.difficulty == null ? '' : ', ${levels[t.difficulty]!.toLowerCase()}'}',
-          'Won ${t.won} of ${count(t.played, 'match', 'matches')}, ${_day(context, t.finishedAt!)}',
-          if (t.best != null) 'Best player: ${t.best}',
-        ].join('\n'),
-        lead: Shirt(f.jersey, f.emblem, size: 56),
-        onTap: () => v.open(t.cup),
-        last: t == won.last,
-      ),
-    const SandHead('Your story'),
-    way('Chronicle', const ChroniclePage()),
-    way('News', const NewsPage()),
-    way('Rivals', const RivalsPage(), last: true),
-    const SandHead('The Gullyverse'),
-    way('Hall of fame', HallOfFamePage(v.world)),
-    way('Records', RecordsPage(v.world), last: true),
-    if (crowns.isNotEmpty) ...[
-      SandHead('Crowns', aside: Text('${crowns.length} of ${v.world.regions.length}')),
-      for (final r in v.world.regions)
-        if (crowns.contains(r.id)) SandRow(r.crown, about: r.name, lead: const Crown(true, size: 36)),
-    ],
-    if (over.isNotEmpty) ...[
-      SandHead('Tournaments', aside: Text('${over.length}')),
-      for (final t in over)
+    SandPart('Titles', aside: won.isEmpty ? null : Text('${won.length}'), [
+      if (won.isEmpty) const SandLine(last: true, child: Text('No title won yet.', style: sandText)),
+      for (final t in won)
         SandRow(
-          t.name,
+          v.world.region(t.region)?.crown ?? 'Champions',
+          about: [
+            '${t.name}${t.difficulty == null ? '' : ', ${levels[t.difficulty]!.toLowerCase()}'}',
+            'Won ${t.won} of ${count(t.played, 'match', 'matches')}, ${_day(context, t.finishedAt!)}',
+            if (t.best != null) 'Best player: ${t.best}',
+          ].join('\n'),
+          lead: Shirt(f.jersey, f.emblem, size: 56),
           onTap: () => v.open(t.cup),
-          about: t.status == 'closed'
-              ? 'Cancelled'
-              : [
-                  if (t.difficulty != null) levels[t.difficulty]! else 'Season ${t.cycle}',
-                  'won ${t.won} of ${t.played}',
-                  if (t.nextDivision case final next? when next != t.division) next < t.division! ? 'went up' : 'went down',
-                ].join(', '),
-          end: t.rank == null ? null : Text(placeText(t.rank!), style: big(20)),
-          last: t == over.last,
+          last: t == won.last,
         ),
-    ],
+    ]),
+    SandPart('Your story', [
+      way('Chronicle', const ChroniclePage()),
+      way('News', const NewsPage()),
+      way('Rivals', const RivalsPage(), last: true),
+    ]),
+    SandPart('The Gullyverse', [way('Hall of fame', HallOfFamePage(v.world)), way('Records', RecordsPage(v.world), last: true)]),
+    if (taken.isNotEmpty)
+      SandPart('Crowns', aside: Text('${taken.length} of ${v.world.regions.length}'), [
+        for (final r in taken) SandRow(r.crown, about: r.name, lead: const Crown(true, size: 36), last: r == taken.last),
+      ]),
+    if (over.isNotEmpty)
+      SandPart('Tournaments', aside: Text('${over.length}'), [
+        for (final t in over)
+          SandRow(
+            t.name,
+            onTap: () => v.open(t.cup),
+            about: t.status == 'closed'
+                ? 'Cancelled'
+                : [
+                    if (t.difficulty != null) levels[t.difficulty]! else 'Season ${t.cycle}',
+                    'won ${t.won} of ${t.played}',
+                    if (t.nextDivision case final next? when next != t.division) next < t.division! ? 'went up' : 'went down',
+                  ].join(', '),
+            end: t.rank == null ? null : Text(placeText(t.rank!), style: big(20)),
+            last: t == over.last,
+          ),
+      ]),
   ];
 }
 
@@ -146,14 +145,18 @@ class _PagesState extends State<_Pages> {
       if (pages.last['more']) ...[if (widget.of.sand) const SizedBox(height: 16), Go('Show older', _ask, primary: false)],
     ];
     if (widget.of.sand) return SandList(widget.of.path, parts, refresh: widget.again);
+    final padding = listed(context).copyWith(top: 16);
     return Pull(
       widget.again,
-      child: ListView.separated(
-        padding: listed(context),
-        itemCount: parts.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 12),
-        itemBuilder: (_, i) => Arrive(widget.of.path, i, child: parts[i]),
-      ),
+      child: switch (parts.lastOrNull) {
+        final Nothing nothing => EmptyList(nothing, rows: parts.sublist(0, parts.length - 1), padding: padding, gap: 12),
+        _ => ListView.separated(
+          padding: padding,
+          itemCount: parts.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
+          itemBuilder: (_, i) => Arrive(widget.of.path, i, child: parts[i]),
+        ),
+      },
     );
   }
 }
@@ -175,10 +178,8 @@ class ChroniclePage extends StatelessWidget {
       }
       return [
         if (days.isEmpty) const Nothing('Nothing has happened yet', null),
-        for (final MapEntry(key: day, value: events) in days.entries) ...[
-          SandHead(day),
-          for (final e in events) _event(context, e, last: e == events.last),
-        ],
+        for (final MapEntry(key: day, value: events) in days.entries)
+          SandPart(day, [for (final e in events) _event(context, e, last: e == events.last)]),
       ];
     }),
   );
@@ -269,31 +270,24 @@ class HallOfFamePage extends StatelessWidget {
               ], room.width)
             : const SizedBox(height: 18),
         sand: [const SizedBox(height: 8), if (all.isEmpty) const Nothing('Nobody here yet', 'The best franchises of the Gullyverse.')],
-        rest: [for (final (i, f) in all.indexed) _row(context, i + 1, f, last: i == all.length - 1)],
+        rest: [
+          if (all.isNotEmpty) FigureTable('', _columns, above: 0, [for (final (i, f) in all.indexed) _row(context, i + 1, f)]),
+        ],
       );
     }),
   );
 
-  Widget _row(BuildContext context, int place, Json f, {required bool last}) => SandRow(
+  static const Columns _columns = [('Division', 58), ('Crowns', 56), ('Titles', 48)];
+
+  Widget _row(BuildContext context, int place, Json f) => FigureRow(
     f['name'],
-    about: '${f['you'] ? 'Yours' : f['manager']}\n${_about(f)}',
-    lead: Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 6,
-      children: [
-        ConstrainedBox(
-          constraints: BoxConstraints(minWidth: MediaQuery.textScalerOf(context).scale(22)),
-          child: Text('$place', style: big(20)),
-        ),
-        if (!largeText(context)) Shirt(f['jersey'], f['emblem'], size: 45),
-      ],
-    ),
+    _columns,
+    ['${f['division']}', '${f['crowns']}', '${f['titles']}'],
+    about: f['you'] ? 'Yours' : f['manager'],
+    lead: Ranked(place, Shirt(f['jersey'], f['emblem'], size: 40)),
     own: f['you'],
-    last: last,
     onTap: () => _show(context, f),
   );
-
-  static String _about(Json f) => 'Division ${f['division']}, ${count(f['crowns'], 'crown')}, ${count(f['titles'], 'title')}';
 
   void _show(BuildContext context, Json f) => openSheet<void>(
     context,
@@ -367,6 +361,7 @@ class _Records extends StatelessWidget {
   final String of, nothing;
   final Widget? above;
 
+  static const _figure = ('Figure', 92.0);
   static const _kinds = {
     'division': 'Divisions',
     'champions': 'Champions League',
@@ -383,19 +378,24 @@ class _Records extends StatelessWidget {
     return [
       if (formats.isEmpty) Nothing('No records yet', nothing),
       for (final f in formats) ...[
-        SandHead('${_kinds[f['kind']]}${f['phase'] == null ? '' : ', ${_phases[f['phase']]}'}'),
-        for (final r in (f['records'] as List).cast<Json>())
-          SandRow(
-            r['title'],
-            about: [
-              if ((r['players'] as List).isNotEmpty) (r['players'] as List).map((p) => p['name']).join(' and '),
-              '${r['teamName']}, ${r['name']}',
-            ].join('\n'),
-            more: largeText(context) ? Text(r['text'], style: big(24)) : null,
-            end: largeText(context) ? null : Text(r['text'], style: big(24)),
-            arrow: false,
-            onTap: () => open<void>(context, CupPage(CupLink(r['cup']))),
-          ),
+        FigureTable(
+          '${_kinds[f['kind']]}${f['phase'] == null ? '' : ', ${_phases[f['phase']]}'}',
+          const [_figure],
+          [
+            for (final r in (f['records'] as List).cast<Json>())
+              FigureRow(
+                r['title'],
+                const [_figure],
+                [r['text']],
+                about: [
+                  if ((r['players'] as List).isNotEmpty) (r['players'] as List).map((p) => p['name']).join(' and '),
+                  '${r['teamName']}, ${r['name']}',
+                ].join('\n'),
+                lines: 4,
+                onTap: () => open<void>(context, CupPage(CupLink(r['cup']))),
+              ),
+          ],
+        ),
       ],
     ];
   }

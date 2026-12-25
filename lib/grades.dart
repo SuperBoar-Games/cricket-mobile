@@ -31,7 +31,7 @@ class WithGrades extends StatelessWidget {
   }
 }
 
-/// The grade on the sand, and behind a tap what it is made of.
+/// The grade, and behind a tap what it is made of.
 class GradeCard extends StatelessWidget {
   const GradeCard(this.grade, this.squads, {super.key});
   final SquadGrade grade;
@@ -42,11 +42,9 @@ class GradeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final g = grade;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SandHead('Squad grade', aside: Text('${placeText(g.place)} of $squads')),
-        Row(
+    return SandPart('Squad grade', aside: Text('${placeText(g.place)} of $squads'), [
+      SandLine(
+        child: Row(
           spacing: 16,
           children: [
             Text(g.grade, style: big(48)),
@@ -62,16 +60,16 @@ class GradeCard extends StatelessWidget {
             ),
           ],
         ),
-        SandMore('What it is made of', name: 'grade ${g.team}', last: true, [
-          for (final (i, p) in g.parts.indexed)
-            SandRow(
-              p.name,
-              about: '${p.weight}% of the rating',
-              end: Text('${p.score}', style: big(20)),
-              last: i == g.parts.length - 1,
-            ),
-        ]),
-      ],
-    );
+      ),
+      SandMore('What it is made of', name: 'grade ${g.team}', last: true, [
+        for (final (i, p) in g.parts.indexed)
+          SandRow(
+            p.name,
+            about: '${p.weight}% of the rating',
+            end: Text('${p.score}', style: big(20)),
+            last: i == g.parts.length - 1,
+          ),
+      ]),
+    ]);
   }
 }

@@ -89,12 +89,9 @@ class _InboxPageState extends State<InboxPage> {
 
   @override
   Widget build(BuildContext context) {
-    final rows = <Widget>[];
-    String? day;
+    final days = <String, List<Message>>{};
     for (final m in _messages) {
-      final on = dayText(context, m.at);
-      if (on != day) rows.add(SandHead(day = on));
-      rows.add(_Letter(m));
+      (days[dayText(context, m.at)] ??= []).add(m);
     }
     return ScenePage(
       title: 'Inbox',
@@ -126,8 +123,13 @@ class _InboxPageState extends State<InboxPage> {
           if (!_loaded)
             _error == null ? const Blank.loading() : Blank(_error!, retry: _load)
           else if (_messages.isEmpty)
-            const Blank('No messages.'),
-          ...rows,
+            // The bottle above is the picture that Nothing would have.
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Text('No messages yet', textAlign: TextAlign.center, style: big(30)),
+            ),
+          for (final MapEntry(key: day, value: letters) in days.entries)
+            SandPart(day, [for (final m in letters) _Letter(m, last: m == letters.last)]),
           if (_more) Padding(padding: const EdgeInsets.only(top: 16), child: Go('Show older', () => _load(older: true), primary: false)),
         ],
       ),
@@ -135,10 +137,11 @@ class _InboxPageState extends State<InboxPage> {
   }
 }
 
-/// One message, on a light card while it is new. It leads to the match or the cup that it is about.
+/// One message. It leads to the match or the cup that it is about.
 class _Letter extends StatelessWidget {
-  const _Letter(this.message);
+  const _Letter(this.message, {required this.last});
   final Message message;
+  final bool last;
 
   @override
   Widget build(BuildContext context) {
@@ -150,9 +153,10 @@ class _Letter extends StatelessWidget {
     };
     final title = Text(m.title, style: bold.copyWith(fontSize: 16, fontWeight: m.read ? FontWeight.w600 : FontWeight.w700));
     final time = Text(timeText(context, m.at), style: const TextStyle(fontSize: 13, color: Shade.dark));
-    final row = SandLine(
+    return SandLine(
       onTap: about == null ? null : () => open<void>(context, about),
-      last: !m.read,
+      fresh: !m.read,
+      last: last,
       child: Semantics(
         label: m.read ? null : 'New',
         child: Column(
@@ -175,14 +179,6 @@ class _Letter extends StatelessWidget {
             Text(inLocal(context, m.body, m.named), style: sandText),
           ],
         ),
-      ),
-    );
-    if (m.read) return row;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: DecoratedBox(
-        decoration: const BoxDecoration(color: Shade.cream, borderRadius: BorderRadius.all(Radius.circular(14))),
-        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), child: row),
       ),
     );
   }

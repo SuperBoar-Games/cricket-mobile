@@ -38,6 +38,8 @@ extension type const Game(Json j) implements Object {
 }
 
 extension type const Side(Json j) implements Object {
+  /// Its number in a cup.
+  int? get id => j['id'];
   String get name => j['name'];
   String? get manager => j['manager'];
   bool get computer => j['computer'] ?? false;
@@ -56,6 +58,9 @@ extension type const Play(Json j) implements Object {
 
   /// While one is on: `over` of `of`. A Power Surge counts for itself, with `surge`.
   Json? get powerplay => j['powerplay'];
+
+  /// Whether each side has a timeout of its own: not in a Super Over or a shortened innings.
+  bool get timeouts => !superOver && (cards.lastOrNull?.limit ?? 120) >= 120;
   Json side(int i) => j['sides'][i];
   List<String> eleven(int i) => _list(side(i)['eleven']);
 }
@@ -313,6 +318,9 @@ String outText(Ball b, String Function(String? id) name) => switch (b.out) {
 
 /// The name of a player without the first names.
 String shortName(String name) => name.contains(' ') ? name.substring(name.indexOf(' ') + 1) : name;
+
+/// Only the last word of the name, for where the short name has no room.
+String lastName(String name) => name.substring(name.lastIndexOf(' ') + 1);
 
 /// What to call players who meet, by id: "Naik", "D Naik" where there are more of them, and in full where that is not enough.
 Map<String, String> callNames(Map<String, String> full) {

@@ -4,12 +4,18 @@ library;
 import 'package:cricket/career.dart';
 import 'package:cricket/compare.dart';
 import 'package:cricket/cup.dart';
+import 'package:cricket/fixtures.dart' show DatesPage;
 import 'package:cricket/frame.dart';
 import 'package:cricket/models.dart';
 import 'package:cricket/players.dart';
 import 'package:cricket/room.dart';
+import 'package:cricket/scene.dart' show Beach, OnSand, SandList;
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:cricket/sections.dart';
 import 'package:cricket/session.dart';
+import 'package:cricket/statistics.dart';
 import 'package:cricket/theme.dart';
+import 'package:cricket/widgets.dart' show Blank, EmptyList, Fits, Nothing, pickWhen;
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart' hide Finder;
@@ -82,6 +88,19 @@ Json _figures(int matches) => {
   'bowlingAverage': '17.5',
   'bestBowling': '2/14',
   'dotsBowled': 9,
+  'maidens': 1,
+  'directHits': 1,
+  'assistedRunOuts': 1,
+  'stumpings': 0,
+  'runsIn': [100, 112, 100],
+  'ballsIn': [60, 80, 66],
+  'againstPace': {'runs': 200, 'balls': 130, 'outs': 4},
+  'againstSpin': {'runs': 112, 'balls': 76, 'outs': 2},
+  'bowledIn': [6, 12, 8],
+  'concededIn': [8, 15, 12],
+  'wicketsIn': [0, 1, 1],
+  'toLeftHanded': {'balls': 10, 'conceded': 14, 'wickets': 0},
+  'toRightHanded': {'balls': 16, 'conceded': 21, 'wickets': 2},
 };
 
 final _career = {
@@ -93,6 +112,10 @@ final _career = {
       'name': 'Granite Cup 1',
       'team': 2,
       'price': 1250,
+      'figures': _figures(7),
+      'places': [
+        {'id': 'runs', 'title': 'Most runs', 'rank': 1, 'text': '312'},
+      ],
       'champion': true,
       'trophies': [
         {'title': 'Player of the cup', 'text': '412 points', 'team': 2, 'joint': false},
@@ -111,6 +134,7 @@ final _career = {
           'bowled': 12,
           'wickets': 2,
           'conceded': 14,
+          'catches': 1,
           'points': 140,
         },
       ],
@@ -242,6 +266,135 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('an empty page has its word in the middle of what is left, and a failed one in the same place', (tester) async {
+    Future<Offset> middle(Widget page, Type drawn) async {
+      await show(tester, page);
+      final word = tester.getRect(find.byType(Nothing)), room = tester.getRect(find.byType(drawn));
+      expect(word.center.dx, 180);
+      return word.center - room.center;
+    }
+
+    final empty = await middle(const SandList('none', [Nothing('No headlines yet', 'They come.')]), EmptyList);
+    final failed = await middle(Beach(child: Blank('No answer.', retry: () {})), Blank);
+    expect(empty.dy, closeTo(-8, 1), reason: 'the padding of a list is 8 above and 24 below');
+    expect(failed.dy, closeTo(0, 1));
+
+    await show(tester, const SandList('some', [SizedBox(height: 200), Nothing('No match yet', null)]));
+    expect(tester.getRect(find.byType(Nothing)).top, greaterThan(200));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the calendar shows each day whole in the largest letters', (tester) async {
+    await show(
+      tester,
+      Builder(
+        builder: (context) => FilledButton(onPressed: () => pickWhen(context), child: const Text('When')),
+      ),
+      text: 2,
+    );
+    await tester.tap(find.text('When'));
+    await tester.pumpAndSettle();
+    final calendar = find.byType(CalendarDatePicker), one = tester.getSize(find.descendant(of: calendar, matching: find.text('1')));
+    for (var day = 10; day <= 28; day++) {
+      final figure = find.descendant(of: calendar, matching: find.text('$day'));
+      expect(tester.getSize(figure).height, one.height, reason: '$day has broken into two lines');
+    }
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a choice fits its longest figure in, and tells what is touched', (tester) async {
+    final touched = <int>[];
+    await show(
+      tester,
+      OnSand(
+        child: Center(child: SizedBox(width: 296, child: Segments(const ['30', '45', '60', '90', '120'], const {1}, touched.add))),
+      ),
+      text: 2,
+    );
+    final fields = [for (final e in find.byType(InkWell).evaluate()) tester.getRect(find.byWidget(e.widget))];
+    final figures = [
+      for (final n in const ['30', '45', '60', '90', '120']) tester.getRect(find.text(n)),
+    ];
+    for (final (i, figure) in figures.indexed) {
+      expect(figure.left, greaterThan(fields[i].left));
+      expect(figure.right, lessThan(fields[i].right));
+      expect(figure.height, figures.first.height);
+    }
+    await tester.tap(find.text('120'));
+    expect(touched, [4]);
+  });
+
+  for (final text in [1.0, 2.0]) {
+    testWidgets('the names of a row have one size, and it moves only when they would get too small, text x$text', (tester) async {
+      const few = ['Scorecard', 'Analysis', 'Commentary', 'Shots'], long = ['The Extraordinarily Long Wanderers', 'Bremen Badgers United'];
+      for (final names in [few, long]) {
+        for (final row in [
+          NameBar(names),
+          Segments(names, {names.length - 1}, (_) {}),
+        ]) {
+          await show(
+            tester,
+            OnSand(
+              child: Center(
+                child: SizedBox(
+                  width: 328,
+                  child: DefaultTabController(length: names.length, child: row),
+                ),
+              ),
+            ),
+            text: text,
+          );
+          final all = [for (final name in names) tester.renderObject<RenderParagraph>(find.text(name))];
+          final size = all.first.textScaler.scale(14);
+          expect(size, greaterThanOrEqualTo(14));
+          for (final one in all) {
+            expect(one.textScaler.scale(14), size);
+            expect(one.getMaxIntrinsicWidth(double.infinity), lessThanOrEqualTo(one.size.width + 0.1));
+          }
+          final along = tester.state<ScrollableState>(find.byType(Scrollable)).position;
+          expect(along.maxScrollExtent, names == few ? 0 : greaterThan(0));
+          // What is chosen is in sight.
+          if (row is Segments) expect(tester.getRect(find.text(names.last)).left, lessThan(tester.getRect(find.byWidget(row)).right));
+        }
+      }
+    });
+  }
+
+  testWidgets('each day of the match dates is wide enough for a thumb on the smallest phone', (tester) async {
+    final room = Room(session(FakeApi()).api, DeadLink(), 1, me: 1)..receive(cupMessage());
+    await show(tester, DatesPage(room), text: 2);
+    final days = find.descendant(of: find.byWidgetPredicate((w) => w is Segments && w.several), matching: find.byType(InkWell));
+    expect(days, findsNWidgets(7));
+    for (final e in days.evaluate()) {
+      expect(e.size!.width, closeTo(44, 0.01));
+      expect(e.size!.height, greaterThanOrEqualTo(44));
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a name without room gets shorter and then dots, but never smaller', (tester) async {
+    const names = ['Venkata Narasimharajan', 'Narasimharajan'];
+    Future<Rect> at(double width, String shown) async {
+      await show(
+        tester,
+        OnSand(
+          child: Center(
+            child: SizedBox(
+              width: width,
+              child: const Align(widthFactor: 1, heightFactor: 1, child: Fits(names, TextStyle(fontSize: 15))),
+            ),
+          ),
+        ),
+      );
+      return tester.getRect(find.text(shown));
+    }
+
+    final whole = await at(340, names.first), last = await at(240, names.last), cut = await at(60, names.last);
+    expect([last.height, cut.height], [whole.height, whole.height]);
+    expect(cut.width, lessThanOrEqualTo(60));
+  });
+
   testWidgets('home asks again when what lay on top of it is gone', (tester) async {
     var asked = 0;
     final cup = {
@@ -371,10 +524,86 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       for (final id in ['p2', 'p3']) {
         await show(tester, CareerPage(pool[id]!), api: served(), text: text);
-        await tester.drag(find.byType(ListView), const Offset(0, -1500));
+        await tester.drag(find.byWidgetPredicate((w) => w is ScrollView), const Offset(0, -1500));
         await tester.pumpAndSettle();
         await tester.pumpWidget(const SizedBox());
       }
+    });
+
+    testWidgets('a cup played for two teams names both, and fair play is the average of a match, text x$text', (tester) async {
+      final Json cup = (_career['cups']! as List).single;
+      final api = FakeApi({
+        'GET /v1/players/p2/career': (_) => {
+          ..._career,
+          'cups': [
+            cup,
+            {...cup, 'team': 1},
+          ],
+        },
+        'GET /v1/statistics': (_) => {
+          ..._statistics,
+          'fairPlay': [
+            {'rank': 1, 'team': 2, 'captain': 'p2', 'matches': 4, 'points': 39, 'incidents': 2, 'pointsLost': 1},
+          ],
+        },
+        'GET /v1/records': (_) => {'champions': <Json>[], 'managers': <Json>[]},
+      });
+      await show(tester, CareerPage(pool['p2']!), api: api, text: text);
+      await tester.tap(find.text('Every cup'));
+      await tester.pumpAndSettle();
+      for (final t in _teams) {
+        expect(find.text('Granite Cup 1, ${t['name']}'), findsOneWidget);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, const StatisticsPage(), api: api, text: text);
+      await tester.ensureVisible(find.widgetWithText(Tab, 'Records'));
+      await tester.tap(find.widgetWithText(Tab, 'Records'));
+      await tester.pumpAndSettle();
+      expect(find.text('9.75'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a finished cup names what each team won, and a match opens with its awards, text x$text', (tester) async {
+      final message = cupMessage(status: 'finished', me: you(auction: false), teams: [team(1, 'Bremen Badgers'), team(2, 'Harbour Hawks')]);
+      (message['state'] as Json)['fixtures'] = [
+        {
+          'id': 5,
+          'stage': 'league',
+          'round': 3,
+          'slot': 'night',
+          'home': 1,
+          'away': 2,
+          'host': 1,
+          'ground': 'Harbour End',
+          'pitch': 'flat', //
+          'strip': null, 'startsAt': null, 'proposal': null, 'startedAt': null, 'match': 12, 'result': null, //
+        },
+      ];
+      final api = FakeApi({
+        'GET /v1/cups/1/statistics': (_) => {
+          ..._statistics,
+          'matchAwards': [
+            {'fixture': 5, 'playerOfTheMatch': 'p3', 'batter': 'p3', 'bowler': '', 'fielder': '', 'mostPoints': 'p1'},
+          ],
+        },
+      });
+      final r = Room(api, DeadLink(), 1, me: 1)..receive(message);
+      await show(tester, CupStatistics(r), api: api, text: text);
+      await tester.ensureVisible(find.widgetWithText(Tab, 'Records'));
+      await tester.tap(find.widgetWithText(Tab, 'Records'));
+      await tester.pumpAndSettle();
+      final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable().last;
+      await tester.scrollUntilVisible(find.text('Awards by team'), 100, scrollable: list);
+      final match = find.text('Bremen Badgers and Harbour Hawks');
+      await tester.scrollUntilVisible(match, 100, scrollable: list);
+      await tester.ensureVisible(match);
+      await tester.pumpAndSettle();
+      await tester.tap(match);
+      await tester.pumpAndSettle();
+      expect(find.text('Best batter'), findsOneWidget);
+      expect(find.text('Best bowler'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      r.dispose();
     });
 
     testWidgets('players side by side, text x$text', (tester) async {

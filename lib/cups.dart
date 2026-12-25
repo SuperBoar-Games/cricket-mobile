@@ -13,8 +13,9 @@ import 'frame.dart';
 import 'map.dart' show Units;
 import 'models.dart';
 import 'motion.dart';
-import 'pages.dart' show Nothing, PoolPart, SeasonPart;
+import 'pages.dart' show PoolPart, SeasonPart;
 import 'scene.dart';
+import 'sections.dart' show Segments;
 import 'session.dart';
 import 'team_form.dart';
 import 'widgets.dart';
@@ -190,8 +191,10 @@ class _CupsState extends State<_Cups> {
         for (final (title, list) in [('Your cups', yours), (find.isEmpty ? 'All Gully Cups' : 'Found Gully Cups', others)])
           if (list.isNotEmpty) ...[
             SandHead(title),
-            for (final (i, cup) in list.indexed)
-              Arrive('cups', i, child: _Cup(cup, () => _open(CupLink(cup.id, cup.private && !cup.yours ? find : null)))),
+            RowCard([
+              for (final (i, cup) in list.indexed)
+                Arrive('cups', i, child: _Cup(cup, () => _open(CupLink(cup.id, cup.private && !cup.yours ? find : null)))),
+            ]),
           ],
         if (_more)
           Padding(
@@ -249,15 +252,7 @@ class _CreateState extends State<_Create> {
   Widget build(BuildContext context) => Sheet('Create a Gully Cup', [
     Named(
       _private ? 'Who can join, with your link or code' : 'Who can join',
-      SegmentedButton(
-        showSelectedIcon: false,
-        segments: const [
-          ButtonSegment(value: false, label: Text('Anyone')),
-          ButtonSegment(value: true, label: Text('Invite only')),
-        ],
-        selected: {_private},
-        onSelectionChanged: (s) => setState(() => _private = s.first),
-      ),
+      Segments(const ['Anyone', 'Invite only'], {_private ? 1 : 0}, (i) => setState(() => _private = i == 1)),
     ),
     SwitchListTile(
       contentPadding: EdgeInsets.zero,

@@ -158,7 +158,10 @@ class _Island extends CustomPainter {
 
 /// Where the eye is: the metres in the middle of the view, and how close.
 typedef _Eye = ({Offset at, double zoom});
-typedef _Look = ({_Eye eye, Map<String, Offset> men});
+
+/// A batter or a fielder: in the later stages of a season both teams may have the same player.
+typedef _Man = (bool bats, String id);
+typedef _Look = ({_Eye eye, Map<_Man, Offset> men});
 
 double _ease(double x) => Curves.easeInOutCubic.transform(x.clamp(0, 1));
 
@@ -244,9 +247,9 @@ class _Stage {
     return 4 * ball.track('peak') * (way / carry) * (1 - way / carry);
   }
 
-  Map<String, Offset> men(int now) {
+  Map<_Man, Offset> men(int now) {
     final b = ball, t = time(now), into = _in(now);
-    final spots = <String, Offset>{};
+    final spots = <_Man, Offset>{};
     for (final p in ball.field) {
       final String id = p['player'];
       var at = _place(p);
@@ -261,12 +264,12 @@ class _Stage {
         final reach = b.boundary > 0 ? 0.7 : 1.0;
         at = Offset.lerp(at, end, reach * Curves.easeInOutSine.transform(((t - atBat) / (atEnd - atBat)).clamp(0, 1)))!;
       }
-      spots[id] = at;
+      spots[(false, id)] = at;
     }
     final run = ball.crossings * ((t - atBat - 0.15) / max(0.3, dead - atBat - 0.15)).clamp(0.0, 1.0);
     final along = (run % 2) <= 1 ? run % 2 : 2 - run % 2;
-    spots[ball.batter] = Offset.lerp(const Offset(-0.9, 1), const Offset(-0.9, 19), along)!;
-    if (ball.nonStriker case final other?) spots[other] = Offset.lerp(const Offset(-2.2, 19), const Offset(-2.2, 1), along)!;
+    spots[(true, ball.batter)] = Offset.lerp(const Offset(-0.9, 1), const Offset(-0.9, 19), along)!;
+    if (ball.nonStriker case final other?) spots[(true, other)] = Offset.lerp(const Offset(-2.2, 19), const Offset(-2.2, 1), along)!;
     if (from == null || into >= 1) return spots;
     return {for (final MapEntry(:key, :value) in spots.entries) key: Offset.lerp(from!.men[key] ?? value, value, into)!};
   }
@@ -315,8 +318,8 @@ class _BallPainter extends CustomPainter {
 
     final t = s.time(at), scale = (window.width / 344).clamp(0.7, 1.4) * (0.8 + eye.zoom * 0.2);
     final fill = Paint(), edge = _line(Shade.cream, 2 * scale);
-    for (final MapEntry(:key, :value) in s.men(at).entries) {
-      final bats = key == b.batter || key == b.nonStriker, p = on(value);
+    for (final MapEntry(key: (bats, _), :value) in s.men(at).entries) {
+      final p = on(value);
       canvas
         ..drawCircle(p, 6.5 * scale, fill..color = bats ? s.shirt : Turf.man)
         ..drawCircle(p, 6.5 * scale, edge);

@@ -12,8 +12,9 @@ import 'session.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-int _price(Cup cup, String player) {
-  for (final t in cup.teams) {
+/// What [team] paid. Another squad can have the same player, and says it only when a trade took the player there.
+int _price(Cup cup, Team? team, String player) {
+  for (final t in [?team, ...cup.teams]) {
     for (final p in t.squad) {
       if (p.player == player) return p.price;
     }
@@ -55,8 +56,8 @@ class TradesPage extends StatelessWidget {
           primary: false,
         ),
         SandHead('Your offers', aside: large ? null : make),
-        if (large) make,
-        if (offers.isEmpty) Text(you.why('offerTrade') ?? 'No open offers', style: sandText),
+        if (large) ...[make, const SizedBox(height: 8)],
+        if (offers.isEmpty) SandCard([Text(you.why('offerTrade') ?? 'No open offers', style: sandText)]),
         for (final o in offers.reversed) _Offered(room, o),
       ],
       const SandHead('Completed trades'),
@@ -77,11 +78,11 @@ class DoneTrades extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        if (cup.trades.isEmpty) const Text('No trades yet', style: sandText),
+        if (cup.trades.isEmpty) const SandCard([Text('No trades yet', style: sandText)]),
         for (final t in cup.trades.reversed)
           _Swap(room, [
             for (final (id, players) in [(t.from, t.gave), (t.to, t.got)]) (cup.team(id), '${cup.team(id)?.name ?? ''} gave', players),
-          ], prices: false),
+          ]),
       ],
     );
   }
@@ -90,18 +91,43 @@ class DoneTrades extends StatelessWidget {
 /// A team, what it does, and the players.
 typedef _Side = (Team?, String, List<String>);
 
+/// What an offer would exchange, with the prices.
+class _Exchange extends StatelessWidget {
+  const _Exchange(this.room, this.other, this.give, this.get);
+  final Room room;
+  final Team? other;
+  final List<String> give, get;
+
+  @override
+  Widget build(BuildContext context) {
+    final pool = context.session.players;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (title, team, ids) in [('You give', room.own, give), ('You get', other, get)]) ...[
+          FigureHead(title, title == 'You give' ? priced : const [], size: 18, above: 10, inset: 0),
+          for (final id in ids)
+            if (pool[id] case final p?)
+              LastRow(ids.length == 1, child: PlayerRow.price(p, _price(room.cup, team, id), onTap: () => showPlayer(context, p))),
+          if (ids.length > 1)
+            FigureRow('Together', priced, [shortMoney(ids.fold(0, (sum, id) => sum + _price(room.cup, team, id)))], last: true),
+        ],
+      ],
+    );
+  }
+}
+
 /// The two sides of a trade beside each other.
 class _Swap extends StatelessWidget {
-  const _Swap(this.room, this.sides, {this.prices = true});
+  const _Swap(this.room, this.sides);
   final Room room;
   final List<_Side> sides;
-  final bool prices;
 
   @override
   Widget build(BuildContext context) {
     final [left, right] = [for (final s in sides) _side(context, s)];
     return DecoratedBox(
-      decoration: nameGround,
+      decoration: SandCard.ground,
       child: Padding(
         padding: const EdgeInsets.all(12),
         // Large words would break in half a row.
@@ -134,33 +160,26 @@ class _Swap extends StatelessWidget {
     final pool = context.session.players;
     final (team, title, ids) = side;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (team != null) Shirt(team.jersey, team.emblem, size: 52),
-            Padding(
-              padding: const EdgeInsets.only(top: 4, bottom: 2),
-              child: Text(title, style: big(18, color: Shade.dark)),
-            ),
-            for (final id in ids)
-              if (pool[id] case final p?)
-                SandLine(
-                  onTap: () => showPlayer(context, p),
-                  last: id == ids.last,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(p.name, style: bold.copyWith(fontSize: 16)),
-                      Text(prices ? '${roleText(p)}, ${shortMoney(_price(room.cup, id))}' : roleText(p), style: sandText),
-                    ],
-                  ),
-                ),
-          ],
+        if (team != null) Shirt(team.jersey, team.emblem, size: 52),
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 2),
+          child: Text(title, style: big(18, color: Shade.dark)),
         ),
-        if (prices) Text(shortMoney(ids.fold(0, (sum, id) => sum + _price(room.cup, id))), style: big(22, color: Shade.dark)),
+        for (final id in ids)
+          if (pool[id] case final p?)
+            SandLine(
+              onTap: () => showPlayer(context, p),
+              last: id == ids.last,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(p.name, style: bold.copyWith(fontSize: 16)),
+                  Text(roleText(p), style: sandText),
+                ],
+              ),
+            ),
       ],
     );
   }
@@ -175,24 +194,27 @@ class _Offered extends StatelessWidget {
   Widget build(BuildContext context) {
     final o = offer, mine = o.from == room.you.team, now = o.terms.last;
     final other = room.cup.team(mine ? o.to : o.from), refusal = o.why('accept');
-    Widget swap(Terms t) => _Swap(room, [(room.own, 'You give', mine ? t.from : t.to), (other, 'You get', mine ? t.to : t.from)]);
+    Widget swap(Terms t) => _Exchange(room, other, mine ? t.from : t.to, mine ? t.to : t.from);
     final yours = o.can('accept') || o.can('reject');
     Future<void> answer(String a) => room.act('trade${o.id}', 'POST', 'trades/${o.id}/answer', {'version': o.version, 'answer': a});
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 12, bottom: 8),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 4,
-            children: [
-              Text(other?.name ?? '', style: bold.copyWith(fontSize: 17)),
-              if (yours) const Sign('Your answer') else const Text('Waiting for them', style: sandText),
-            ],
-          ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SandCard([
+        Row(
+          spacing: 12,
+          children: [
+            if (other != null) Shirt(other.jersey, other.emblem, size: 52),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [
+                  Text(other?.name ?? '', style: big(20, color: Shade.dark)),
+                  if (yours) const Sign('Your answer', gold: true) else const Text('Waiting for them', style: sandText),
+                ],
+              ),
+            ),
+          ],
         ),
         swap(now),
         if (now.message.isNotEmpty)
@@ -204,6 +226,13 @@ class _Offered extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Text(refusal, style: sandText),
+          ),
+        if (o.terms.length > 1)
+          SandMore(
+            'Earlier terms (${o.terms.length - 1})',
+            [for (final t in o.terms.reversed.skip(1)) swap(t)],
+            name: 'terms ${o.id}',
+            last: true,
           ),
         const SizedBox(height: 12),
         if (o.can('accept')) ...[
@@ -226,14 +255,8 @@ class _Offered extends StatelessWidget {
           ),
           Go(yours ? 'Reject' : 'Withdraw', () => answer(yours ? 'reject' : 'withdraw'), primary: false),
         ]),
-        if (o.terms.length > 1)
-          SandMore(
-            'Earlier terms (${o.terms.length - 1})',
-            [for (final t in o.terms.reversed.skip(1)) Padding(padding: const EdgeInsets.only(bottom: 12), child: swap(t))],
-            name: 'terms ${o.id}',
-            last: true,
-          ),
-      ],
+        const SizedBox(height: 4),
+      ]),
     );
   }
 }
@@ -296,14 +319,14 @@ class _OfferPageState extends State<OfferPage> {
     listenable: widget.room,
     builder: (context, _) {
       final cup = widget.room.cup, other = cup.team(_team), own = widget.room.own;
-      int sum(Set<String> ids) => ids.fold(0, (s, id) => s + _price(cup, id));
+      int sum(Team? team, Set<String> ids) => ids.fold(0, (s, id) => s + _price(cup, team, id));
       return DefaultTabController(
         length: 2,
         child: ScenePage(
           title: widget.offer == null ? 'Make an offer' : 'New terms',
           about: widget.offer == null ? null : other?.name,
           body: other == null || own == null
-              ? const OpenSky(child: Blank('There is no other manager to trade with.'))
+              ? const SandList('nobody', [Nothing('No other manager to trade with', null)])
               : Beach(
                   child: Column(
                     children: [
@@ -323,8 +346,8 @@ class _OfferPageState extends State<OfferPage> {
                                 }),
                               ),
                             NameBar([
-                              _give.isEmpty ? 'You give' : 'You give ${_give.length}, ${shortMoney(sum(_give))}',
-                              _take.isEmpty ? 'You get' : 'You get ${_take.length}, ${shortMoney(sum(_take))}',
+                              _give.isEmpty ? 'You give' : 'You give ${_give.length}, ${shortMoney(sum(own, _give))}',
+                              _take.isEmpty ? 'You get' : 'You get ${_take.length}, ${shortMoney(sum(other, _take))}',
                             ], ground: nameGround),
                           ],
                         ),
@@ -360,18 +383,26 @@ class _OfferPageState extends State<OfferPage> {
 
   Widget _list(Team team, Set<String> picked) {
     final pool = context.session.players;
-    return ListView.builder(
-      key: PageStorageKey(team.id),
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      itemCount: team.squad.length + 1,
-      itemBuilder: (context, i) {
-        if (i == 0) return const FigureHead('Squad', priced, after: 48);
-        final bought = team.squad[i - 1], p = pool[bought.player];
-        if (p == null) return const SizedBox();
-        final on = picked.contains(p.id);
-        void toggle() => setState(() => on ? picked.remove(p.id) : picked.add(p.id));
-        return PlayerRow.price(p, bought.price, onTap: toggle, after: [Tick(on, toggle, label: p.name)]);
-      },
-    );
+    final squad = [
+      for (final bought in team.squad)
+        if (pool[bought.player] case final p?) (p, bought.price),
+    ];
+    return PinnedLists(key: PageStorageKey(team.id), [
+      (
+        const FigureHead('', priced, after: 48, above: 4),
+        squad.length,
+        (i) {
+          final (p, price) = squad[i];
+          final on = picked.contains(p.id);
+          void toggle() => setState(() => on ? picked.remove(p.id) : picked.add(p.id));
+          return PlayerRow.price(
+            p,
+            price,
+            onTap: toggle,
+            after: [Tick(on, toggle, label: p.name)],
+          );
+        },
+      ),
+    ]);
   }
 }

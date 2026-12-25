@@ -43,6 +43,9 @@ class Room extends ChangeNotifier implements Watcher {
   /// Why the cup cannot be shown.
   String? error;
 
+  /// Whether that stays so.
+  bool gone = false;
+
   Team? get own => cup.team(you.team);
 
   @override
@@ -76,12 +79,14 @@ class Room extends ChangeNotifier implements Watcher {
         return chat._removed([message['message']]);
       case 'error':
         error = message['error']['message'];
+        gone = Watcher.lasting(message);
         _cup = null;
         return notifyListeners();
       default:
         return;
     }
     error = null;
+    gone = false;
     version = message['version'];
     _you = You(message['you']);
     notifyListeners();

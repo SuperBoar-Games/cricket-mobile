@@ -2,6 +2,7 @@
 library;
 
 import 'dart:math';
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,8 +10,9 @@ import 'package:material_ui/material_ui.dart';
 import 'auction.dart';
 import 'bid_bar.dart';
 import 'chat.dart';
+import 'cup_matches.dart';
+import 'cup_teams.dart';
 import 'feel.dart';
-import 'fixtures.dart';
 import 'home.dart';
 import 'inbox.dart';
 import 'models.dart';
@@ -149,7 +151,7 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
     Part.join => _Register(_room, code: widget.link.code),
     Part.home => HomePage(_room, _go, about: [if (_stage != _runner) _runner, ?_prize].join('. ')),
     Part.trades => TradesPage(_room),
-    Part.matches => FixturesPage(_room),
+    Part.matches => CupMatches(_room),
     Part.table => TablePage(_room, places: _which?.places),
     Part.auction => AuctionPage(_room),
     Part.players => PlayersPage(_room),
@@ -197,8 +199,12 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
       final room = _room;
       if (!room.loaded || !SessionScope.of(context).knows(room.cup)) {
         return ScenePage(
-          title: '',
-          body: OpenSky(child: room.error == null ? const Blank.loading() : Blank(room.error!, retry: () => _session.link.catchUp(room))),
+          title: room.loaded ? room.cup.name : 'Gully Cup',
+          body: Beach(
+            child: room.error == null
+                ? const Blank.loading()
+                : Blank.failed(room.error!, gone: room.gone, again: () => _session.link.catchUp(room)),
+          ),
         );
       }
       _learn();
@@ -251,43 +257,53 @@ class _Tabs extends StatelessWidget {
       floats: true,
       padding: EdgeInsets.zero,
       child: RepaintBoundary(
-        child: AnimatedBuilder(
-          animation: tabs.animation!,
-          builder: (_, _) {
-            final at = tabs.animation!.value;
-            return Stack(
-              children: [
-                Positioned.fill(
-                  child: Padding(
-                    padding: const EdgeInsets.all(5),
-                    child: FractionallySizedBox(
-                      alignment: Alignment(2 * at / (parts.length - 1) - 1, 0),
-                      widthFactor: 1 / parts.length,
-                      child: const DecoratedBox(
-                        decoration: BoxDecoration(color: Shade.gold, borderRadius: BorderRadius.all(Radius.circular(13))),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final (:widths, :scaler) = shareRow(context, [for (final p in parts) p.label], _style, box.maxWidth, beside: 5, moves: false);
+              return AnimatedBuilder(
+                animation: tabs.animation!,
+                builder: (_, _) {
+                  final at = tabs.animation!.value.clamp(0.0, parts.length - 1.0), from = at.floor(), to = at.ceil();
+                  double left(int i) => widths.take(i).fold(0, (a, b) => a + b);
+                  return Stack(
+                    children: [
+                      Positioned(
+                        left: lerpDouble(left(from), left(to), at - from),
+                        width: lerpDouble(widths[from], widths[to], at - from),
+                        top: 5,
+                        bottom: 5,
+                        child: const DecoratedBox(
+                          decoration: BoxDecoration(color: Shade.gold, borderRadius: BorderRadius.all(Radius.circular(13))),
+                        ),
                       ),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  child: Row(
-                    children: [for (final (i, p) in parts.indexed) Expanded(child: _part(p, i, (1 - (at - i).abs()).clamp(0, 1)))],
-                  ),
-                ),
-              ],
-            );
-          },
+                      Row(
+                        children: [
+                          for (final (i, p) in parts.indexed)
+                            SizedBox(width: widths[i], child: _part(p, i, (1 - (at - i).abs()).clamp(0, 1), scaler)),
+                        ],
+                      ),
+                    ],
+                  );
+                },
+              );
+            },
+          ),
         ),
       ),
     ),
   );
 
-  Widget _part(Part p, int i, double here) {
+  static const _style = TextStyle(fontSize: 13, fontWeight: FontWeight.w600);
+
+  Widget _part(Part p, int i, double here, TextScaler scaler) {
     final name = Text(
       p.label,
       maxLines: 1,
-      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color.lerp(Shade.cream, Shade.dark, here)),
+      softWrap: false,
+      textScaler: scaler,
+      style: _style.copyWith(color: Color.lerp(Shade.cream, Shade.dark, here)),
     );
     return Semantics(
       selected: i == tabs.index,
@@ -298,25 +314,19 @@ class _Tabs extends StatelessWidget {
         child: SizedBox(
           height: 52,
           child: Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: p != Part.chat
-                    ? name
-                    : ListenableBuilder(
-                        listenable: chat,
-                        builder: (_, _) => Badge(
-                          isLabelVisible: chat.unread > 0,
-                          label: Text('${chat.unread > 99 ? '99+' : chat.unread}', semanticsLabel: '${chat.unread} unread'),
-                          backgroundColor: Tone.dangerFill,
-                          textColor: Tone.onNight,
-                          offset: const Offset(10, -10),
-                          child: name,
-                        ),
-                      ),
-              ),
-            ),
+            child: p != Part.chat
+                ? name
+                : ListenableBuilder(
+                    listenable: chat,
+                    builder: (_, _) => Badge(
+                      isLabelVisible: chat.unread > 0,
+                      label: Text('${chat.unread > 99 ? '99+' : chat.unread}', semanticsLabel: '${chat.unread} unread'),
+                      backgroundColor: Tone.dangerFill,
+                      textColor: Tone.onNight,
+                      offset: const Offset(10, -10),
+                      child: name,
+                    ),
+                  ),
           ),
         ),
       ),
@@ -339,81 +349,89 @@ class _Register extends StatelessWidget {
       if (cup.teams.isNotEmpty && cup.teams.every((t) => t.ready)) 'The organiser starts the auction',
     ];
     return SandList('register', refresh: room.ask, [
-      SandHead('Your team', aside: own == null ? null : (own.ready ? const Sign('Ready') : const Text('Not ready'))),
-      if (own == null) ...[
-        if (you.can('join'))
-          FilledButton(onPressed: form, child: const Text('Register your team'))
-        else
-          Text(you.why('join') ?? '', style: sandText),
-      ] else ...[
-        const SizedBox(height: 8),
-        Row(
-          spacing: 14,
-          children: [
-            Shirt(own.jersey, own.emblem, size: 88),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 4,
-                children: [
-                  Text(own.name, style: big(24, color: Shade.dark)),
-                  Text('${own.ground}\n${pitches[own.pitch]!.$1}', style: sandText),
-                ],
+      SandPart('Your team', aside: own == null ? null : (own.ready ? const Sign('Ready') : const Text('Not ready')), [
+        const SizedBox(height: 6),
+        if (own == null)
+          if (you.can('join'))
+            FilledButton(onPressed: form, child: const Text('Register your team'))
+          else
+            Text(you.why('join') ?? '', style: sandText)
+        else ...[
+          Row(
+            spacing: 14,
+            children: [
+              Shirt(own.jersey, own.emblem, size: 88),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    Text(own.name, style: big(24, color: Shade.dark)),
+                    Text('${own.ground}\n${pitches[own.pitch]!.$1}', style: sandText),
+                  ],
+                ),
               ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Go(
+            own.ready ? 'I am not ready' : 'I am ready',
+            you.can('ready') ? () => room.act('ready', 'PUT', 'team/ready', {'ready': !own.ready}) : null,
+            primary: !own.ready,
+          ),
+          const SizedBox(height: 8),
+          Abreast([
+            FilledButton(style: secondOnSand, onPressed: you.can('editTeam') ? form : null, child: const Text('Change')),
+            Go(
+              'Leave',
+              you.can('leave')
+                  ? () async {
+                      final sure = await confirm(
+                        context,
+                        title: 'Leave ${cup.name}?',
+                        body: '${own.name} leaves the cup, and the place is free again.',
+                        yes: 'Leave',
+                        danger: true,
+                      );
+                      if (sure) await room.act('leave', 'DELETE', 'team');
+                    }
+                  : null,
+              primary: false,
+            ),
+          ]),
+        ],
+        const SizedBox(height: 6),
+      ]),
+      if (cup.auctionAt case final at?)
+        SandPart('Auction planned', aside: Text(when(context, at)), [
+          const SizedBox(height: 4),
+          Text('${cup.teams.where((t) => t.auctionOk).length} of ${count(cup.teams.length, 'team')} agreed', style: sandText),
+          if (own != null) ...[
+            const SizedBox(height: 12),
+            Go(
+              own.auctionOk ? 'I cannot make it' : 'That time works',
+              you.can('agreeAuctionTime')
+                  ? () =>
+                        room.act('agreeAuctionTime', 'PUT', 'team/auction-time', {'at': at.toUtc().toIso8601String(), 'ok': !own.auctionOk})
+                  : null,
+              primary: !own.auctionOk,
             ),
           ],
-        ),
-        const SizedBox(height: 14),
-        Go(
-          own.ready ? 'I am not ready' : 'I am ready',
-          you.can('ready') ? () => room.act('ready', 'PUT', 'team/ready', {'ready': !own.ready}) : null,
-          primary: !own.ready,
-        ),
-        const SizedBox(height: 8),
-        Abreast([
-          FilledButton(style: secondOnSand, onPressed: you.can('editTeam') ? form : null, child: const Text('Change')),
-          Go(
-            'Leave',
-            you.can('leave')
-                ? () async {
-                    final sure = await confirm(
-                      context,
-                      title: 'Leave ${cup.name}?',
-                      body: '${own.name} leaves the cup, and the place is free again.',
-                      yes: 'Leave',
-                      danger: true,
-                    );
-                    if (sure) await room.act('leave', 'DELETE', 'team');
-                  }
-                : null,
-            primary: false,
-          ),
+          const SizedBox(height: 4),
         ]),
-      ],
-      if (cup.auctionAt case final at?) ...[
-        SandHead('Auction planned', aside: Text(when(context, at))),
-        Text('${cup.teams.where((t) => t.auctionOk).length} of ${count(cup.teams.length, 'team')} agreed', style: sandText),
-        if (own != null) ...[
-          const SizedBox(height: 12),
-          Go(
-            own.auctionOk ? 'I cannot make it' : 'That time works',
-            you.can('agreeAuctionTime')
-                ? () => room.act('agreeAuctionTime', 'PUT', 'team/auction-time', {'at': at.toUtc().toIso8601String(), 'ok': !own.auctionOk})
-                : null,
-            primary: !own.auctionOk,
-          ),
-        ],
-      ],
       if (you.can('settings')) _Organise(room),
-      SandHead('Teams', aside: Text('${cup.teams.length} of ${cup.size}')),
-      for (final t in cup.teams)
-        SandRow(
-          t.name,
-          own: t.id == you.team,
-          about: '${t.runner}, ${t.ground}',
-          lead: Shirt(t.jersey, t.emblem, size: 45),
-          end: t.ready ? const Icon(Icons.check_circle, semanticLabel: 'Ready') : const Text('Not ready'),
-        ),
+      SandPart('Teams', aside: Text('${cup.teams.length} of ${cup.size}'), [
+        if (cup.teams.isEmpty) const Text('No team has registered yet.', style: sandText),
+        for (final t in cup.teams)
+          SandRow(
+            t.name,
+            own: t.id == you.team,
+            about: '${t.runner}, ${t.ground}',
+            lead: Shirt(t.jersey, t.emblem, size: 45),
+            end: t.ready ? const Icon(Icons.check_circle, semanticLabel: 'Ready') : const Text('Not ready'),
+            last: t == cup.teams.last,
+          ),
+      ]),
       // The organiser has the switch and the button for it.
       if (next.isNotEmpty && !you.can('settings'))
         Padding(
@@ -439,56 +457,42 @@ class _OrganiseState extends State<_Organise> {
   Widget build(BuildContext context) {
     final room = widget.room, cup = room.cup, you = room.you;
     void change(String name, bool value) => attempt(context, () => room.act('settings', 'PATCH', '', {name: value}));
-    Widget option(String title, bool on, String name) => SandLine(
-      child: SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(title, style: bold),
-        value: on,
-        onChanged: (v) => change(name, v),
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SandHead(
-          'Run the cup',
-          aside: you.code == null ? null : SelectableText(you.code!, style: big(20, color: Shade.dark)),
+    return SandPart('Run the cup', aside: you.code == null ? null : SelectableText(you.code!, style: big(20, color: Shade.dark)), [
+      SandSwitch('Computer teams in free places', cup.fillComputers, (on) => change('fillComputers', on)),
+      SandSwitch('Invite only', cup.private, (on) => change('private', on), last: true),
+      if (cup.private) ...[
+        const SizedBox(height: 14),
+        PersonField(
+          room,
+          'Invite',
+          you.can('invite') ? (name) => room.act('invite', 'POST', 'invites', {'username': name}) : null,
+          guests: true,
         ),
-        option('Computer teams in free places', cup.fillComputers, 'fillComputers'),
-        option('Invite only', cup.private, 'private'),
-        if (cup.private) ...[
-          const SizedBox(height: 14),
-          PersonField(
-            room,
-            'Invite',
-            you.can('invite') ? (name) => room.act('invite', 'POST', 'invites', {'username': name}) : null,
-            guests: true,
-          ),
-          if (you.invited.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text('Invited: ${you.invited.join(', ')}', style: sandText),
-            ),
-        ],
-        const SizedBox(height: 14),
-        const Text('Minutes of break after each set', style: sandText),
-        const SizedBox(height: 6),
-        Choice(const [1, 2, 3, 5, 10], _break, (n) => setState(() => _break = n)),
-        const SizedBox(height: 14),
-        Go('Start auction', you.can('startAuction') ? () => room.act('startAuction', 'POST', 'auction', {'breakMinutes': _break}) : null),
-        if (you.why('startAuction') != null)
+        if (you.invited.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(you.why('startAuction')!, textAlign: TextAlign.center, style: sandText),
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('Invited: ${you.invited.join(', ')}', style: sandText),
           ),
-        const SizedBox(height: 8),
-        FilledButton(
-          style: secondOnSand,
-          onPressed: () => open<void>(context, OrganisePage(room)),
-          child: const Text('Auction time, helper and teams'),
-        ),
       ],
-    );
+      const SizedBox(height: 14),
+      const Text('Minutes of break after each set', style: sandText),
+      const SizedBox(height: 6),
+      Choice(const [1, 2, 3, 5, 10], _break, (n) => setState(() => _break = n)),
+      const SizedBox(height: 14),
+      Go('Start auction', you.can('startAuction') ? () => room.act('startAuction', 'POST', 'auction', {'breakMinutes': _break}) : null),
+      if (you.why('startAuction') != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(you.why('startAuction')!, textAlign: TextAlign.center, style: sandText),
+        ),
+      const SizedBox(height: 8),
+      FilledButton(
+        style: secondOnSand,
+        onPressed: () => open<void>(context, OrganisePage(room)),
+        child: const Text('Auction time, helper and teams'),
+      ),
+      const SizedBox(height: 6),
+    ]);
   }
 }
 
@@ -500,11 +504,6 @@ class Choice extends StatelessWidget {
   final void Function(int)? pick;
 
   @override
-  Widget build(BuildContext context) => SegmentedButton<int>(
-    showSelectedIcon: false,
-    emptySelectionAllowed: true,
-    segments: [for (final n in numbers) ButtonSegment(value: n, label: Text('$n'))],
-    selected: {if (numbers.contains(value)) value},
-    onSelectionChanged: pick == null ? null : (s) => s.isEmpty ? null : pick!(s.first),
-  );
+  Widget build(BuildContext context) =>
+      Segments([for (final n in numbers) '$n'], {numbers.indexOf(value)}, pick == null ? null : (i) => pick!(numbers[i]));
 }

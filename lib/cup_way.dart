@@ -218,6 +218,7 @@ class CupRow extends StatelessWidget {
     );
     return SandLine(
       onTap: onTap,
+      last: LastRow.of(context),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: beside ? cup : Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [cup, way]),

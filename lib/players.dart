@@ -1,13 +1,10 @@
-/// Players: a row, a sheet with everything about one, the pool of an auction, and the squads.
+/// Players: a row, a sheet with everything about one, and the pool of an auction.
 library;
 
 import 'package:material_ui/material_ui.dart';
 
-import 'bid_bar.dart';
 import 'career.dart';
 import 'compare.dart';
-import 'cup.dart';
-import 'grades.dart';
 import 'models.dart';
 import 'motion.dart';
 import 'room.dart';
@@ -61,7 +58,11 @@ class Ratings extends StatelessWidget {
             style: small.copyWith(color: soft, fontWeight: FontWeight.w600),
           ),
         Grid(
-          columns: MediaQuery.textScalerOf(context).scale(10) > 15 ? 2 : 3,
+          columns: switch (MediaQuery.textScalerOf(context).scale(10)) {
+            > 18 => 1,
+            > 13 => 2,
+            _ => 3,
+          },
           gap: 12,
           children: [
             for (final (label, value) in rows)
@@ -165,6 +166,11 @@ class _PlayerSheet extends StatelessWidget {
     final recent = (career?['form'] as List?) ?? const [];
     final num? india = p.details['conditions']?['indianConditionsAdaptability'];
     String one(Object? n) => (n as num).toStringAsFixed(1);
+    final person = [
+      if (p.details['height'] case final num tall) 'Height ${tall.round()} cm',
+      if (p.details['birthday'] case [final int month, final int day])
+        'Birthday ${MaterialLocalizations.of(context).formatShortMonthDay(DateTime(2000, month, day))}',
+    ];
     final batting = [Ratings('Batting ratings', batRatings(p))];
     final bowling = [if (p.bowl != null) Ratings(p.spins ? 'Spin bowling ratings' : 'Pace bowling ratings', bowlRatings(p))];
     final facts = [
@@ -198,7 +204,8 @@ class _PlayerSheet extends StatelessWidget {
         columns: p.overseas && india != null ? 3 : 2,
         color: Shade.dark2,
       ),
-      if (recent.isNotEmpty) Text('Last matches, latest first: ${recent.join(', ')}', style: small),
+      if (recent.isNotEmpty || person.isNotEmpty)
+        Text([if (recent.isNotEmpty) 'Last matches, latest first: ${recent.join(', ')}', ...person].join('\n'), style: small),
       if (p.role == 'Bowler') ...[...bowling, ...batting] else ...[...batting, ...bowling],
       Ratings('Fielding and mind', [
         ('Catching', p.details['fielding']['catching']),
@@ -236,8 +243,36 @@ class _Career extends StatelessWidget {
   );
 }
 
+/// What each part of the game brought a player, in a match or in all of them.
+class PointsRow extends StatelessWidget {
+  const PointsRow(this.name, this.points, {super.key, required this.shirt, required this.team, this.onTap});
+  final String name;
+  final Json points;
+
+  /// The [shirt] shows the [team], and a screen reader says it.
+  final Widget shirt;
+  final String team;
+  final VoidCallback? onTap;
+
+  static const Columns columns = [('Batting', 56), ('Bowling', 60), ('Fielding', 60), ('Points', 52)];
+
+  @override
+  Widget build(BuildContext context) => FigureRow(
+    name,
+    columns,
+    [
+      for (final part in const ['batPoints', 'bowlPoints', 'fieldPoints', 'points']) '${(points[part] as num?)?.round() ?? ''}',
+    ],
+    main: 3,
+    about: '',
+    aboutLabel: team,
+    lead: shirt,
+    onTap: onTap,
+  );
+}
+
 /// The one figure of a list that only says what players cost.
-const Columns priced = [('Price', 72)];
+const Columns priced = [('Price', 84)];
 
 class PlayerRow extends StatelessWidget {
   const PlayerRow(
@@ -252,20 +287,18 @@ class PlayerRow extends StatelessWidget {
     this.about,
     this.lines = 1,
     this.more,
-    this.before,
     this.after = const [],
     this.onTap,
     this.last = false,
   });
 
-  PlayerRow.price(this.player, int? price, {super.key, this.about, this.tags = const [], this.before, this.after = const [], this.onTap})
+  PlayerRow.price(this.player, int? price, {super.key, this.about, this.lines = 1, this.tags = const [], this.after = const [], this.onTap})
     : columns = priced,
       cells = [price == null ? '' : shortMoney(price)],
       main = null,
       lead = null,
       disc = true,
       more = null,
-      lines = 1,
       last = false;
 
   final Player player;
@@ -286,7 +319,6 @@ class PlayerRow extends StatelessWidget {
 
   /// Under the row.
   final Widget? more;
-  final Widget? before;
   final List<Widget> after;
 
   /// Without it the player opens.
@@ -302,8 +334,8 @@ class PlayerRow extends StatelessWidget {
     cells,
     main: main,
     lead: Row(mainAxisSize: MainAxisSize.min, children: [?lead, if (disc) RoleDisc(player.kind, size: 36)]),
-    mark: disc && player.overseas ? _overseas : null,
-    tags: [if (!disc && player.overseas) _overseas, ...tags],
+    mark: player.overseas ? _overseas : null,
+    tags: tags,
     about: about ?? '${player.nation}, ${player.age}',
     aboutLabel: [
       if (disc) roleText(player),
@@ -313,7 +345,6 @@ class PlayerRow extends StatelessWidget {
     ].join(', '),
     lines: lines,
     more: more,
-    before: before,
     after: after,
     last: last,
     onTap: onTap ?? () => showPlayer(context, player),
@@ -341,12 +372,12 @@ class RoleCounts extends StatelessWidget {
       children: [
         for (final (kind, name) in _names.indexed)
           MergeSemantics(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.topLeft,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 3,
+              children: [
+                // Apart, so that a long name leaves the signs of one size.
+                for (final part in [
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     spacing: 6,
@@ -355,10 +386,10 @@ class RoleCounts extends StatelessWidget {
                       Text('${players.where((p) => p.kind == kind).length}', style: big(25)),
                     ],
                   ),
-                  const SizedBox(height: 3),
-                  Text(name, style: sandText.copyWith(fontSize: 13)),
-                ],
-              ),
+                  Text(name, softWrap: false, style: sandText.copyWith(fontSize: 13)),
+                ])
+                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.topLeft, child: part),
+              ],
             ),
           ),
       ],
@@ -444,7 +475,10 @@ class _PlayersPageState extends State<PlayersPage> with SingleTickerProviderStat
                     FinderBar(_finder, () => setState(() {})),
                     Expanded(
                       child: groups.isEmpty
-                          ? const Blank('Nobody here.')
+                          ? EmptyList(
+                              const Nothing('Nobody here', null),
+                              padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+                            )
                           : PinnedLists(key: PageStorageKey(_shown), bottom: 24 + MediaQuery.paddingOf(context).bottom, [
                               for (final (name, group) in groups)
                                 if (sold)
@@ -476,265 +510,7 @@ class _PlayersPageState extends State<PlayersPage> with SingleTickerProviderStat
   }
 }
 
-/// How high the strip of the [FarShore] is above the sand of the players and the teams.
+/// How high the strip of the [FarShore] is above the sand of the players.
 const _bay = 90.0;
 
-// ---------- Squads ----------
-
-/// A team in a list: the money it has left and how many players it bought.
-class TeamRow extends StatelessWidget {
-  const TeamRow(this.team, {super.key, required this.room, this.tag, this.grade});
-  final Team team;
-  final Room room;
-  final Widget? tag;
-
-  /// Empty for a team without one in a list with grades.
-  final String? grade;
-
-  static Columns columns(Room room, {required bool graded}) => [
-    if (graded) ('Grade', 50),
-    if (room.cup.status == 'auction') ('Can bid', 62),
-    ('Players', 54),
-    ('Left', 62),
-  ];
-
-  @override
-  Widget build(BuildContext context) => FigureRow(
-    team.name,
-    columns(room, graded: grade != null),
-    [
-      ?grade,
-      if (room.cup.status == 'auction') team.mostToBid == null ? '' : mostText(team.mostToBid!),
-      '${team.players}',
-      shortMoney(team.left),
-    ],
-    main: grade == null ? (room.cup.status == 'auction' ? 2 : 1) : 0,
-    lead: Shirt(team.jersey, team.emblem, size: 50, computer: team.computer),
-    beside: tag,
-    about: team.id == room.you.team ? 'You' : team.manager ?? team.character?['manager'] ?? 'Computer',
-    onTap: () => showSquad(context, room, team.id),
-  );
-
-  /// How a team stands in the auction right now.
-  static Widget? standing(Room room, Team t) {
-    final lot = room.cup.auction;
-    if (lot == null) return null;
-    if (lot.phase == 'bidding' && t.id == lot.leader) return const Tag('Leads', color: Shade.dark, ink: Shade.cream);
-    final text = lot.passed.contains(t.id)
-        ? 'Passed'
-        : t.doneBuying
-        ? 'Done'
-        : t.squadIsFull
-        ? 'Full'
-        : lot.waitingFor.contains(t.id)
-        ? 'Choosing'
-        : null;
-    return text == null ? null : _tag(text);
-  }
-}
-
-Widget _tag(String text) => Tag(text, color: Shade.line, ink: Shade.dark);
-
 String mostText(int most) => most == 0 ? 'nothing' : shortMoney(most);
-
-/// Opens the page of a team, over which the auction goes on.
-void showSquad(BuildContext context, Room room, int team) => open<void>(
-  context,
-  ListenableBuilder(
-    listenable: room,
-    builder: (context, _) {
-      final shown = room.loaded ? room.cup.team(team) : null;
-      if (shown == null) {
-        return ScenePage(
-          title: '',
-          body: OpenSky(child: Blank.broken(room.error ?? 'This team is no longer there.')),
-        );
-      }
-      return ScenePage(
-        title: shown.name,
-        about: room.cup.name,
-        bar: room.cup.auction == null ? null : AuctionBar(room),
-        body: WithGrades(room, (context, grades) => _Squad(room, shown, grades)),
-      );
-    },
-  ),
-).ignore();
-
-/// The players of [team] that are known, with what each cost.
-List<(Player, int)> _boughtBy(BuildContext context, Team team) {
-  final pool = context.session.players;
-  return [
-    for (final bought in team.squad)
-      if (pool[bought.player] case final p?) (p, bought.price),
-  ];
-}
-
-/// The far shore, over which the shirt of a [_about] reaches.
-Widget _shore(BuildContext context, Size room) => const RepaintBoundary(
-  child: SizedBox(
-    height: _bay,
-    width: double.infinity,
-    child: CustomPaint(painter: FarShore(Offset(322, 28), 24)),
-  ),
-);
-
-/// The first things on the sand about a team: its shirt, money and places, what it has of each kind, and its grade.
-List<Widget> _about(BuildContext context, Room room, Team team, Grades grades, {required bool named, List<Widget> between = const []}) {
-  final cup = room.cup, squad = [for (final (p, _) in _boughtBy(context, team)) p], needs = team.needs;
-  final have = count(team.players, 'player'), money = '${shortMoney(team.left)} left';
-  final buying = cup.status == 'auction';
-  final lacks = [
-    if (needs != null && needs['keepers'] > 0) count(needs['keepers'], 'keeper'),
-    if (needs != null && needs['bowlers'] > 0) count(needs['bowlers'], 'bowler'),
-  ];
-  final places = switch (needs) {
-    _ when !buying => have,
-    null => '$have of at least ${cup.minPlayers}',
-    {'places': 0} => '$have, the squad is full',
-    {'players': 0, 'places': final most} => '$have, up to $most more',
-    {'players': final least, 'places': final most} => '$have, $least to $most more to buy',
-    _ => have,
-  };
-  return [
-    Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned(top: -82, left: -2, child: Shirt(team.jersey, team.emblem, size: 128)),
-        Padding(
-          padding: largeText(context) ? const EdgeInsets.only(top: 54) : const EdgeInsets.only(left: 122, top: 8),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 46),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
-              children: [
-                Text(named ? team.name : money, style: big(27, height: 1.05)),
-                Text(named ? '$money, $places' : places, style: sandText),
-                if (buying && lacks.isNotEmpty) Text('Still needs ${lacks.join(' and ')}', style: sandText),
-              ],
-            ),
-          ),
-        ),
-      ],
-    ),
-    const SizedBox(height: 14),
-    if (team.id != room.you.team) ...[
-      if (team.computer)
-        Row(
-          spacing: 12,
-          children: [
-            const Robot(),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (team.character?['manager'] case final String who) Text(who, style: big(21)),
-                  Text(['Computer manager', ?team.character?['philosophy'], ?team.character?['personality']].join(', '), style: sandText),
-                ],
-              ),
-            ),
-          ],
-        )
-      else
-        Text('Managed by ${team.manager}', style: sandText),
-      if (team.character?['legend'] == true)
-        const Padding(
-          padding: EdgeInsets.only(top: 8),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Tag('Legendary franchise', color: Shade.gold, ink: Shade.dark),
-          ),
-        ),
-      const SizedBox(height: 14),
-    ],
-    RoleCounts(squad),
-    const SizedBox(height: 8),
-    Text(
-      [
-        '${squad.where((p) => p.overseas).length} of ${cup.maxOverseas} overseas',
-        '${squad.where((p) => p.bowl != null).length} can bowl',
-        if (buying)
-          if (team.mostToBid case final most?) 'can bid ${mostText(most)}',
-        pitches[team.pitch]!.$1.toLowerCase(),
-      ].join(', '),
-      style: sandText,
-    ),
-    ...between,
-    if (grades.of[team.id] case final grade?)
-      GradeCard(grade, grades.of.length)
-    else if (grades.error case final error?)
-      Padding(padding: const EdgeInsets.only(top: 14), child: Notice('The squad grade could not be loaded. $error', warn: true)),
-    if (team.id == room.you.team && room.you.can('finishBuying')) ...[
-      const SizedBox(height: 14),
-      Go('Finish buying', () async {
-        final sure = await confirm(
-          context,
-          title: 'Finish buying?',
-          body: 'You cannot buy more players in this auction.',
-          yes: 'Finish buying',
-        );
-        if (sure) await room.act('finishBuying', 'POST', 'auction/finish-buying');
-      }, primary: false),
-    ],
-  ];
-}
-
-/// One team: what is known about it, and its players by kind with what each cost.
-class _Squad extends StatelessWidget {
-  const _Squad(this.room, this.team, this.grades);
-  final Room room;
-  final Team team;
-  final Grades grades;
-
-  @override
-  Widget build(BuildContext context) {
-    final groups = groupsOf(_boughtBy(context, team), Player.kinds, (r) => r.$1.kind);
-    return Coast(
-      'squad ${team.id}',
-      refresh: room.ask,
-      high: _bay - 20,
-      scene: _shore,
-      sand: [..._about(context, room, team, grades, named: false), if (groups.isEmpty) const Blank('No players bought yet.')],
-      rest: [
-        for (final (name, group) in groups) ...[
-          FigureHead(name, priced, count: group.length),
-          for (final (player, price) in group) PlayerRow.price(player, price),
-        ],
-      ],
-    );
-  }
-}
-
-/// Your squad in short, and the other teams.
-class SquadsPage extends StatelessWidget {
-  const SquadsPage(this.room, {super.key});
-  final Room room;
-
-  @override
-  Widget build(BuildContext context) => WithGrades(room, _page);
-
-  Widget _page(BuildContext context, Grades grades) {
-    final own = room.own;
-    return Coast(
-      'squads',
-      refresh: room.ask,
-      high: _bay - 20,
-      scene: _shore,
-      sand: [
-        if (own != null)
-          ..._about(
-            context,
-            room,
-            own,
-            grades,
-            named: room.cup.status != 'auction',
-            between: [if (own.players > 0) SandRow('Your ${count(own.players, 'player')}', onTap: () => showSquad(context, room, own.id))],
-          ),
-        FigureHead(own == null ? 'Teams' : 'Other teams', TeamRow.columns(room, graded: grades.of.isNotEmpty)),
-        for (final t in room.cup.teams)
-          if (t.id != own?.id)
-            TeamRow(t, room: room, tag: TeamRow.standing(room, t), grade: grades.of.isEmpty ? null : grades.of[t.id]?.grade ?? ''),
-      ],
-    );
-  }
-}

@@ -12,10 +12,13 @@ import 'package:cricket/link.dart';
 import 'package:cricket/match.dart';
 import 'package:cricket/match_room.dart';
 import 'package:cricket/models.dart';
+import 'package:cricket/motion.dart' show Press;
+import 'package:cricket/orders.dart';
 import 'package:cricket/report.dart';
 import 'package:cricket/session.dart';
 import 'package:cricket/settings.dart';
 import 'package:cricket/theme.dart';
+import 'package:cricket/widgets.dart' show Fits, Sheet, Way;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -310,9 +313,15 @@ void main() {
   });
 
   var judged = true, analysed = true, early = 0;
-  Future<(MatchRoom, FakeApi)> show(WidgetTester tester, Json message, {double text = 1, int Function()? device}) async {
+  Future<(MatchRoom, FakeApi)> show(
+    WidgetTester tester,
+    Json message, {
+    double text = 1,
+    Size size = const Size(360, 640),
+    int Function()? device,
+  }) async {
     tester.view
-      ..physicalSize = const Size(720, 1280)
+      ..physicalSize = size * 2
       ..devicePixelRatio = 2;
     tester.platformDispatcher.textScaleFactorTestValue = text;
     addTearDown(tester.view.reset);
@@ -435,7 +444,7 @@ void main() {
           final box = name.renderObject! as RenderParagraph;
           expect(box.getMaxIntrinsicWidth(double.infinity), lessThanOrEqualTo(box.size.width + 0.1), reason: box.text.toPlainText());
         }
-        for (final tab in ['Scorecard', 'Analysis', 'Commentary', 'Shots']) {
+        for (final tab in ['Live', 'Scorecard', 'Analysis', 'Commentary', 'Shots']) {
           if (find.descendant(of: find.byType(TabBar), matching: find.text(tab)).evaluate().isEmpty) continue;
           await part(tester, tab);
           final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable();
@@ -471,6 +480,203 @@ void main() {
       {'kind': 'aggression', 'phase': 1, 'level': 3},
     ]);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  Json copy(Json message) => jsonDecode(jsonEncode(message));
+
+  for (final size in const [Size(360, 640), Size(390, 844)]) {
+    for (final text in [1.0, 2.0]) {
+      testWidgets('every order of the moment can be reached and tapped at ${size.width.round()}, text x$text', (tester) async {
+        const orders = [
+          'How to bat',
+          'Next batter',
+          'Next bowler',
+          'Tactics',
+          'Impact Player',
+          'Timeout',
+          'Power Surge',
+          'Retire a batter',
+        ];
+        final bar = find.byType(Orders), five = find.descendant(of: bar, matching: find.text('All out'));
+        Finder button(String label) => find.ancestor(
+          of: find.descendant(of: bar, matching: find.byWidgetPredicate((w) => w is Fits && w.texts.first == label)),
+          matching: find.byType(Press),
+        );
+        bool whole(Finder button) {
+          final at = tester.getRect(button), room = tester.getRect(bar);
+          return at.left >= room.left && at.right <= room.right;
+        }
+
+        for (final kind in [null, 'wicket', 'timeout', 'injury', 'innings']) {
+          final message = copy(_at(kind)), reason = '$kind at $size';
+          await show(tester, message, text: text, size: size);
+          final there = [
+            for (final label in orders)
+              if (button(label).evaluate().isNotEmpty) label,
+          ];
+          expect(there, isNotEmpty, reason: reason);
+          if (there.any((l) => !whole(button(l)))) {
+            final edge = tester.getRect(find.descendant(of: bar, matching: find.byType(SingleChildScrollView))).right;
+            final cut = there.map((l) => tester.getRect(button(l))).where((r) => r.left < edge - 30 && r.right > edge);
+            expect(cut, isNotEmpty, reason: 'the row does not show that it goes on, $reason');
+          }
+          final you = Game(message).you!, bats = message['play']['now']['batting'] == you.side;
+          final asked = kind != null && bats && you.team!.may('aggression') && you.orders('aggression');
+          for (final tab in ['Scorecard', 'Live']) {
+            await part(tester, tab);
+            expect(five.evaluate().length + button('How to bat').evaluate().length, asked ? 1 : 0, reason: '$tab, $reason');
+          }
+          await tester.pumpWidget(const SizedBox());
+
+          for (final label in there) {
+            final why = '$label, $reason';
+            final (_, api) = await show(tester, copy(message), text: text, size: size);
+            for (var i = 0; i < 25 && !whole(button(label)); i++) {
+              await tester.drag(find.descendant(of: bar, matching: find.byType(SingleChildScrollView)), const Offset(-60, 0));
+              await tester.pump(const Duration(seconds: 1));
+            }
+            expect(whole(button(label)), isTrue, reason: why);
+            final on = tester.widget<Press>(button(label)).onTap != null;
+            await tester.tap(button(label));
+            for (var i = 0; i < 4; i++) {
+              await tester.pump(const Duration(milliseconds: 400));
+            }
+            final sent = api.asked.where((a) => a.$1.startsWith('POST'));
+            if (label == 'Timeout') {
+              expect(sent, on ? hasLength(1) : isEmpty, reason: why);
+            } else if (label == 'Tactics') {
+              expect(find.text('Nothing changed'), findsOneWidget, reason: why);
+            } else {
+              expect(find.byType(Sheet), findsOneWidget, reason: why);
+            }
+            if (label == 'How to bat') {
+              final hardest = find.widgetWithText(Way, 'All out');
+              await tester.ensureVisible(hardest);
+              await tester.pump();
+              await tester.tap(hardest);
+              await tester.pump(const Duration(seconds: 1));
+              expect(sent.last.$2!['commands'].single, containsPair('level', 4), reason: why);
+            }
+            await tester.pumpWidget(const SizedBox());
+          }
+        }
+      });
+    }
+  }
+
+  testWidgets('below the picture stand the last ball, the crease, the own tactics and the readings', (tester) async {
+    final Json message = copy(_at(null));
+    message['day']['first'] = {'wear': 0.12, 'damp': 0, 'outfield': 0, 'ball': 0, 'dew': 0, 'light': 1, 'rain': 0};
+    message['play']['air'] = {'temperature': 19.4, 'humidity': 0.78};
+    message['play']['powerplay'] = {'over': 2, 'of': 4};
+    final next = _record().firstWhere((m) => m['type'] == 'event' && m['number'] > message['event'] && m['ball'] != null);
+    var now = _ms(next['at']) - 1000;
+    final (room, _) = await show(tester, message, device: () => now);
+    for (final said in ['Over 2 of 4', 'Pressure', 'Reviews and timeouts', 'How you bat', 'The match', '19°C', '78%', '12%']) {
+      expect(find.text(said, skipOffstage: false), findsWidgets, reason: said);
+    }
+    Finder head(Json e) => find.text('Ball ${e['ball']['over']}.${e['ball']['number'] + 1}');
+    final before = Event(room.events.lastWhere((e) => e.ball != null).j);
+    room.receive({...next, 'takes': 6000});
+    now += 2000;
+    await tester.pump(const Duration(seconds: 2));
+    expect(head(before.j), findsOneWidget);
+    expect(head(next), findsNothing);
+    now += 6000;
+    await tester.pump(const Duration(seconds: 6));
+    expect(head(next), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the assistant finishes an innings when asked, and gives it back', (tester) async {
+    Json now(List<String> more) {
+      final m = copy(_at(null));
+      m['you']['may'] = [...m['you']['may'] as List, ...more];
+      m['assistant'] = [more.contains('back'), false];
+      return m;
+    }
+
+    final button = find.text('Finish innings for me', skipOffstage: false);
+    var (_, api) = await show(tester, now(const []));
+    expect(button, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    (_, api) = await show(tester, now(['finish']));
+    await tester.ensureVisible(button);
+    await tester.pump();
+    await tester.tap(button);
+    await tester.pump(const Duration(seconds: 3));
+    expect(api.asked.lastWhere((a) => a.$1.startsWith('POST')).$2!['kind'], 'finish');
+    await tester.pumpWidget(const SizedBox());
+
+    (_, api) = await show(tester, now(['back']));
+    expect(find.textContaining('Manager away'), findsNothing);
+    expect(find.text('Timeout'), findsNothing);
+    await tester.tap(find.text('Take over'));
+    await tester.pump(const Duration(seconds: 3));
+    expect(api.asked.lastWhere((a) => a.$1.startsWith('POST')).$2!['kind'], 'back');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a timeout keeps its place, and says when it cannot be called', (tester) async {
+    for (final (change, says, works) in <(void Function(Json m), String, bool)>[
+      ((_) {}, 'From over 6', false),
+      ((m) => m['play']['now']['over'] = 6, 'Call it', true),
+      ((m) => m['play']['sides'][0]['timeouts'] = {'left': 0, 'from': 0, 'to': 0}, 'Used', false),
+    ]) {
+      final m = copy(_at(null));
+      change(m);
+      final (_, api) = await show(tester, m);
+      final choice = find.text(says);
+      expect(choice, findsOneWidget, reason: says);
+      await tester.ensureVisible(choice);
+      await tester.pump();
+      await tester.tap(choice, warnIfMissed: false);
+      await tester.pump(const Duration(seconds: 3));
+      expect(api.asked.where((a) => a.$1.startsWith('POST')), works ? hasLength(1) : isEmpty, reason: says);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('a match that is gone says so, and one that did not load can be tried again', (tester) async {
+    final s = session(FakeApi());
+    await tester.pumpWidget(
+      SessionScope(
+        session: s,
+        child: MaterialApp(theme: theme, home: const MatchPage(2)),
+      ),
+    );
+    final again = find.widgetWithText(FilledButton, 'Try again');
+    for (final (code, passes) in [('internal', true), ('no_match', false)]) {
+      (s.link as DeadLink).watcher.receive({
+        'type': 'error',
+        'match': 2,
+        'error': {'code': code, 'message': 'Why it is so.'},
+      });
+      await tester.pump();
+      expect(find.text('Why it is so.'), findsOneWidget);
+      expect(again, passes ? findsOneWidget : findsNothing);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a batter who also stands in the field of the other side is drawn twice', (tester) async {
+    final next = _record().firstWhere((m) => m['type'] == 'event' && m['number'] > _at(null)['event'] && m['ball'] != null);
+    final counts = <int>{};
+    for (final same in [false, true]) {
+      var now = _ms(next['at']) - 1000;
+      final (room, _) = await show(tester, _at(null), device: () => now);
+      final e = copy(next);
+      if (same) e['ball']['batter'] = (e['ball']['field'] as List).first['player'];
+      room.receive({...e, 'takes': 6000});
+      now += 1500;
+      await tester.pump(const Duration(milliseconds: 1500));
+      final canvas = TestRecordingCanvas();
+      final ball = find.descendant(of: find.byType(BallView), matching: find.byType(CustomPaint)).last;
+      tester.renderObject<RenderCustomPaint>(ball).painter!.paint(canvas, tester.getSize(ball));
+      counts.add(canvas.invocations.where((i) => i.invocation.memberName == #drawCircle).length);
+      await tester.pumpWidget(const SizedBox());
+    }
+    expect(counts, hasLength(1));
   });
 
   testWidgets('while a ball is on its way only it is drawn again, not the ground below it nor the page', (tester) async {

@@ -187,9 +187,10 @@ class _Clock extends CustomPainter {
         )
         ..layout();
       final unit = switch (second) {
+        // Too small to read. What stands beside the clock says it.
+        _ when side < 60 => '',
         _ when paused => 'paused',
         0 => 'Waiting',
-        _ when side < 60 => '',
         1 => 'second',
         < 60 => 'seconds',
         _ => 'minutes',

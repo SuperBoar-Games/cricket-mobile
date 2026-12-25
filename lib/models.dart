@@ -140,6 +140,9 @@ extension type const Cup(Json j) implements Object {
   List<Round> get rounds => _list(j['rounds']);
   List<Fixture> get fixtures => _list(j['fixtures']);
   List<Standing> get table => _list(j['table']);
+
+  /// How many teams go on from the [table].
+  int get through => j['season']?['qualify'] ?? 4;
   int? get champion => j['champion'];
 
   /// Players that are not in the common pool.
@@ -269,6 +272,7 @@ extension type const Standing(Json j) implements Object {
   int get played => j['played'];
   int get won => j['won'];
   int get lost => j['lost'];
+  int get tied => j['tied'] ?? 0;
   int get noResult => j['noResult'];
   int get points => j['points'];
   double get netRunRate => (j['netRunRate'] as num).toDouble();

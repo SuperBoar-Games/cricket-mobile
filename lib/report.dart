@@ -16,8 +16,8 @@ import 'theme.dart';
 import 'widgets.dart';
 
 /// Null when there is none, as for a match without a ball, or once nobody is [here] any more. With [always] a refusal is not
-/// the last word: the awards are worked out just after the result.
-Future<Json?> _ask(Future<Json?> Function() read, bool Function() here, {bool always = false}) async {
+/// the last word: the awards are worked out just after the result. [lost] hears of a server that never answered.
+Future<Json?> _ask(Future<Json?> Function() read, bool Function() here, {bool always = false, VoidCallback? lost}) async {
   for (var i = 0; here() && i < 6; i++) {
     try {
       return await read();
@@ -26,6 +26,7 @@ Future<Json?> _ask(Future<Json?> Function() read, bool Function() here, {bool al
       await Future<void>.delayed(const Duration(seconds: 2));
     }
   }
+  if (here()) lost?.call();
   return null;
 }
 
@@ -38,6 +39,9 @@ Future<Json?> awardsOf(MatchRoom room, bool Function() here) => _ask(
   here,
   always: true,
 );
+
+/// The side that is team [id] of the cup: a player can be in both squads, so the player alone does not tell it.
+Side? _team(Game game, int? id) => id == null ? null : game.teams.where((t) => t.id == id).firstOrNull;
 
 /// Both sides at the shore with what they scored, the winner in front.
 class ResultScene extends StatelessWidget {
@@ -113,13 +117,19 @@ class Verdict extends StatelessWidget {
             textAlign: TextAlign.center,
             style: sandText,
           ),
-        FutureBuilder(
-          future: awards,
-          builder: (context, got) => switch (context.session.players[got.data?['awards']?['playerOfTheMatch']]) {
-            null => const SizedBox.shrink(),
-            final best => Text('Player of the match: ${best.name}', textAlign: TextAlign.center, style: sandText.copyWith(fontSize: 15)),
-          },
-        ),
+        // Its line is there while the awards of a cup are worked out.
+        if (game.j['fixture'] != null)
+          FutureBuilder(
+            future: awards,
+            builder: (context, got) {
+              final won = got.data?['awards'], best = context.session.players[won?['playerOfTheMatch']];
+              return Text(
+                best == null ? '' : 'Player of the match: ${[best.name, ?_team(game, won['teams']?['playerOfTheMatch'])?.name].join(', ')}',
+                textAlign: TextAlign.center,
+                style: sandText.copyWith(fontSize: 15),
+              );
+            },
+          ),
       ],
     ),
   );
@@ -136,7 +146,7 @@ class ReportTab extends StatefulWidget {
 
 class _ReportTabState extends State<ReportTab> with AutomaticKeepAliveClientMixin {
   Json? _analysis;
-  bool _asked = false;
+  bool _asked = false, _lost = false;
 
   @override
   bool get wantKeepAlive => true;
@@ -151,7 +161,7 @@ class _ReportTabState extends State<ReportTab> with AutomaticKeepAliveClientMixi
   /// The story of the match is there only once its last ball was shown to everybody, so without it this asks once more.
   Future<void> _analyse() async {
     for (var i = 0; i < 2; i++) {
-      final found = await _ask(() async => await widget.room.read('analysis'), () => mounted);
+      final found = await _ask(() async => await widget.room.read('analysis'), () => mounted, lost: () => _lost = true);
       if (!mounted) return;
       setState(() {
         _analysis = found ?? _analysis;
@@ -170,16 +180,21 @@ class _ReportTabState extends State<ReportTab> with AutomaticKeepAliveClientMixi
       child: ListView(
         padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + MediaQuery.paddingOf(context).bottom),
         children: [
-          FutureBuilder(future: widget.awards, builder: (_, got) => got.data == null ? const SizedBox.shrink() : _Awards(got.data!)),
+          FutureBuilder(
+            future: widget.awards,
+            builder: (_, got) => got.data == null ? const SizedBox.shrink() : _Awards(widget.room.game, got.data!),
+          ),
           if (widget.room.timeouts case final judged? when judged['state'] != 'lost') _Timeouts(judged),
           if (_analysis case final found?)
             Analysis(widget.room.game, found)
           else if (!_asked)
             const Padding(padding: EdgeInsets.only(top: 12), child: Blank.loading())
           else
-            const Padding(
-              padding: EdgeInsets.only(top: 20),
-              child: Text('There is no analysis of this match.', style: sandText),
+            Padding(
+              padding: const EdgeInsets.only(top: 20),
+              child: _lost
+                  ? const Notice('The analysis could not be loaded.', warn: true)
+                  : const SandCard([Text('There is no analysis of this match.', style: sandText)]),
             ),
         ],
       ),
@@ -198,24 +213,29 @@ class _Timeouts extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SandHead('Your timeouts'),
-        for (final t in called)
-          SandRow(
-            '${t['innings'] == 0 ? 'First' : 'Second'} innings, over ${t['over']}',
-            end: switch (t['verdict']) {
-              'helped' => const Judged('Helped', good: true),
-              'hurt' => const Judged('Hurt', good: false),
-              _ => const Judged('No clear effect'),
-            },
+        SandCard([
+          for (final t in called)
+            SandRow(
+              '${t['innings'] == 0 ? 'First' : 'Second'} innings, over ${t['over']}',
+              end: switch (t['verdict']) {
+                'helped' => const Judged('Helped', good: true),
+                'hurt' => const Judged('Hurt', good: false),
+                _ => const Judged('No clear effect'),
+              },
+              last: t == called.last,
+            ),
+          Padding(
+            padding: EdgeInsets.only(top: called.isEmpty ? 0 : 6),
+            child: Text(
+              judged['state'] == 'working'
+                  ? 'The rest of the match is played again with and without them. This takes some seconds.'
+                  : called.isEmpty
+                  ? 'You called none in this match.'
+                  : 'Judged by playing on ${called.first['runs']} times with and without each.',
+              style: sandText,
+            ),
           ),
-        const SizedBox(height: 6),
-        Text(
-          judged['state'] == 'working'
-              ? 'The rest of the match is played again with and without them. This takes some seconds.'
-              : called.isEmpty
-              ? 'You called none in this match.'
-              : 'Judged by playing on ${called.first['runs']} times with and without each.',
-          style: sandText,
-        ),
+        ]),
       ],
     );
   }
@@ -236,7 +256,8 @@ class Judged extends StatelessWidget {
 }
 
 class _Awards extends StatelessWidget {
-  const _Awards(this.answer);
+  const _Awards(this.game, this.answer);
+  final Game game;
   final Json answer;
 
   static const _titles = {
@@ -245,6 +266,7 @@ class _Awards extends StatelessWidget {
     'bowler': 'Best bowler',
     'fielder': 'Best fielder',
   };
+  static const Columns _figure = [('Figure', 92)];
 
   @override
   Widget build(BuildContext context) {
@@ -252,24 +274,50 @@ class _Awards extends StatelessWidget {
     final points = ((answer['points'] as List?) ?? const []).cast<Json>();
     final won = [
       for (final MapEntry(:key, :value) in _titles.entries)
-        if (context.session.players[awards[key]] case final p?) (value, p),
+        if (context.session.players[awards[key]] case final p?) (value, p, _team(game, awards['teams']?[key])),
     ];
+    // A player can be in both squads, so the team decides whose line it is.
+    bool of(Side? side, int team) => side == null || game.teams[team].id == side.id;
+    String figure(String title, Player p, Side? side) {
+      final cards = (game.play?.cards ?? const <Innings>[]).take(2);
+      return switch (title) {
+        'Player of the match' => switch (points.where((r) => r['player'] == p.id && (side == null || r['team'] == side.id)).firstOrNull) {
+          final row? => count((row['points'] as num).round(), 'point'),
+          null => '',
+        },
+        'Best batter' => switch (cards.where((c) => of(side, c.batting)).map((c) => c.batter(p.id)).nonNulls.firstOrNull) {
+          final b? => '${b.runs}${b.how == null ? '*' : ''} (${b.balls})',
+          null => '',
+        },
+        'Best bowler' => cards.where((c) => of(side, 1 - c.batting)).map((c) => c.bowler(p.id)).nonNulls.firstOrNull?.figures ?? '',
+        _ => '',
+      };
+    }
+
+    Widget shirt(Side? side) => Shirt(side?.jersey ?? '', null, size: 40);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (won.isNotEmpty) const SandHead('Awards'),
-        for (final (title, p) in won)
-          SandRow(p.name, about: title, lead: RoleDisc(p.kind), arrow: false, onTap: () => showPlayer(context, p)),
-        if (points.isNotEmpty) const SandHead('Player points'),
-        for (final row in points.take(11))
-          if (context.session.players[row['player']] case final p?)
-            SandRow(
-              p.name,
-              lead: RoleDisc(p.kind),
-              end: Text('${(row['points'] as num?)?.round() ?? ''}', style: big(20)),
-              arrow: false,
-              onTap: () => showPlayer(context, p),
-            ),
+        if (won.isNotEmpty)
+          FigureTable('Awards', _figure, [
+            for (final (title, p, side) in won)
+              FigureRow(
+                p.name,
+                _figure,
+                [figure(title, p, side)],
+                about: [title, ?side?.name].join(', '),
+                lines: 2,
+                // Matches from before the server told the team have the sign of the role.
+                lead: side == null ? RoleDisc(p.kind, size: 40) : shirt(side),
+                onTap: () => showPlayer(context, p),
+              ),
+          ]),
+        if (points.isNotEmpty)
+          FigureTable('Player points', PointsRow.columns, [
+            for (final row in points.take(11))
+              if ((context.session.players[row['player']], _team(game, row['team'])) case (final p?, final side))
+                PointsRow(p.name, row, shirt: shirt(side), team: side?.name ?? '', onTap: () => showPlayer(context, p)),
+          ]),
       ],
     );
   }

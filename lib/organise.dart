@@ -25,83 +25,100 @@ class OrganisePage extends StatelessWidget {
         if (!room.loaded) return const Beach(child: Blank.loading());
         return SandList('organise ${room.id}', [
           if (room.you.can('resetCode')) ..._code(context),
-          if (room.cup.status == 'open') ..._auction(context),
-          ..._helper(),
-          ..._teams(context),
-          ..._watch(context),
+          if (room.cup.status == 'open') _auction(context),
+          _helper(),
+          _teams(context),
+          _watch(context),
           if (room.you.can('cancel')) ...[const SizedBox(height: 28), _cancel(context)],
         ]);
       },
     ),
   );
 
-  static Widget _about(String text) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Text(text, style: sandText),
-  );
+  /// What a part is about, and below that what can be done.
+  static List<Widget> _card(String about, Widget? action) => [
+    Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Text(about, style: sandText),
+    ),
+    if (action != null) Padding(padding: const EdgeInsets.only(top: 6, bottom: 4), child: action),
+  ];
 
-  List<Widget> _auction(BuildContext context) {
+  Widget _auction(BuildContext context) {
     final at = room.cup.auctionAt;
     Future<void> plan(DateTime? to) => room.act('planAuction', 'PUT', 'auction-time', {'at': to?.toUtc().toIso8601String()});
-    return [
-      SandHead('Auction time', aside: at == null ? null : Text(when(context, at))),
-      _about('It starts by itself once every manager is ready and has agreed to the time.'),
-      Abreast([
-        Go(at == null ? 'Plan the auction' : 'Change the time', () async {
-          final to = await pickWhen(context, at);
-          if (to != null) await plan(to);
-        }, primary: false),
-        if (at != null) Go('No planned time', () => plan(null), primary: false),
-      ]),
-    ];
+    return SandPart(
+      'Auction time',
+      aside: at == null ? null : Text(when(context, at)),
+      _card(
+        'It starts by itself once every manager is ready and has agreed to the time.',
+        Abreast([
+          Go(at == null ? 'Plan the auction' : 'Change the time', () async {
+            final to = await pickWhen(context, at);
+            if (to != null) await plan(to);
+          }, primary: false),
+          if (at != null) Go('No planned time', () => plan(null), primary: false),
+        ]),
+      ),
+    );
   }
 
-  List<Widget> _helper() {
+  Widget _helper() {
     final helper = room.cup.coOrganiser;
     Future<void> choose(String? name) => room.act('coOrganiser', 'PUT', 'co-organiser', {'username': name});
-    return [
-      SandHead('Co-organiser', aside: Text(helper?.name ?? 'Nobody')),
-      _about('They can do everything you can, except choose the co-organiser. They do not need a team.'),
-      if (room.you.can('coOrganiser'))
-        helper == null ? PersonField(room, 'Choose', choose) : Go('Remove ${helper.name}', () => choose(null), primary: false),
-    ];
+    return SandPart(
+      'Co-organiser',
+      aside: Text(helper?.name ?? 'Nobody'),
+      _card(
+        'They can do everything you can, except choose the co-organiser. They do not need a team.',
+        !room.you.can('coOrganiser')
+            ? null
+            : helper == null
+            ? PersonField(room, 'Choose', choose)
+            : Go('Remove ${helper.name}', () => choose(null), primary: false),
+      ),
+    );
   }
 
-  List<Widget> _teams(BuildContext context) => [
-    const SandHead('Teams and managers'),
-    if (room.cup.teams.isEmpty) const Text('Nobody has registered yet.', style: sandText),
-    for (final t in room.cup.teams)
-      if (!t.removed)
+  Widget _teams(BuildContext context) {
+    final teams = [...room.cup.teams.where((t) => !t.removed)];
+    return SandPart('Teams and managers', [
+      if (teams.isEmpty) const SandLine(last: true, child: Text('Nobody has registered yet.', style: sandText)),
+      for (final t in teams)
         SandRow(
           t.name,
           about: [t.runner, if (room.you.managed(t.id).handoverCode != null) 'hand-over link open'].join(', '),
           lead: Shirt(t.jersey, t.emblem, size: 45),
           onTap: () => openSheet<void>(context, _Manage(room, t.id)),
+          last: t == teams.last,
         ),
-  ];
+    ]);
+  }
 
-  List<Widget> _watch(BuildContext context) {
+  Widget _watch(BuildContext context) {
     final code = room.you.watchCode;
-    return [
-      const SandHead('Watch link'),
-      _about('Anyone with it can follow the matches and see the results, without an account.'),
-      Abreast([
-        FilledButton(
-          style: second,
-          onPressed: code == null ? null : () => copy(context, address('/watch/$code'), 'Watch link copied.'),
-          child: const Text('Copy watch link', textAlign: TextAlign.center),
-        ),
-        Go('Make a new link', () async {
-          final sure = await confirm(
-            context,
-            title: 'Make a new watch link?',
-            body: 'The link you shared stops working. Send the new one to everyone who should watch.',
-            yes: 'Make a new link',
-          );
-          if (sure) await room.act('resetWatchLink', 'POST', 'watch-link');
-        }, primary: false),
-      ]),
-    ];
+    return SandPart(
+      'Watch link',
+      _card(
+        'Anyone with it can follow the matches and see the results, without an account.',
+        Abreast([
+          FilledButton(
+            style: second,
+            onPressed: code == null ? null : () => copy(context, address('/watch/$code'), 'Watch link copied.'),
+            child: const Text('Copy watch link', textAlign: TextAlign.center),
+          ),
+          Go('Make a new link', () async {
+            final sure = await confirm(
+              context,
+              title: 'Make a new watch link?',
+              body: 'The link you shared stops working. Send the new one to everyone who should watch.',
+              yes: 'Make a new link',
+            );
+            if (sure) await room.act('resetWatchLink', 'POST', 'watch-link');
+          }, primary: false),
+        ]),
+      ),
+    );
   }
 
   List<Widget> _code(BuildContext context) => [
@@ -207,22 +224,24 @@ class _PersonFieldState extends State<PersonField> {
     if (_people != null && names.length == 1) {
       return Text('There is nobody to choose now.', style: small.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant));
     }
-    return Row(
-      spacing: 8,
-      children: [
-        Expanded(
-          child: _people == null
-              ? TextField(
-                  controller: _typed,
-                  autocorrect: false,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(hintText: 'Username'),
-                )
-              : Pick<String>(names.containsKey(_name) ? _name : '', names, (name) => setState(() => _name = name)),
-        ),
-        Go(widget.yes, widget.action == null || (_people == null ? _typed.text.trim() : _name).isEmpty ? null : _go, primary: false),
-      ],
-    );
+    final who = _people == null
+        ? TextField(
+            controller: _typed,
+            autocorrect: false,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(hintText: 'Username'),
+          )
+        : Pick<String>(names.containsKey(_name) ? _name : '', names, (name) => setState(() => _name = name));
+    final go = Go(widget.yes, widget.action == null || (_people == null ? _typed.text.trim() : _name).isEmpty ? null : _go, primary: false);
+    return largeText(context)
+        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [who, go])
+        : Row(
+            spacing: 8,
+            children: [
+              Expanded(child: who),
+              go,
+            ],
+          );
   }
 }
 
@@ -328,10 +347,7 @@ class TakeOverPage extends StatelessWidget {
             sun: const Offset(70, 40),
           ),
           sand: [
-            SandHead(team['name']),
-            Text(answer['cupName'], style: sandText.copyWith(fontSize: 15)),
-            const SizedBox(height: 8),
-            Text('You take over the team with its players and money.', style: sandText.copyWith(fontSize: 15)),
+            SandPart(team['name'], [SandRow(answer['cupName'], about: 'You take over the team with its players and money.', last: true)]),
           ],
         ),
       );

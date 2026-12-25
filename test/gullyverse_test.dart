@@ -655,12 +655,8 @@ void main() {
         await tester.scrollUntilVisible(on(find.text('Mosswick')), 100, scrollable: on(find.byType(Scrollable)).last);
         await tap(tester, on(find.text('Mosswick')));
         await tap(tester, find.text('Next'));
-        for (final (hint, word) in [
-          ('Franchise name', 'Lantern Lane XI'),
-          ('What you stand for, in a few words', 'One more over'),
-          ('Name of the ground', 'Lantern Lane'),
-        ]) {
-          final field = find.widgetWithText(TextField, hint);
+        for (final (name, word) in [('Name', 'Lantern Lane XI'), ('Slogan', 'One more over'), ('Home ground', 'Lantern Lane')]) {
+          final field = find.descendant(of: find.widgetWithText(Named, name), matching: find.byType(TextField));
           await tester.scrollUntilVisible(
             field,
             100,
@@ -830,8 +826,7 @@ void main() {
     expect(find.text('Go down'), findsOneWidget);
     await tester.tap(find.text('Rivals'));
     await tester.pumpAndSettle();
-    expect(find.text('Corvin Ashdale'), findsOneWidget);
-    expect(find.text('Computer manager, The Fortress, Bold'), findsOneWidget);
+    expect(find.text('Corvin Ashdale, The Fortress, Bold'), findsOneWidget);
     expect(find.widgetWithText(Tag, 'Legendary franchise'), findsOneWidget);
   });
 }

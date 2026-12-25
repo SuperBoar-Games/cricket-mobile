@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'auction.dart';
 import 'buzz.dart';
 import 'cup.dart';
+import 'cup_matches.dart';
 import 'fixture.dart';
 import 'fixtures.dart';
 import 'frame.dart';
@@ -69,8 +70,6 @@ class HomePage extends StatelessWidget {
   /// Who runs the cup, or what is played for in it.
   final String about;
 
-  static const _latest = 3;
-
   @override
   Widget build(BuildContext context) {
     final cup = room.cup, own = room.own;
@@ -97,7 +96,9 @@ class HomePage extends StatelessWidget {
     final played = [
       for (final f in cup.fixtures)
         if (f.result != null) f,
-    ];
+    ]..sort(byTime);
+    // Not by the time alone: a league match can be played long before the time it was set for.
+    final last = played.lastOrNull, league = played.every((f) => f.stage == 'league');
     final picks = p != null && p.saved == null && p.can('saveTeam');
     final tasks = [
       ...tasksOf(context, room, go),
@@ -134,56 +135,52 @@ class HomePage extends StatelessWidget {
           },
         ],
         if (cup.status == 'signing') SignOff(room),
-        if (tasks.isNotEmpty) ...[
-          const SandHead('Waiting for you'),
-          for (final t in tasks) SandRow(t.title, about: t.about, lead: Icon(t.icon), onTap: t.open),
-        ],
-        if (cup.table.isNotEmpty && const {'league', 'playoffs', 'finished'}.contains(cup.status))
-          // Beyond this size the names would have no room beside the numbers.
-          MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.4,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [const TableHead('Played'), for (final (i, s) in cup.table.indexed) PlaceRow(room, i + 1, s)],
+        if (tasks.isNotEmpty)
+          SandPart('Waiting for you', [
+            for (final t in tasks) SandRow(t.title, about: t.about, lead: Icon(t.icon), onTap: t.open, last: t == tasks.last),
+          ]),
+        if (cup.table.isNotEmpty && const {'league', 'playoffs', 'finished'}.contains(cup.status)) ShortTable(room),
+        if (own != null) SeasonWay(room, own),
+        if (last != null)
+          RoundCard(room, league ? 'Round ${last.round} results' : 'Playoff results', [
+            for (final f in league ? played : played.reversed)
+              if (league ? f.stage == 'league' && f.round == last.round : f.stage != 'league') f,
+          ]),
+        SandPart('More', [
+          _way('Gully Buzz', null, Icons.campaign_outlined, () => open<void>(context, BuzzPage(room))),
+          if (played.isNotEmpty) _way('Statistics', null, Icons.leaderboard_outlined, () => open<void>(context, CupStatistics(room))),
+          if (own != null)
+            _way('Your home ground', own.ground, Icons.stadium_outlined, () => open<void>(context, GroundPage(room, own.id))),
+          if (cup.status != 'trading')
+            _way(
+              'Completed trades',
+              count(cup.trades.length, 'trade'),
+              Icons.swap_horiz,
+              () => _list(context, 'Completed trades', DoneTrades(room)),
             ),
-          ),
-        if (played.isNotEmpty) ...[const SandHead('Latest results'), for (final f in played.reversed.take(_latest)) MatchRow(room, f)],
-        const SandHead('More'),
-        _way('Gully Buzz', null, Icons.campaign_outlined, () => open<void>(context, BuzzPage(room))),
-        if (played.isNotEmpty) _way('Statistics', null, Icons.leaderboard_outlined, () => open<void>(context, CupStatistics(room.id))),
-        if (own != null) _way('Your home ground', own.ground, Icons.stadium_outlined, () => open<void>(context, GroundPage(room, own.id))),
-        if (cup.status != 'trading')
+          if (cup.table.isNotEmpty)
+            _way(
+              'Slogans and statements',
+              null,
+              Icons.format_quote,
+              () => _list(context, 'What the teams signed', Slogans(room, title: 'Teams this season')),
+            ),
           _way(
-            'Completed trades',
-            count(cup.trades.length, 'trade'),
-            Icons.swap_horiz,
-            () => _list(context, 'Completed trades', DoneTrades(room)),
-          ),
-        if (cup.table.isNotEmpty)
-          _way(
-            'Slogans and statements',
+            'Prices at the auction',
             null,
-            Icons.format_quote,
-            () => _list(context, 'What the teams signed', Slogans(room, title: 'Teams this season')),
+            Icons.gavel,
+            () => open<void>(context, ScenePage(title: 'Prices at the auction', body: AuctionPrices(room))),
+            last: !you.organiser && about.isEmpty,
           ),
-        _way(
-          'Prices at the auction',
-          null,
-          Icons.gavel,
-          () => open<void>(context, ScenePage(title: 'Prices at the auction', body: AuctionPrices(room))),
-        ),
-        if (you.organiser) _way('Run the cup', null, Icons.tune, () => open<void>(context, OrganisePage(room))),
-        if (about.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 14),
-            child: Text(about, style: sandText),
-          ),
+          if (you.organiser) _way('Run the cup', null, Icons.tune, () => open<void>(context, OrganisePage(room)), last: about.isEmpty),
+          if (about.isNotEmpty) SandLine(last: true, child: Text(about, style: sandText)),
+        ]),
       ],
     );
   }
 
-  static Widget _way(String title, String? about, IconData icon, VoidCallback onTap) =>
-      SandRow(title, about: about, lead: Icon(icon), onTap: onTap);
+  static Widget _way(String title, String? about, IconData icon, VoidCallback onTap, {bool last = false}) =>
+      SandRow(title, about: about, lead: Icon(icon), onTap: onTap, last: last);
 
   static Widget _centred(String text) => Text(text, textAlign: TextAlign.center, style: sandText);
 
@@ -233,8 +230,9 @@ class HomePage extends StatelessWidget {
             'no date yet',
         ].join(', '),
       ),
-      if (asked != null && !live)
-        _centred('${asked == room.you.team ? 'You ask' : '${room.cup.team(asked)?.name} ask'} to play ${whenMid(context, next.askedFor!)}'),
+      // What the other team asks waits below, among the tasks.
+      if (asked != null && !live && (room.own == null || asked == room.own!.id))
+        _centred('${room.own == null ? '${room.cup.team(asked)?.name} ask' : 'You ask'} to play ${whenMid(context, next.askedFor!)}'),
       const SizedBox(height: 12),
       Give(
         FilledButton(

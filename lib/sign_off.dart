@@ -3,7 +3,7 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
-import 'players.dart';
+import 'cup_teams.dart';
 import 'room.dart';
 import 'scene.dart';
 import 'widgets.dart';
@@ -44,27 +44,19 @@ class _SignOffState extends State<SignOff> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (own != null && !own.signed) ...[
-          const SandHead('Sign off your squad'),
-          FilledButton(style: secondOnSand, onPressed: () => showSquad(context, room, own.id), child: const Text('Check your squad')),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _slogan,
-            maxLength: 50,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(hintText: 'Season slogan'),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _statement,
-            maxLength: 280,
-            maxLines: null,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(hintText: 'Your aims, if you like'),
-          ),
-          const SizedBox(height: 8),
-          Go('Sign off', room.you.can('signOff') ? _sign : null),
-        ],
+        if (own != null && !own.signed)
+          SandPart('Sign off your squad', [
+            SandRow('Check your squad', onTap: () => showSquad(context, room, own.id)),
+            const SizedBox(height: 10),
+            Named('Season slogan', TextField(controller: _slogan, maxLength: 50, textCapitalization: TextCapitalization.sentences)),
+            const SizedBox(height: 4),
+            Named(
+              'Your aims, if you like',
+              TextField(controller: _statement, maxLength: 280, maxLines: null, textCapitalization: TextCapitalization.sentences),
+            ),
+            const SizedBox(height: 8),
+            Go('Sign off', room.you.can('signOff') ? _sign : null),
+          ]),
         Slogans(room, title: 'Teams this season', aside: '${cup.teams.where((t) => t.signed).length} of ${cup.teams.length} signed'),
       ],
     );
@@ -79,25 +71,24 @@ class Slogans extends StatelessWidget {
   final String? aside;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      SandHead(title, aside: aside == null ? null : Text(aside!)),
-      for (final t in room.cup.teams)
-        if (!t.removed)
-          SandRow(
-            t.name,
-            own: t.id == room.you.team,
-            lead: Shirt(t.jersey, t.emblem, size: 45),
-            about: !t.signed
-                ? 'Not signed yet'
-                : [
-                    if (t.slogan case final slogan? when slogan.isNotEmpty) slogan,
-                    if (t.statement case final statement? when statement.isNotEmpty) statement,
-                    if (t.signedAt case final at?) 'Signed by ${t.manager ?? 'the computer'}, ${whenMid(context, at)}',
-                  ].join('\n'),
-            onTap: () => showSquad(context, room, t.id),
-          ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final teams = [...room.cup.teams.where((t) => !t.removed)];
+    return SandPart(title, aside: aside == null ? null : Text(aside!), [
+      for (final t in teams)
+        SandRow(
+          t.name,
+          own: t.id == room.you.team,
+          lead: Shirt(t.jersey, t.emblem, size: 45),
+          about: !t.signed
+              ? 'Not signed yet'
+              : [
+                  if (t.slogan case final slogan? when slogan.isNotEmpty) slogan,
+                  if (t.statement case final statement? when statement.isNotEmpty) statement,
+                  if (t.signedAt case final at?) 'Signed by ${t.manager ?? 'the computer'}, ${whenMid(context, at)}',
+                ].join('\n'),
+          onTap: () => showSquad(context, room, t.id),
+          last: t == teams.last,
+        ),
+    ]);
+  }
 }

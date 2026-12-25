@@ -157,7 +157,12 @@ ThemeData dressed(ThemeData theme, {required Color on, required Color onInk, req
         borderSide: BorderSide(color: on, width: 2),
       ),
     ),
-    filledButtonTheme: FilledButtonThemeData(style: (theme.filledButtonTheme.style ?? const ButtonStyle()).copyWith(side: ring)),
+    filledButtonTheme: FilledButtonThemeData(
+      style: (theme.filledButtonTheme.style ?? const ButtonStyle()).copyWith(
+        side: ring,
+        foregroundBuilder: (_, _, child) => DefaultTextStyle.merge(textAlign: TextAlign.center, child: child!),
+      ),
+    ),
     textButtonTheme: TextButtonThemeData(style: (theme.textButtonTheme.style ?? const ButtonStyle()).copyWith(side: ring)),
     iconButtonTheme: IconButtonThemeData(style: ButtonStyle(side: ring)),
     // Only in [Tick], which enlarges it from 18 to 24: 7 round and an edge of 2 there.
@@ -346,19 +351,6 @@ final _plain = ThemeData(
   textButtonTheme: TextButtonThemeData(
     style: TextButton.styleFrom(minimumSize: const Size(48, 48), shape: _shape, textStyle: _label),
   ),
-  segmentedButtonTheme: SegmentedButtonThemeData(
-    style: SegmentedButton.styleFrom(
-      minimumSize: const Size(48, 48),
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      side: BorderSide.none,
-      shape: _shape,
-      textStyle: _label.copyWith(fontSize: 14),
-      backgroundColor: Shade.dark2,
-      foregroundColor: Shade.cream,
-      selectedBackgroundColor: Shade.gold,
-      selectedForegroundColor: Shade.dark,
-    ),
-  ),
   inputDecorationTheme: InputDecorationThemeData(
     filled: true,
     hintStyle: const TextStyle(color: Shade.onSea),
@@ -384,7 +376,8 @@ final _plain = ThemeData(
   snackBarTheme: const SnackBarThemeData(
     contentTextStyle: TextStyle(color: Shade.cream, fontFamily: 'InstrumentSans', fontFamilyFallback: _fallback, fontSize: 14),
     actionTextColor: Shade.gold,
-    shape: RoundedRectangleBorder(borderRadius: fieldCorners),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(18))),
+    insetPadding: EdgeInsets.fromLTRB(12, 6, 12, 8),
     behavior: SnackBarBehavior.floating,
   ),
 );
@@ -394,6 +387,7 @@ String money(int lakh) => _amount(lakh, 'lakh', 'crore');
 String shortMoney(int lakh) => _amount(lakh, 'L', 'Cr');
 
 String _amount(int lakh, String small, String large) {
+  if (lakh == 0) return '₹0';
   if (lakh < 100) return '₹$lakh $small';
   final text = (lakh / 100).toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
   return '₹$text $large';

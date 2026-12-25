@@ -80,8 +80,6 @@ class FinderBar extends StatelessWidget {
   final Finder finder;
   final VoidCallback changed;
 
-  static bool _large(BuildContext context) => MediaQuery.textScalerOf(context).scale(10) > 14;
-
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -108,31 +106,36 @@ class FinderBar extends StatelessWidget {
           ),
         ),
         if (finder.open)
-          Row(
-            spacing: 8,
-            children: [
-              Expanded(
-                flex: 5,
-                child: TextField(
-                  onChanged: (t) {
-                    finder.find = t;
-                    changed();
-                  },
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(hintText: _large(context) ? 'Search' : 'Name or country'),
+          // The most that a [Pick] takes, so that both are of one height.
+          MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.5,
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  flex: largeText(context) ? 4 : 5,
+                  child: TextField(
+                    onChanged: (t) {
+                      finder.find = t;
+                      changed();
+                    },
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(hintText: largeText(context) ? 'Search' : 'Name or country'),
+                  ),
                 ),
-              ),
-              Expanded(
-                flex: _large(context) ? 5 : 3,
-                child: Semantics(
-                  label: 'Sorted by',
-                  child: Pick<String>(finder.by, {for (final m in measures.keys) m: m}, (m) {
-                    finder.by = m;
-                    changed();
-                  }),
+                Expanded(
+                  // Room for "Catching" at 360 wide.
+                  flex: largeText(context) ? 5 : 4,
+                  child: Semantics(
+                    label: 'Sorted by',
+                    child: Pick<String>(finder.by, {for (final m in measures.keys) m: m}, (m) {
+                      finder.by = m;
+                      changed();
+                    }),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
       ],
     ),

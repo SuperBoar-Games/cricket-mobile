@@ -180,7 +180,7 @@ class _MovableState extends State<Movable> {
     child: child,
   );
 
-  Widget _row(String id, int? place, int step, {bool on = false}) {
+  Widget _row(String id, int? place, int step, {bool on = false, required bool last}) {
     final n = place == null ? null : place + step, lifted = id == _lifted, moves = place != null;
     final (row, buttons) = widget.line(id, lifted && _to != _out ? _to : n);
     return KeyedSubtree(
@@ -190,7 +190,7 @@ class _MovableState extends State<Movable> {
         Opacity(
           opacity: lifted ? 0 : 1,
           child: CustomPaint(
-            foregroundPainter: const SandRule(),
+            foregroundPainter: last ? null : const SandRule(),
             child: ColoredBox(
               color: on ? Shade.gold.withValues(alpha: 0.45) : Colors.transparent,
               child: Row(
@@ -259,15 +259,20 @@ class _MovableState extends State<Movable> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             widget.head,
-            for (final (i, id) in order.indexed) _row(id, i, _step(i), on: _swaps && i == _to),
+            if (order.isNotEmpty)
+              RowCard([for (final (i, id) in order.indexed) _row(id, i, _step(i), on: _swaps && i == _to, last: i == order.length - 1)]),
             if (widget.between != null) _shifted(_step(order.length), KeyedSubtree(key: _between, child: widget.between!)),
-            for (final (i, id) in others.indexed) _row(id, null, i < came ? _step(order.length) : 0),
+            if (others.isNotEmpty)
+              RowCard([
+                for (final (i, id) in others.indexed) _row(id, null, i < came ? _step(order.length) : 0, last: i == others.length - 1),
+              ]),
           ],
         ),
         if (lifted != null)
           ValueListenableBuilder(
             valueListenable: _top,
-            builder: (_, top, child) => Positioned(top: top, left: -_beyond, right: -_beyond, child: child!),
+            builder: (_, top, child) =>
+                Positioned(top: top, left: SandCard.margin - _beyond, right: SandCard.margin - _beyond, child: child!),
             child: IgnorePointer(child: ExcludeSemantics(child: _raised(lifted))),
           ),
       ],

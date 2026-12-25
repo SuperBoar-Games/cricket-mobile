@@ -77,12 +77,14 @@ class ModeGuide extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 8),
-    child: SandMore('How $name works', [
-      Text(about, style: sandText.copyWith(fontSize: 15)),
-      const SizedBox(height: 14),
-      for (final (title, text) in topics) Topic(title, text),
-    ], last: true),
+    padding: const EdgeInsets.only(top: 14),
+    child: RowCard([
+      SandMore('How $name works', [
+        Text(about, style: sandText.copyWith(fontSize: 15)),
+        const SizedBox(height: 14),
+        for (final (title, text) in topics) Topic(title, text),
+      ], last: true),
+    ]),
   );
 }
 

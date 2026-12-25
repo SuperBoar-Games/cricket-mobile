@@ -19,6 +19,9 @@ abstract interface class Watcher {
   /// The `watch` message, with what is already known, so the server sends only the rest.
   Json get request;
   void receive(Json message);
+
+  /// Whether the error in [message] stays. These two pass by themselves; the socket gives no status to tell by.
+  static bool lasting(Json message) => !const {'internal', 'too_many_cups'}.contains(message['error']['code']);
 }
 
 class Link extends ChangeNotifier {

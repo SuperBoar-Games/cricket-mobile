@@ -97,7 +97,7 @@ void main() {
         tester.widget(find.descendant(of: find.ancestor(of: find.text(title), matching: find.byType(GestureDetector)).first, matching: find.byType(Switch)));
     expect(at('Matches and auctions').onChanged, isNotNull);
 
-    await tester.tap(find.text('Sound'));
+    await tester.tap(find.text('All sounds'));
     await tester.pumpAndSettle();
     expect(s.settings['sound'], isFalse);
     for (final (title, on) in [('Menus and messages', true), ('Matches and auctions', false), ('Waves on Home', true)]) {

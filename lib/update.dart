@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'models.dart';
 import 'scene.dart';
+import 'sections.dart' show Segments;
 import 'session.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -326,32 +327,26 @@ class UpdatesPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: Updates._one, builder: (context, _) => _panel(context, Updates._one));
 
-  Widget _panel(BuildContext context, Updates u) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      SandHead('Updates', aside: Text('${u.name} (${u.code})')),
-      SegmentedButton<bool>(
-        showSelectedIcon: false,
-        segments: const [
-          ButtonSegment(value: false, label: Text('Stable')),
-          ButtonSegment(value: true, label: Text('Nightly')),
-        ],
-        selected: {u.nightly},
-        onSelectionChanged: (s) => u.busy ? say(context, 'Wait until this is done, or cancel it.') : u.choose(nightly: s.first),
-      ),
-      const SizedBox(height: 8),
-      Text(u.nightly ? 'The newest changes, often every day. More can go wrong.' : 'Finished versions only.', style: sandText),
-      SandSwitch(
-        'Update automatically',
-        u.auto,
-        u.setAuto,
-        about: 'On Wi-Fi, while you are not in the app. Android asks you the first time.',
-        last: true,
-      ),
-      const SizedBox(height: 8),
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: _state(context, u)),
-    ],
-  );
+  Widget _panel(BuildContext context, Updates u) => SandPart('Updates', aside: Text('${u.name} (${u.code})'), [
+    const SizedBox(height: 6),
+    Segments(
+      const ['Stable', 'Nightly'],
+      {u.nightly ? 1 : 0},
+      (i) => u.busy ? say(context, 'Wait until this is done, or cancel it.') : u.choose(nightly: i == 1),
+    ),
+    const SizedBox(height: 8),
+    Text(u.nightly ? 'The newest changes, often every day. More can go wrong.' : 'Finished versions only.', style: sandText),
+    SandSwitch(
+      'Update automatically',
+      u.auto,
+      u.setAuto,
+      about: 'On Wi-Fi, while you are not in the app. Android asks you the first time.',
+      last: true,
+    ),
+    const SizedBox(height: 8),
+    Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: _state(context, u)),
+    const SizedBox(height: 6),
+  ]);
 
   List<Widget> _state(BuildContext context, Updates u) {
     final r = u.release;

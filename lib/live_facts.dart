@@ -2,6 +2,8 @@
 /// now, and the pitch and the weather.
 library;
 
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'cup.dart' show pitches;
@@ -11,6 +13,7 @@ import 'ground.dart';
 import 'live.dart';
 import 'match_room.dart';
 import 'models.dart';
+import 'motion.dart';
 import 'oval.dart';
 import 'plan.dart';
 import 'scene.dart';
@@ -21,6 +24,40 @@ import 'widgets.dart';
 
 /// The last ball that everyone has seen to its end.
 Ball? lastBall(MatchRoom room) => room.events.lastWhere((e) => e.ball != null, orElse: () => const Event({})).ball;
+
+/// A name and its value at the end of the row, or below the name when the letters are large.
+class _Named extends StatelessWidget {
+  const _Named(this.name, this.value, {this.about, this.lead, this.strong = true, this.wide = false, required this.last});
+  final String name, value;
+  final String? about;
+  final Widget? lead;
+
+  /// The value needs more room than the name.
+  final bool wide;
+  final bool strong, last;
+
+  @override
+  Widget build(BuildContext context) {
+    final large = largeText(context);
+    final text = Text(
+      value,
+      textAlign: large ? TextAlign.start : TextAlign.end,
+      style: bold.copyWith(fontSize: 15, fontWeight: strong ? null : FontWeight.w500),
+    );
+    return SandRow(
+      name,
+      about: about,
+      lead: lead,
+      more: large ? text : null,
+      end: large
+          ? null
+          : wide
+          ? Expanded(flex: 2, child: text)
+          : text,
+      last: last,
+    );
+  }
+}
 
 class LiveFacts extends StatelessWidget {
   const LiveFacts(this.room, {super.key});
@@ -33,18 +70,25 @@ class LiveFacts extends StatelessWidget {
       if (last != null) _LastBall(room, last),
       _Crease(room, play),
       SandHead(phaseText(play), aside: Text(_overs(play))),
-      _Pressure(play.now.pressure),
+      RowCard([_Pressure(play.now.pressure)]),
       const SandHead('Reviews and timeouts'),
-      for (var side = 0; side < 2; side++)
-        SandRow(
-          room.game.name(side),
-          lead: Shirt(room.game.teams[side].jersey, null, size: 40),
-          about: _timeouts(play, side),
-          end: Text(count(_reviews(play, side), 'review'), style: bold.copyWith(fontSize: 15)),
-          last: side == 1,
-        ),
+      RowCard([
+        for (var side = 0; side < 2; side++)
+          _Named(
+            room.game.name(side),
+            count(_reviews(play, side), 'review'),
+            lead: Shirt(room.game.teams[side].jersey, null, size: 40),
+            about: _timeouts(play, side),
+            last: side == 1,
+          ),
+      ]),
     ];
-    final day = [if (you?.team case final team?) _Tactics(room, play, team), _Day(room.game, play)];
+    final own = [
+      if (you?.team case final team?) _Tactics(room, play, team),
+      if (you?.may('finish') ?? false)
+        Padding(padding: const EdgeInsets.only(top: 14), child: Go('Finish innings for me', () => room.act('finish'), primary: false)),
+    ];
+    final about = MatchFacts(room.game), sky = _Conditions(room.game, play);
     return ColoredBox(
       color: Shade.sand,
       child: OnSand(
@@ -54,13 +98,13 @@ class LiveFacts extends StatelessWidget {
             builder: (_, box) {
               Widget column(List<Widget> rows) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
               return box.maxWidth < 640
-                  ? column([...now, ...day])
+                  ? column([...now, ...own, about, sky])
                   : Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       spacing: 28,
                       children: [
-                        Expanded(child: column(now)),
-                        Expanded(child: column(day)),
+                        Expanded(child: column([...now, about])),
+                        Expanded(child: column([...own, sky])),
                       ],
                     );
             },
@@ -72,8 +116,8 @@ class LiveFacts extends StatelessWidget {
 
   static String _overs(Play play) {
     if (play.powerplay case final p?) return 'Over ${p['over']} of ${p['of']}';
-    final limit = play.cards.lastOrNull?.limit ?? 120;
-    return play.superOver ? '' : 'Over ${play.now.over + 1} of ${oversText(limit)}';
+    final overs = (play.cards.lastOrNull?.limit ?? 120) ~/ 6;
+    return play.superOver ? '' : 'Over ${min(play.now.over + 1, overs)} of $overs';
   }
 
   static int _reviews(Play play, int side) {
@@ -84,7 +128,7 @@ class LiveFacts extends StatelessWidget {
   static String _timeouts(Play play, int side) {
     final Json t = play.side(side)['timeouts'] ?? const <String, dynamic>{};
     if (play.now.j['sharedTimeout'] case final int over when over > 0) return 'One timeout for both, after over $over';
-    if ((t['to'] ?? 0) == 0) return 'No timeout';
+    if (!play.timeouts) return 'No timeout';
     return (t['left'] ?? 0) == 0 ? 'Timeout used' : 'Timeout in overs ${t['from']} to ${t['to']}';
   }
 }
@@ -101,18 +145,31 @@ class LiveMore extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.only(top: 14),
         child: Shore(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 5, 16, 5),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(b == null ? 'The match' : 'Ball ${b.over}.${b.number + 1}', style: big(19, color: Shade.dark)),
+          child: Semantics(
+            header: true,
+            child: InkWell(
+              onTap: () {
+                final page = Scrollable.of(context).position;
+                page.animateTo(
+                  min(page.maxScrollExtent, page.viewportDimension * 0.9),
+                  duration: Motion.still ? const Duration(milliseconds: 1) : Motion.long,
+                  curve: Curves.easeInOutCubic,
+                );
+              },
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(b == null ? 'The match' : 'Ball ${b.over}.${b.number + 1}', style: big(20, color: Shade.dark)),
+                      ),
+                      const Icon(Icons.expand_more, color: Shade.dark),
+                    ],
                   ),
                 ),
-                const Icon(Icons.expand_more, color: Shade.dark),
-              ],
+              ),
             ),
           ),
         ),
@@ -131,29 +188,26 @@ class _LastBall extends StatelessWidget {
     final b = ball, f = b.fielding, hit = b.contact == 'bat' || b.contact == 'edge';
     final said = ballText(b, Oval(room.game.edge, b.over.isOdd), context.who);
     final fielder = b.out?['fielder'] ?? f['dropped'] ?? f['misfielded'] ?? f['stopped'];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text.rich(
-          TextSpan(
-            text: '${context.who(b.bowler)} to ${context.who(b.batter)}: ${b.out == null ? b.result : outText(b, context.who)}. ',
-            style: bold.copyWith(fontSize: 16, color: Shade.dark),
-            children: [
-              TextSpan(
-                text: '${deliveryText(b)}.${said.isEmpty ? '' : ' $said'}',
-                style: sandText.copyWith(fontSize: 15, fontWeight: FontWeight.w400),
-              ),
-            ],
-          ),
+    return SandCard([
+      Text.rich(
+        TextSpan(
+          text: '${context.who(b.bowler)} to ${context.who(b.batter)}: ${b.out == null ? b.result : outText(b, context.who)}. ',
+          style: bold.copyWith(fontSize: 16, color: Shade.dark),
+          children: [
+            TextSpan(
+              text: '${deliveryText(b)}.${said.isEmpty ? '' : ' $said'}',
+              style: sandText.copyWith(fontSize: 15, fontWeight: FontWeight.w400),
+            ),
+          ],
         ),
-        const SizedBox(height: 12),
-        Numbers([
-          ('Speed', '${(b.track('speed') * 3.6).round()} km/h'),
-          ('Distance', hit ? '${b.end.distance.round()} m' : 'Not hit'),
-          ('Fielder', fielder == null ? 'None' : context.who(fielder)),
-        ]),
-      ],
-    );
+      ),
+      const SizedBox(height: 12),
+      Numbers([
+        ('Speed', '${(b.track('speed') * 3.6).round()} km/h'),
+        ('Distance', hit ? '${b.end.distance.round()} m' : 'Not hit'),
+        ('Fielder', fielder == null ? 'None' : context.who(fielder)),
+      ]),
+    ]);
   }
 }
 
@@ -180,26 +234,27 @@ class _Crease extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const FigureHead('Batting', _bat),
-        for (final id in [now.striker, now.nonStriker])
-          if (id != null && id.isNotEmpty)
-            if (context.session.players[id] case final p)
-              FigureLine(id, id == now.striker ? 'On strike' : 'Other end', [
-                '${own ? card.batter(id)?.runs ?? 0 : 0}',
-                '${own ? card.batter(id)?.balls ?? 0 : 0}',
-                '${p?.bat['pace'] ?? ''}',
-                '${p?.bat['spin'] ?? ''}',
-              ], _bat),
-        if (bowler != null && bowler.isNotEmpty) ...[
-          const FigureHead('Bowling', _bowl),
-          FigureLine(
-            bowler,
-            _kind(1 - now.batting, bowler),
-            [oversText(bowled?.balls ?? 0), '${bowled?.runs ?? 0}', '${bowled?.wickets ?? 0}', '${bowled?.dots ?? 0}'],
-            _bowl,
-            main: 2,
-          ),
-        ],
+        FigureTable('Batting', _bat, [
+          for (final id in [now.striker, now.nonStriker])
+            if (id != null && id.isNotEmpty)
+              if (context.session.players[id] case final p)
+                FigureLine(id, id == now.striker ? 'On strike' : 'Other end', [
+                  '${own ? card.batter(id)?.runs ?? 0 : 0}',
+                  '${own ? card.batter(id)?.balls ?? 0 : 0}',
+                  '${p?.bat['pace'] ?? ''}',
+                  '${p?.bat['spin'] ?? ''}',
+                ], _bat),
+        ]),
+        if (bowler != null && bowler.isNotEmpty)
+          FigureTable('Bowling', _bowl, [
+            FigureLine(
+              bowler,
+              _kind(1 - now.batting, bowler),
+              [oversText(bowled?.balls ?? 0), '${bowled?.runs ?? 0}', '${bowled?.wickets ?? 0}', '${bowled?.dots ?? 0}'],
+              _bowl,
+              main: 2,
+            ),
+          ]),
       ],
     );
   }
@@ -274,33 +329,67 @@ class _Tactics extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SandHead(bats ? 'How you bat' : 'How you bowl'),
-        for (final (i, (name, _, _)) in phases.indexed)
-          if (i < chosen.length)
-            SandRow(
-              name,
-              about: i == play.now.phase ? 'Now' : null,
-              end: Text(
+        RowCard([
+          for (final (i, (name, _, _)) in phases.indexed)
+            if (i < chosen.length)
+              _Named(
+                name,
                 (bats ? batting.elementAtOrNull(chosen[i]) : bowling[chosen[i]]?.$1) ?? '',
-                style: bold.copyWith(fontSize: 15, fontWeight: i == play.now.phase ? FontWeight.w700 : FontWeight.w500),
+                about: i == play.now.phase ? 'Now' : null,
+                strong: i == play.now.phase,
+                last: i == phases.length - 1,
               ),
-              last: i == phases.length - 1,
-            ),
+        ]),
         if (field != null) ...[
           const SandHead('Your field'),
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 340),
-              child: FieldView(field, Oval(room.game.edge, play.now.over.isOdd)),
+          SandCard([
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 340),
+                child: FieldView(field, Oval(room.game.edge, play.now.over.isOdd)),
+              ),
             ),
-          ),
+          ]),
         ],
       ],
     );
   }
 }
 
-class _Day extends StatelessWidget {
-  const _Day(this.game, this.play);
+/// Where and when a match is played, also before it begins; the toss once there is play.
+class MatchFacts extends StatelessWidget {
+  const MatchFacts(this.game, {super.key});
+  final Game game;
+
+  @override
+  Widget build(BuildContext context) {
+    final day = game.day, winner = game.tossWinner;
+    if (day == null) return const SizedBox();
+    final home = day['home'];
+    final num starts = day['start'] ?? 0, late = day['delay']?['seconds'] ?? 0;
+    final facts = [
+      if (winner != null && game.tossChoice != null && game.play != null)
+        ('Toss', '${game.name(winner)}, ${game.tossChoice == 'bat' ? 'bat first' : 'bowl first'}'),
+      ('Ground', home is int && home < 2 ? game.name(home) : 'Neutral'),
+      if (pitches[day['pitch']] case final pitch?) ('Pitch', pitch.$1.replaceAll(' pitch', '')),
+      if (soils[day['soil']] case final soil?) ('Soil', soil.$1),
+      ('Time', starts < 18 ? 'By day' : 'Under lights'),
+      if (late > 0) ('Late by', count((late / 60).round(), 'minute')),
+      if (game.stop == 'rain') ('Covers', 'On'),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SandHead('The match'),
+        RowCard([for (final (i, (name, text)) in facts.indexed) _Named(name, text, wide: true, last: i == facts.length - 1)]),
+      ],
+    );
+  }
+}
+
+/// The pitch and the weather, at the start and now.
+class _Conditions extends StatelessWidget {
+  const _Conditions(this.game, this.play);
   final Game game;
   final Play play;
 
@@ -316,37 +405,23 @@ class _Day extends StatelessWidget {
     final day = game.day;
     if (day == null) return const SizedBox();
     final Json? was = day['first'], now = play.j['conditions'], air = play.j['air'], sky = day['forecast'];
-    final home = day['home'], at = home is int && home < 2 ? 'the ground of ${game.name(home)}' : 'a neutral ground';
-    final winner = game.tossWinner;
     // A match that began on an older server has no readings of its start.
     String then(String Function(Json c) of) => was == null ? '' : of(was);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const FigureHead('Pitch and weather', _when),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Text(
-            '${pitches[day['pitch']]?.$1 ?? 'Pitch'} at $at, ${(day['start'] as num? ?? 0) < 18 ? 'by day' : 'under lights'}.'
-            '${winner == null || game.tossChoice == null ? '' : ' ${game.name(winner)} won the toss and ${game.tossChoice == 'bat' ? 'bat' : 'bowl'} first.'}',
-            style: sandText,
-          ),
-        ),
-        for (final (name, start, value) in [
-          if (sky != null) ('Temperature', _degrees(sky['temperature']), air == null ? '' : _degrees(air['temperature'])),
-          if (sky != null) ('Humidity', _share(sky['humidity']), air == null ? '' : _share(air['humidity'])),
-          if (now != null) ...[
-            ('Pitch wear', then((c) => _share(c['wear'])), _share(now['wear'])),
-            ('Damp in the pitch', '', _damp(now['damp'] ?? 0)),
-            ('Dew', then((c) => _share(c['dew'])), _share(now['dew'])),
-            ('Wet outfield', then((c) => _share(c['outfield'])), _share(now['outfield'])),
-            ('Wet ball', then((c) => _share(c['ball'])), _share(now['ball'])),
-            ('Rain', then((c) => _rain(c['rain'] ?? 0)), _rain(now['rain'] ?? 0)),
-          ],
-        ])
-          FigureRow(name, _when, [start, value], main: 1),
-        const WeatherCredit(),
-      ],
-    );
+    return FigureTable('Conditions', _when, [
+      for (final (name, start, value) in [
+        if (sky != null) ('Temperature', _degrees(sky['temperature']), air == null ? '' : _degrees(air['temperature'])),
+        if (sky != null) ('Humidity', _share(sky['humidity']), air == null ? '' : _share(air['humidity'])),
+        if (now != null) ...[
+          ('Pitch wear', then((c) => _share(c['wear'])), _share(now['wear'])),
+          ('Damp in the pitch', '', _damp(now['damp'] ?? 0)),
+          ('Dew', then((c) => _share(c['dew'])), _share(now['dew'])),
+          ('Wet outfield', then((c) => _share(c['outfield'])), _share(now['outfield'])),
+          ('Wet ball', then((c) => _share(c['ball'])), _share(now['ball'])),
+          ('Rain', then((c) => _rain(c['rain'] ?? 0)), _rain(now['rain'] ?? 0)),
+        ],
+      ])
+        FigureRow(name, _when, [start, value], main: 1),
+      const WeatherCredit(),
+    ]);
   }
 }

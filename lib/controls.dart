@@ -57,13 +57,18 @@ class _Chevron extends CustomPainter {
 class Tick extends StatelessWidget {
   const Tick(this.on, this.change, {super.key, required this.label});
   final bool on;
-  final VoidCallback change;
+
+  /// Without it the tick is grey, as when no more can be chosen.
+  final VoidCallback? change;
   final String label;
 
   @override
-  Widget build(BuildContext context) => Transform.scale(
-    scale: 24 / Checkbox.width,
-    child: Checkbox(value: on, onChanged: (_) => change(), semanticLabel: label),
+  Widget build(BuildContext context) => Opacity(
+    opacity: change == null ? 0.45 : 1,
+    child: Transform.scale(
+      scale: 24 / Checkbox.width,
+      child: Checkbox(value: on, onChanged: change == null ? null : (_) => change!(), semanticLabel: label),
+    ),
   );
 }
 
@@ -139,8 +144,10 @@ class _PickState<T> extends State<Pick<T>> {
                   Expanded(
                     child: Text(
                       widget.choices[widget.value] ?? '',
-                      maxLines: 1,
+                      maxLines: 3,
                       overflow: TextOverflow.ellipsis,
+                      // Larger, the field takes the page from what is chosen for.
+                      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5),
                       style: TextStyle(fontSize: 16, height: 1.5, fontWeight: FontWeight.w500, color: colours.onSurface),
                     ),
                   ),

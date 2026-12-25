@@ -29,13 +29,16 @@ double lean(double x, double y, double t) => cos(_long(x, y, t)) + 0.6 * cos(_sh
 
 /// The sea in motion, with [child] in it. It rests while nobody sees it, and lies still for who turned it off in the settings.
 class Waves extends StatefulWidget {
-  const Waves(this.at, {super.key, this.rise, required this.child});
+  const Waves(this.at, {super.key, this.rise, this.heard = true, required this.child});
 
   /// Called when the page is laid out, with the box of this widget.
   final Places Function(RenderBox sea) at;
 
   /// The [opening], in which the sea flows in from below.
   final Animation<double>? rise;
+
+  /// Off for a small picture of it.
+  final bool heard;
   final Widget child;
 
   @override
@@ -63,6 +66,7 @@ class _WavesState extends State<Waves> with SingleTickerProviderStateMixin {
 
   /// It is heard while it moves, but not in the [opening], which has a sound of its own.
   void _sound() {
+    if (!widget.heard) return;
     final seen = TickerMode.valuesOf(context).enabled;
     _session.soundSea(this, _ticker.isActive && seen && widget.rise == null && _session.hears(.waves));
   }

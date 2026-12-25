@@ -6,11 +6,14 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'controls.dart';
 import 'cup.dart';
 import 'models.dart';
 import 'players.dart';
+import 'report.dart' show Judged;
 import 'room.dart';
 import 'scene.dart';
+import 'sections.dart';
 import 'session.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -21,7 +24,7 @@ const soils = {
   'mixed': ('Mixed', 'Balanced bounce and pace'),
 };
 
-String _rope(Ground g) => '${g.edge.reduce(min).round()} to ${g.edge.reduce(max).round()} m';
+String _rope(Ground g) => '${{g.edge.reduce(min).round(), g.edge.reduce(max).round()}.join(' to ')} m';
 String _outfield(Ground g) => g.outfield < 0.085
     ? 'Fast'
     : g.outfield < 0.105
@@ -40,12 +43,52 @@ class WeatherCredit extends StatelessWidget {
     child: Semantics(
       link: true,
       child: TextButton(
-        style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(48, 48)),
+        // As low as it goes: the card around it has its own margin.
+        style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(48, 48), alignment: const Alignment(-1, 0.7)),
         onPressed: () => context.session.browse('https://open-meteo.com/'),
         child: Text('Weather data by Open-Meteo.com', style: tiny.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ),
     ),
   );
+}
+
+/// The weather that is expected for a match, and what of the ground counts in it.
+class Outlook extends StatelessWidget {
+  const Outlook(this.forecast, this.ground, {super.key});
+  final Json forecast;
+  final Ground ground;
+
+  static const _compass = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+
+  @override
+  Widget build(BuildContext context) {
+    final w = forecast;
+    final num cloud = w['cloud'], wind = w['windSpeed'];
+    String percent(String key) => '${((w[key] as num) * 100).round()}%';
+    final sky = w['raining']
+        ? 'Light rain'
+        : cloud > 0.7
+        ? 'Cloudy'
+        : cloud > 0.3
+        ? 'Some cloud'
+        : 'Clear';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SandHead('$sky, ${(w['temperature'] as num).round()}°C'),
+        SandCard([
+          Numbers([
+            ('Wind', wind < 0.8 ? 'Still' : '${(wind * 3.6).round()} km/h ${_compass[((w['windTowards'] as num) / 45).round() % 8]}'),
+            ('Rain chance', percent('rainChance')),
+            ('Dew chance', percent('dewChance')),
+            ('Humidity', percent('humidity')),
+            ...groundFacts(ground),
+          ]),
+          const WeatherCredit(),
+        ]),
+      ],
+    );
+  }
 }
 
 /// One strip, with [end] for what can be done with it.
@@ -61,18 +104,18 @@ class StripCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = strip;
-    return Panel(
-      title: 'Strip ${s.id}, ${pitches[s.type]!.$1.toLowerCase().replaceFirst(' pitch', '')}',
+    return SandPart(
+      'Strip ${s.id}, ${pitches[s.type]!.$1.toLowerCase().replaceFirst(' pitch', '')}',
       aside: s.reserved
-          ? const Tag('Reserved', color: Shade.dark2, ink: Shade.cream)
+          ? const Judged('Reserved')
           : !s.usable
-          ? const Tag('Resting', color: Shade.dark2, ink: Shade.cream)
+          ? const Judged('Resting')
           : s.warning
           ? const Tag('Not advised', color: Tone.warning, ink: Shade.dark)
-          : const Tag('Ready', color: Tone.success, ink: Shade.dark),
-      children: [
-        Text('${soils[s.soil]!.$1} soil, condition ${s.condition.round()}%', style: seaText),
-        const SizedBox(height: 12),
+          : const Judged('Ready', good: true),
+      [
+        Text('${soils[s.soil]!.$1} soil, condition ${s.condition.round()}%', style: sandText),
+        const SizedBox(height: 10),
         Ratings(null, [for (final (i, n) in _names.indexed) (n, s.attributes[i] * 10)]),
         if (end != null) ...[const SizedBox(height: 14), end!],
       ],
@@ -113,18 +156,13 @@ class GroundPage extends StatelessWidget {
         (context, answer, again) {
           final g = Ground(answer), r = g.record!, own = team == room.you.team && room.you.can('soil');
           return SandList('ground $team', refresh: again, [
-            const SizedBox(height: 8),
-            SandCard([
-              const SizedBox(height: 6),
+            SandPart('The field', [
               Numbers([...groundFacts(g), ('Altitude', '${g.altitude.round()} m')]),
-              const SizedBox(height: 6),
             ]),
-            const SizedBox(height: 14),
-            Fetch('/v1/climates', (context, answer, _) {
+            Fetch('/v1/climates', instead: _climate, (context, answer, _) {
               final Json c = (answer['climates'] as List).firstWhere((c) => c['id'] == g.climate);
               String percent(String key) => '${((c[key] as num) * 100).round()}%';
-              return SandCard([
-                SandTitle(c['label']),
+              return SandPart(c['label'], [
                 Numbers([
                   ('Afternoons', '${(c['afternoon'] as num).round()}°C'),
                   ('Evenings', '${(c['evening'] as num).round()}°C'),
@@ -138,10 +176,8 @@ class GroundPage extends StatelessWidget {
                 const WeatherCredit(),
               ]);
             }),
-            if (r['matches'] > 0) ...[
-              const SizedBox(height: 14),
-              SandCard([
-                SandTitle(count(r['matches'], 'match here', 'matches here')),
+            if (r['matches'] > 0)
+              SandPart(count(r['matches'], 'match here', 'matches here'), [
                 Numbers([
                   ('Won', '${r['won']}'),
                   ('Lost', '${r['lost']}'),
@@ -151,48 +187,47 @@ class GroundPage extends StatelessWidget {
                 ]),
                 const SizedBox(height: 12),
                 Numbers([('Wickets to pace', '${r['paceWickets']}'), ('Wickets to spin', '${r['spinWickets']}')]),
-                const SizedBox(height: 6),
               ]),
-            ],
-            const SandHead('Pitch strips'),
-            SandMore('How a strip wears', [
-              Text(
-                'Each home match wears the strip it is played on, and that strip then rests.'
-                '${own ? ' Its soil is fixed once it is used for a match.' : ''}',
-                style: sandText,
-              ),
+            SandPart('Pitch strips', [
+              SandMore('How a strip wears', last: true, [
+                Text(
+                  'Each home match wears the strip it is played on, and that strip then rests.'
+                  '${own ? ' Its soil is fixed once it is used for a match.' : ''}',
+                  style: sandText,
+                ),
+              ]),
             ]),
             for (final s in g.strips)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: StripCard(
-                  g,
-                  s,
-                  end: !own || s.soilFixed
-                      ? null
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 6,
-                          children: [
-                            SegmentedButton(
-                              showSelectedIcon: false,
-                              segments: [
-                                for (final MapEntry(:key, :value) in soils.entries) ButtonSegment(value: key, label: Text(value.$1)),
-                              ],
-                              selected: {s.soil},
-                              onSelectionChanged: (soil) =>
-                                  attempt(context, () => room.act('soil', 'PUT', 'team/soil', {'strip': s.id, 'soil': soil.first})),
+              StripCard(
+                g,
+                s,
+                end: !own || s.soilFixed
+                    ? null
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 6,
+                        children: [
+                          Segments(
+                            [for (final (name, _) in soils.values) name],
+                            {soils.keys.toList().indexOf(s.soil)},
+                            (i) => attempt(
+                              context,
+                              () => room.act('soil', 'PUT', 'team/soil', {'strip': s.id, 'soil': soils.keys.elementAt(i)}),
                             ),
-                            Text(soils[s.soil]!.$2, style: seaText),
-                          ],
-                        ),
-                ),
+                          ),
+                          Text(soils[s.soil]!.$2, style: sandText),
+                        ],
+                      ),
               ),
           ]);
         },
       ),
     ),
   );
+
+  static Widget _climate(BuildContext context, String? error) => error == null
+      ? const SandPart('Climate', [SizedBox(height: 120, child: Loading())])
+      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const SandHead('Climate'), Notice(error, warn: true)]);
 }
 
 /// Numbers over their names, three in a row.

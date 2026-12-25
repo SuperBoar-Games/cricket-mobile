@@ -9,6 +9,7 @@ import 'compare.dart';
 import 'models.dart';
 import 'players.dart';
 import 'scene.dart';
+import 'sections.dart';
 import 'session.dart';
 import 'stumps.dart';
 import 'team_sheet.dart';
@@ -26,19 +27,7 @@ class PhasePick extends StatelessWidget {
   final void Function(int phase) pick;
 
   @override
-  Widget build(BuildContext context) => SegmentedButton<int>(
-    showSelectedIcon: false,
-    style: const ButtonStyle(padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 4))),
-    segments: [
-      for (final (i, (name, _, _)) in phases.indexed)
-        ButtonSegment(
-          value: i,
-          label: Text(name, maxLines: 1, textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15)),
-        ),
-    ],
-    selected: {phase},
-    onSelectionChanged: (s) => pick(s.first),
-  );
+  Widget build(BuildContext context) => Segments([for (final (name, _, _) in phases) name], {phase}, pick);
 }
 
 // ---------- Who bowls when ----------
@@ -91,7 +80,8 @@ class _BowlingTabState extends State<BowlingTab> with AutomaticKeepAliveClientMi
           if (pool[id] case final p? when p.bowl != null) p,
     ];
     const hint = Text('Empty overs: your captain decides.', style: sandText);
-    final reset = TextButton(
+    final reset = FilledButton(
+      style: secondOnSand,
       onPressed: _plan.every((b) => b == '') ? null : () => widget.change(() => _plan.fillRange(0, _plan.length, '')),
       child: const Text('Reset plan'),
     );
@@ -105,15 +95,16 @@ class _BowlingTabState extends State<BowlingTab> with AutomaticKeepAliveClientMi
           PhasePick(_phase, (i) => setState(() => _phase = i)),
           if (largeText(context)) ...[
             hint,
-            Align(alignment: Alignment.centerLeft, child: reset),
+            reset,
           ] else
             Row(
+              spacing: 12,
               children: [
                 Expanded(child: hint),
                 reset,
               ],
             ),
-          if (bowlers.isEmpty) const Notice('Pick your eleven first. Its bowlers show here.'),
+          if (bowlers.isEmpty) const SandCard([Text('Pick your eleven first. Its bowlers show here.', style: sandText)]),
         ],
       ),
       [
@@ -125,7 +116,7 @@ class _BowlingTabState extends State<BowlingTab> with AutomaticKeepAliveClientMi
                 FigureHead('Bowler', _columns, size: 20, above: 6),
                 // On a ground of their own, or they read as the figures of the words above.
                 Padding(
-                  padding: const EdgeInsets.only(top: 4),
+                  padding: const EdgeInsets.fromLTRB(SandCard.margin, 4, SandCard.margin, 0),
                   child: DecoratedBox(
                     decoration: const BoxDecoration(color: Shade.dark, borderRadius: BorderRadius.all(Radius.circular(9))),
                     child: Padding(
@@ -151,14 +142,14 @@ class _BowlingTabState extends State<BowlingTab> with AutomaticKeepAliveClientMi
               ],
             ),
             bowlers.length,
-            (i) => _row(bowlers[i], from, end),
+            (i) => _row(bowlers[i], from, end, last: i == bowlers.length - 1),
           ),
       ],
     );
   }
 
-  Widget _row(Player p, int from, int end) => CustomPaint(
-    foregroundPainter: const SandRule(),
+  Widget _row(Player p, int from, int end, {required bool last}) => CustomPaint(
+    foregroundPainter: last ? null : const SandRule(),
     child: Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Column(
@@ -266,7 +257,11 @@ class _OversState extends State<_Overs> {
       ),
     ),
     _Over.free => DecoratedBox(
-      decoration: BoxDecoration(color: Around.of(context).menu, borderRadius: _round),
+      decoration: BoxDecoration(
+        color: Around.of(context).menu,
+        border: Border.all(color: Shade.line, width: 1.5),
+        borderRadius: _round,
+      ),
     ),
     _Over.taken => const DecoratedBox(
       decoration: BoxDecoration(color: Shade.line, borderRadius: _round),
@@ -281,7 +276,7 @@ class _OversState extends State<_Overs> {
 // ---------- How they play ----------
 
 const batting = ['Block', 'Rotate', 'Balanced', 'Attack', 'All out'];
-const _brings = [
+const battingBrings = [
   'Keeps wickets, few runs',
   'Singles and twos, little risk',
   'Bad balls are hit',
@@ -331,64 +326,70 @@ class _TacticsTabState extends State<TacticsTab> with AutomaticKeepAliveClientMi
       padding: EdgeInsets.fromLTRB(16, 10, 16, 24 + MediaQuery.paddingOf(context).bottom),
       children: [
         PhasePick(_phase, (i) => setState(() => _phase = i)),
-        if (playing != false) ...[
-          const SandHead('Batting'),
-          _Scale('Batting, ${phases[_phase].$1}', bat[_phase], (level) => change(() => bat[_phase] = level)),
-        ],
-        if (playing != true) ...[
-          const SandHead('Bowling'),
-          for (final MapEntry(:key, value: (name, brings, _)) in bowling.entries)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: _Plan(key, name, brings, on: bowl[_phase] == key, pick: () => change(() => bowl[_phase] = key)),
-            ),
-          SandMore('What the plans mean', last: true, [
-            for (final (name, _, means) in bowling.values)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text.rich(
-                  TextSpan(
-                    text: '$name  ',
-                    style: bold,
-                    children: [TextSpan(text: means, style: sandText)],
+        if (playing != false)
+          SandPart('Batting', [_Scale('Batting, ${phases[_phase].$1}', bat[_phase], (level) => change(() => bat[_phase] = level))]),
+        if (playing != true)
+          SandPart('Bowling', [
+            for (final MapEntry(:key, value: (name, brings, _)) in bowling.entries)
+              _Plan(key, name, brings, on: bowl[_phase] == key, pick: () => change(() => bowl[_phase] = key)),
+            SandMore('What the plans mean', last: true, [
+              for (final (name, _, means) in bowling.values)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text.rich(
+                    TextSpan(
+                      text: '$name  ',
+                      style: bold,
+                      children: [TextSpan(text: means, style: sandText)],
+                    ),
                   ),
+                ),
+            ]),
+          ]),
+        if (widget.surge)
+          SandPart('Power Surge', [
+            const Text('Two overs with only two fielders outside the circle, when you bat.', style: sandText),
+            const SizedBox(height: 10),
+            for (final (i, row) in _surges.indexed)
+              Padding(
+                padding: EdgeInsets.only(top: i == 0 ? 0 : 6),
+                child: Segments(
+                  [for (final over in row) over == 0 ? 'Decide later' : '$over–${over + 1}'],
+                  {row.indexOf(sheet.j['surge'])},
+                  (i) => change(() => sheet.j['surge'] = row[i]),
                 ),
               ),
           ]),
-        ],
-        if (widget.surge) ...[
-          const SandHead('Power Surge'),
-          const Text('Two overs with only two fielders outside the circle, when you bat.', style: sandText),
-          const SizedBox(height: 10),
-          _Track('Power Surge', sheet.j['surge'], [
-            const [(0, 'Decide later')],
-            for (final row in const [
-              [5, 11, 12, 13, 14],
-              [15, 16, 17, 18, 19],
-            ])
-              [for (final over in row) (over, '$over–${over + 1}')],
-          ], (over) => change(() => sheet.j['surge'] = over)),
-        ],
-        if (playing == null) ...[
-          const SandHead('If you win the toss'),
-          const Text('Used when you are not there to decide.', style: sandText),
-          const SizedBox(height: 10),
-          _Track('If you win the toss', sheet.j['tossChoice'], const [
-            [('', 'Captain decides'), ('bat', 'Bat first'), ('field', 'Bowl first')],
-          ], (choice) => change(() => sheet.j['tossChoice'] = choice)),
-        ],
-        if (sheet.impact.isNotEmpty) ...[
-          const SandHead('Impact Player'),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Captain may bring one in'),
-            value: sheet.j['captainBringsImpact'],
-            onChanged: (v) => change(() => sheet.j['captainBringsImpact'] = v),
-          ),
-        ],
+        if (playing == null)
+          SandPart('If you win the toss', [
+            const Text('Who or what decides when you are not there.', style: sandText),
+            const SizedBox(height: 10),
+            Segments(
+              const ['Captain', 'Bat first', 'Bowl first'],
+              {_choices.indexOf(sheet.j['tossChoice'])},
+              (i) => change(() => sheet.j['tossChoice'] = _choices[i]),
+            ),
+          ]),
+        if (sheet.impact.isNotEmpty)
+          SandPart('Impact Player', [
+            SandSwitch(
+              'Captain may bring one in',
+              sheet.j['captainBringsImpact'],
+              (v) => change(() => sheet.j['captainBringsImpact'] = v),
+              last: true,
+            ),
+          ]),
       ],
     );
   }
+
+  /// The first over of a Power Surge, or 0 to choose it during the match.
+  static const _surges = [
+    [0],
+    [5, 11, 12, 13, 14],
+    [15, 16, 17, 18, 19],
+  ];
+  static const _choices = ['', 'bat', 'field'];
 }
 
 /// How hard they bat: five steps that fill up, to tap or to slide along.
@@ -408,7 +409,7 @@ class _Scale extends StatelessWidget {
         Semantics(
           slider: true,
           label: label,
-          value: '${batting[level]}. ${_brings[level]}',
+          value: '${batting[level]}. ${battingBrings[level]}',
           increasedValue: level < last ? batting[level + 1] : null,
           decreasedValue: level > 0 ? batting[level - 1] : null,
           onIncrease: level < last ? () => pick(level + 1) : null,
@@ -454,7 +455,7 @@ class _Scale extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(batting[level], style: big(22, color: Shade.dark)),
-              Text(_brings[level], style: sandText),
+              Text(battingBrings[level], style: sandText),
             ],
           ),
         ),
@@ -470,38 +471,18 @@ class _Plan extends StatelessWidget {
   final bool on;
   final VoidCallback pick;
 
-  static const _round = BorderRadius.all(Radius.circular(12));
-
   @override
   Widget build(BuildContext context) => MergeSemantics(
     child: Semantics(
       inMutuallyExclusiveGroup: true,
       checked: on,
-      child: Material(
-        color: on ? Shade.dark : Around.of(context).menu,
-        borderRadius: _round,
-        child: InkWell(
-          borderRadius: _round,
-          onTap: pick,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            child: Row(
-              spacing: 12,
-              children: [
-                CustomPaint(size: const Size.square(38), painter: _Length(plan, on)),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(name, style: bold.copyWith(fontSize: 16, color: on ? Shade.cream : Shade.dark)),
-                      Text(brings, style: sandText.copyWith(fontSize: 13, height: 1.25, color: on ? Shade.onSea : Shade.onSand)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+      child: SandRow(
+        name,
+        about: brings,
+        lead: CustomPaint(size: const Size.square(38), painter: _Length(plan, on)),
+        own: on,
+        arrow: false,
+        onTap: pick,
       ),
     ),
   );
@@ -562,62 +543,4 @@ class _Length extends CustomPainter {
 
   @override
   bool shouldRepaint(_Length old) => old.plan != plan || old.on != on;
-}
-
-/// One thing chosen out of a few that are all in sight, in rows on one ground.
-class _Track<T> extends StatelessWidget {
-  const _Track(this.label, this.value, this.rows, this.pick);
-  final String label;
-  final T value;
-  final List<List<(T, String)>> rows;
-  final void Function(T) pick;
-
-  static const _round = BorderRadius.all(Radius.circular(10));
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(color: Around.of(context).menu, borderRadius: const BorderRadius.all(Radius.circular(14))),
-    child: Padding(
-      padding: const EdgeInsets.all(4),
-      child: Column(
-        spacing: 2,
-        children: [
-          for (final row in rows)
-            Row(
-              children: [
-                for (final (key, name) in row)
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      selected: key == value,
-                      inMutuallyExclusiveGroup: true,
-                      label: '$label: $name',
-                      excludeSemantics: true,
-                      onTap: () => pick(key),
-                      child: Material(
-                        color: key == value ? Shade.dark : Colors.transparent,
-                        borderRadius: _round,
-                        child: InkWell(
-                          borderRadius: _round,
-                          onTap: () => pick(key),
-                          child: SizedBox(
-                            height: 44,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(name, style: bold.copyWith(fontSize: 14, color: key == value ? Shade.cream : Shade.dark)),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-        ],
-      ),
-    ),
-  );
 }

@@ -1,36 +1,72 @@
 /// Leaderboards, records, awards and champions: of the whole game from the menu, and of one cup.
 library;
 
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'cup.dart';
+import 'fixtures.dart';
 import 'frame.dart';
 import 'models.dart';
 import 'motion.dart';
-import 'pages.dart';
 import 'players.dart';
+import 'room.dart';
 import 'scene.dart';
 import 'session.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-typedef Teams = Map<dynamic, Json>;
-
-Teams _teams(Json answer) => {for (final t in (answer['teams'] as List).cast<Json>()) t['id']: t};
-
 class StatisticsPage extends StatelessWidget {
   const StatisticsPage({super.key});
 
   @override
-  Widget build(BuildContext context) => const _Statistics('/v1/statistics', more: {'Champions': _Champions()});
+  Widget build(BuildContext context) => _Statistics('/v1/statistics', version: Visit.of(context), more: const {'Champions': _Champions()});
 }
 
 class CupStatistics extends StatelessWidget {
-  const CupStatistics(this.cup, {super.key});
-  final int cup;
+  const CupStatistics(this.room, {super.key});
+  final Room room;
 
   @override
-  Widget build(BuildContext context) => _Statistics('/v1/cups/$cup/statistics');
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([room, room.news]),
+    builder: (_, _) => _Statistics('/v1/cups/${room.id}/statistics', version: room.news.value, cup: room.cup),
+  );
+}
+
+/// An answer of the server with the names of the players and the teams in it.
+class _Sent {
+  _Sent(BuildContext context, this.answer) : _players = SessionScope.of(context).players {
+    for (final t in list('teams')) {
+      _teams[t['id']] = t;
+    }
+    for (final p in list('inventedPlayers')) {
+      _invented[p['id']] = p['name'];
+    }
+  }
+  final Json answer;
+  final Map<String, Player> _players;
+  final _teams = <dynamic, Json>{};
+  final _invented = <String, String>{};
+
+  List<Json> list(String key) => (answer[key] as List? ?? const []).cast();
+  String name(String id) => _players[id]?.name ?? _invented[id] ?? '';
+  String team(int? id) => _teams[id]?['name'] ?? '';
+  String jersey(int? id) => _teams[id]?['jersey'] ?? '';
+  String? emblem(int? id) => _teams[id]?['emblem'];
+  Widget shirt(int? id) => Shirt(jersey(id), emblem(id), size: 40);
+
+  VoidCallback? open(BuildContext context, String id) => switch (_players[id]) {
+    null => null,
+    final player => () => showPlayer(context, player),
+  };
+
+  /// Where a long six was hit.
+  String? six(Json entry) => switch (entry['six']) {
+    final Json s => 'Against ${team(s['rival'])}, round ${s['round']}, over ${s['over']}.${s['ball']}, bowled by ${name(s['bowler'])}',
+    _ => null,
+  };
 }
 
 class _Champions extends StatelessWidget {
@@ -38,133 +74,249 @@ class _Champions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Fetch('/v1/records', version: Visit.of(context), around: (blank) => OpenSky(child: blank), (context, answer, again) {
+      Fetch('/v1/records', version: Visit.of(context), around: (blank) => Beach(child: blank), (context, answer, again) {
         final champions = (answer['champions'] as List).cast<Json>(), managers = (answer['managers'] as List).cast<Json>();
         return SandList('champions', refresh: again, [
           if (champions.isEmpty && managers.isEmpty) const Nothing('No champions yet', null, trophy: true),
-          for (final c in champions)
-            SandRow(
-              c['team'],
-              about: 'Won ${c['name']}\n${c['manager'] == null ? 'Computer team' : 'Managed by ${c['manager']}'}',
-              lead: Shirt(c['jersey'], c['emblem'], size: 64),
-              onTap: () => open<void>(context, CupPage(CupLink(c['cup']))),
-            ),
-          if (managers.isNotEmpty) const SandHead('Best managers'),
-          for (final m in managers)
-            SandRow(
-              m['name'],
-              about: '${count(m['cups'], 'cup')}, won ${m['won']} of ${count(m['played'], 'match', 'matches')}',
-              end: Text(count(m['titles'], 'title'), style: big(20)),
-            ),
+          if (champions.isNotEmpty) ...[
+            const SandHead('Latest champions'),
+            SandCard([
+              for (final c in champions)
+                SandRow(
+                  c['team'],
+                  about: 'Won ${c['name']}\n${c['manager'] == null ? 'Computer team' : 'Managed by ${c['manager']}'}',
+                  lead: Shirt(c['jersey'], c['emblem'], size: 64),
+                  last: c == champions.last,
+                  onTap: () => open<void>(context, CupPage(CupLink(c['cup']))),
+                ),
+            ]),
+          ],
+          if (managers.isNotEmpty)
+            FigureTable('Best managers', _managed, [
+              for (final m in managers)
+                FigureRow(
+                  m['name'],
+                  _managed,
+                  [
+                    for (final key in const ['cups', 'finals', 'fairPlayAwards', 'played', 'won', 'titles']) '${m[key] ?? ''}',
+                  ],
+                  main: _managed.length - 1,
+                  about: '',
+                ),
+            ]),
         ]);
       });
+
+  static const Columns _managed = [('Cups', 44), ('Finals', 50), ('Fair play', 62), ('Matches', 61), ('Won', 42), ('Titles', 48)];
 }
 
-class _Statistics extends StatelessWidget {
-  const _Statistics(this.path, {this.more = const {}});
+class _Statistics extends StatefulWidget {
+  const _Statistics(this.path, {this.version = 0, this.cup, this.more = const {}});
   final String path;
+  final int version;
+
+  /// Null for the whole game.
+  final Cup? cup;
   final Map<String, Widget> more;
+
+  @override
+  State<_Statistics> createState() => _StatisticsState();
+}
+
+class _StatisticsState extends State<_Statistics> {
+  String _stage = '';
 
   static const _groups = {'Batting': 'Batting', 'Bowling': 'Bowling', 'Fielding': 'Fielding', 'Most valuable': 'All-round'};
 
+  /// The sections are there from the start, and what is on its way comes into them.
+  Widget _page(Widget Function(String? group) part) => ScenePage.parts({
+    for (final MapEntry(key: group, value: name) in _groups.entries) name: part(group),
+    'Records': part(null),
+    ...widget.more,
+  }, title: 'Statistics');
+
+  /// Which matches count, at the same place in every section and also while they are on their way.
+  Widget? get _pick => widget.cup?.fixtures.any((f) => stages.containsKey(f.stage)) ?? true
+      ? Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: largeText(context) ? 340 : 200),
+              child: Pick(_stage, const {'': 'All matches', '?stage=league': 'League', '?stage=playoffs': 'Playoffs'}, (s) {
+                setState(() => _stage = s);
+              }),
+            ),
+          ),
+        )
+      : null;
+
   @override
   Widget build(BuildContext context) => Fetch(
-    path,
-    version: Visit.of(context),
-    around: (blank) => ScenePage(
-      title: 'Statistics',
-      body: OpenSky(child: blank),
-    ),
+    '${widget.path}$_stage',
+    version: widget.version,
+    around: (blank) => _page((_) => _calm(_pick, blank)),
     (context, answer, again) {
-      final teams = _teams(answer);
-      final boards = [
-        for (final b in (answer['boards'] as List).cast<Json>())
-          if ((b['entries'] as List).isNotEmpty) b,
-      ];
-      final awards = [
-        for (final a in (answer['awards'] as List? ?? const []).cast<Json>())
-          if (a['entry'] != null) a,
-      ];
-      final records = [...?answer['records'] as List?, ...?answer['teamRecords'] as List?].cast<Json>();
-      if (boards.isEmpty) {
-        final none = SandList('$path none', refresh: again, const [Nothing('No figures yet', null)]);
-        return more.isEmpty ? ScenePage(title: 'Statistics', body: none) : ScenePage.parts({'Players': none, ...more}, title: 'Statistics');
-      }
-      return ScenePage.parts({
-        for (final MapEntry(key: group, value: name) in _groups.entries)
-          if (boards.where((b) => b['group'] == group).toList() case final own when own.isNotEmpty)
-            name: _Boards('$path $name', path, own, teams, again),
-        if (awards.isNotEmpty || records.isNotEmpty)
-          'Records': SandList('$path records', refresh: again, [
-            if (awards.isNotEmpty) const SandHead('Awards'),
-            for (final a in awards) _Entry(a['entry'], teams, title: a['title']),
-            if (records.isNotEmpty) const SandHead('Records'),
-            for (final r in records) _record(context, r, teams),
-          ]),
-        ...more,
-      }, title: 'Statistics');
+      final sent = _Sent(context, answer);
+      return _page((group) {
+        if (group == null) return _Records(widget.path, _stage, sent, cup: widget.cup, pick: _pick, again: again);
+        final own = [
+          for (final b in sent.list('boards'))
+            if (b['group'] == group && (b['entries'] as List).isNotEmpty) b,
+        ];
+        return own.isEmpty
+            ? _calm(_pick, _nothing(again))
+            : _Boards('${widget.path} $group', '${widget.path}$_stage', own, sent, pick: _pick, again: again);
+      });
     },
   );
-
-  static Widget _record(BuildContext context, Json r, Teams teams) {
-    final pool = SessionScope.of(context).players;
-    return SandRow(
-      r['title'],
-      about: [
-        [for (final id in r['players'] as List) ?pool[id]?.name].join(' and '),
-        teams[r['team']]?['name'] ?? '',
-      ].where((t) => t.isNotEmpty).join('\n'),
-      end: _Figure(r['text']),
-    );
-  }
 }
 
-/// What somebody has reached, at the end of a row. It gets smaller before it takes the room of the name.
-class _Figure extends StatelessWidget {
-  const _Figure(this.text);
-  final String text;
+/// A section without tables: [pick] where it also stands above them, and [body] on the sand.
+Widget _calm(Widget? pick, Widget body) => OpenSky(
+  child: Column(
+    children: [
+      ?pick,
+      Expanded(child: Strand(child: body)),
+    ],
+  ),
+);
+
+Widget _nothing(Future<void> Function() again) => Pull(again, child: const EmptyList(Nothing('No figures yet', null)));
+
+// ---------- Tables ----------
+
+const _figure = ('Figure', 92.0), _everyone = 'Points of every player';
+
+/// As wide as its name, and at least as three digits.
+(String, double) _column(String name) => (name, max(48, 12 + name.length * 7.0));
+
+String _capital(String word) => word[0].toUpperCase() + word.substring(1);
+
+/// What a board counts, from its title: "Most fours" are fours.
+String _counted(Json board) {
+  final String title = board['title'];
+  if (title.contains('award')) return 'Awards';
+  if (title.startsWith('Longest six')) return 'Length';
+  if (board['group'] == 'Most valuable') return 'Points';
+  final words = title.replaceAll(RegExp(r'^(Most|Best|Highest|Longest) | \(.*\)$| (by|in|of|a) .*$'), '');
+  return _capital(RegExp(r'(strike rate|run outs|\w+)$').stringMatch(words) ?? title);
+}
+
+/// The figures behind an entry, which come in words: "417 runs from 268 balls". What is not named there is 0.
+Map<String, String> _behind(Json entry) => {
+  for (final m in RegExp(r'(\d+) ([a-z]+)').allMatches(entry['support'])) _capital(_many(m[2]!)): m[1]!,
+};
+
+String _many(String word) {
+  final one = word.replaceFirst(RegExp(r'(?<=ch)es$|s$'), '');
+  return one.endsWith('ch') ? '${one}es' : '${one}s';
+}
+
+/// The columns of a [board] and its rows, with all that is behind its figures or only the matches.
+(Columns, List<Widget>) _entries(BuildContext context, _Sent sent, Json board, Iterable<Json> entries, {bool whole = false}) {
+  final behind = [for (final e in entries) whole ? _behind(e) : const <String, String>{}];
+  final names = [
+    for (final name in {for (final b in behind) ...b.keys})
+      // The board counts it itself.
+      if (behind.indexed.any((b) => (b.$2[name] ?? '0') != entries.elementAt(b.$1)['text'])) name,
+  ];
+  final columns = [if (names.length < 3) _column('Matches'), for (final name in names) _column(name), _column(_counted(board))];
+  return (
+    columns,
+    [
+      for (final (i, e) in entries.indexed)
+        FigureRow(
+          sent.name(e['player']),
+          columns,
+          [if (names.length < 3) '${e['matches']}', for (final name in names) behind[i][name] ?? '0', e['text']],
+          main: columns.length - 1,
+          about: sent.team(e['team']),
+          lines: 2,
+          more: switch (sent.six(e)) {
+            final six? when whole => Text(six, style: sandText.copyWith(fontSize: 13)),
+            _ => null,
+          },
+          lead: Ranked(e['rank'], sent.shirt(e['team'])),
+          onTap: sent.open(context, e['player']),
+        ),
+    ],
+  );
+}
+
+/// The place in a list before a [shirt].
+class Ranked extends StatelessWidget {
+  const Ranked(this.rank, this.shirt, {super.key, this.ink});
+  final int rank;
+  final Widget shirt;
+  final Color? ink;
 
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.3),
-    child: FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Text(text, style: big(24)),
-    ),
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      ConstrainedBox(
+        constraints: BoxConstraints(minWidth: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.35).scale(24)),
+        child: Text('$rank', style: big(19, color: ink)),
+      ),
+      shirt,
+    ],
+  );
+}
+
+/// What each part of the game brought every player.
+List<Widget> _points(BuildContext context, _Sent sent, Iterable<Json> players) => [
+  for (final p in players)
+    PointsRow(sent.name(p['player']), p, shirt: sent.shirt(p['team']), team: sent.team(p['team']), onTap: sent.open(context, p['player'])),
+];
+
+/// All that a list shows only the first of.
+class _All extends StatelessWidget {
+  const _All(this.all, this.open);
+
+  /// How many of what.
+  final String all;
+  final VoidCallback open;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Give(FilledButton(style: second, onPressed: open, child: Text('All $all'))),
   );
 }
 
 /// The boards of one group: the best three of the first one on rocks, everyone else on the sand.
 class _Boards extends StatelessWidget {
-  const _Boards(this.name, this.path, this.boards, this.teams, this.again);
+  const _Boards(this.name, this.path, this.boards, this.sent, {required this.pick, required this.again});
   final String name, path;
   final List<Json> boards;
-  final Teams teams;
+  final _Sent sent;
+  final Widget? pick;
   final Future<void> Function() again;
 
   @override
   Widget build(BuildContext context) {
     // Large words have no room on the rocks.
-    final rocks = !largeText(context), first = boards.first, players = SessionScope.of(context).players;
-    Best best(Json e) {
-      final player = players[e['player']], team = teams[e['team']];
-      return (
-        rank: e['rank'],
-        jersey: team?['jersey'] ?? '',
-        emblem: team?['emblem'],
-        figure: e['text'],
-        name: player?.name ?? '',
-        label: [?player?.name, ?team?['name'], e['text'], if (e['support'] != '') e['support']].join(', '),
-        onTap: player == null ? null : () => showPlayer(context, player),
-      );
-    }
+    final rocks = !largeText(context), first = boards.first, players = sent.list('players');
+    Best best(Json e) => (
+      rank: e['rank'],
+      jersey: sent.jersey(e['team']),
+      emblem: sent.emblem(e['team']),
+      figure: e['text'],
+      name: sent.name(e['player']),
+      label: [sent.name(e['player']), sent.team(e['team']), e['text'], if (e['support'] != '') e['support']].join(', '),
+      onTap: sent.open(context, e['player']),
+    );
 
     return Coast(
       name,
       refresh: again,
-      high: rocks ? 12 + Podium.high(context) : double.infinity,
-      scene: (context, size) => rocks
-          ? Padding(
+      high: rocks ? 12 + Podium.high(context) + (pick == null ? 0 : 56) : double.infinity,
+      scene: (context, size) => Column(
+        children: [
+          ?pick,
+          if (rocks)
+            Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Podium(
                 '$name ${first['id']}',
@@ -173,84 +325,301 @@ class _Boards extends StatelessWidget {
                 title: first['title'],
               ),
             )
-          : const SizedBox(height: 18),
-      sand: _board(context, boards.first, onRocks: rocks),
-      rest: [for (final b in boards.skip(1)) ..._board(context, b, onRocks: false)],
+          else
+            const SizedBox(height: 18),
+        ],
+      ),
+      sand: _board(context, first, onRocks: rocks),
+      rest: [
+        for (final b in boards.skip(1)) ..._board(context, b),
+        if (first['group'] == 'Most valuable' && players.isNotEmpty) ...[
+          FigureTable(_everyone, PointsRow.columns, _points(context, sent, players.take(5))),
+          if (players.length > 5)
+            _All(
+              count(players.length, 'player'),
+              () => open<void>(context, _WholePage(path, _everyone, (c, s) => (null, PointsRow.columns, _points(c, s, s.list('players'))))),
+            ),
+        ],
+      ],
     );
   }
 
-  List<Widget> _board(BuildContext context, Json board, {required bool onRocks}) {
+  List<Widget> _board(BuildContext context, Json board, {bool onRocks = false}) {
     final entries = (board['entries'] as List).cast<Json>(), size = board['size'] as int;
-    void all() => open<void>(context, _BoardPage(path, board['id'], board['title']));
+    final shown = onRocks ? entries.skip(3).take(4) : entries.take(3);
+    final (columns, rows) = _entries(context, sent, board, shown);
     return [
-      if (!onRocks) SandHead(board['title']),
-      for (final e in onRocks ? entries.skip(3).take(4) : entries.take(3)) _Entry(e, teams),
-      if (onRocks || size > 3)
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Give(
-            FilledButton(
-              style: onRocks ? null : second,
-              onPressed: all,
-              child: Text('All ${count(size, 'player')}', textAlign: TextAlign.center),
-            ),
-          ),
-        ),
+      if (rows.isNotEmpty) FigureTable(onRocks ? '' : board['title'], columns, rows),
+      if (onRocks || size > 3) _All(count(size, 'player'), () => open<void>(context, _WholePage.board(path, board))),
     ];
   }
 }
 
-class _Entry extends StatelessWidget {
-  const _Entry(this.entry, this.teams, {this.title});
-  final Json entry;
-  final Teams teams;
+/// A table from its first row to its last.
+class _WholePage extends StatelessWidget {
+  const _WholePage(this.path, this.title, this.rows);
 
-  /// What it is for, in place of the rank.
-  final String? title;
+  _WholePage.board(String path, Json board)
+    : path = '$path${path.contains('?') ? '&' : '?'}board=${Uri.encodeQueryComponent(board['id'])}',
+      title = board['title'],
+      rows = ((context, sent) {
+        final whole = sent.list('boards').where((b) => b['id'] == board['id']).firstOrNull;
+        if (whole == null) return (null, const [], const []);
+        final (columns, rows) = _entries(context, sent, whole, (whole['entries'] as List).cast<Json>(), whole: true);
+        return (whole['needs'], columns, rows);
+      });
+  final String path, title;
 
-  @override
-  Widget build(BuildContext context) {
-    final player = SessionScope.of(context).players[entry['player']], team = teams[entry['team']];
-    if (player == null) return const SizedBox();
-    return SandRow(
-      player.name,
-      about: [?title, ?team?['name'], if (entry['support'] != '') entry['support']].join('\n'),
-      lead: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 6,
-        children: [
-          if (title == null)
-            ConstrainedBox(
-              constraints: BoxConstraints(minWidth: MediaQuery.textScalerOf(context).scale(22)),
-              child: Text('${entry['rank']}', style: big(20)),
-            ),
-          if (!largeText(context)) Shirt(team?['jersey'] ?? '', team?['emblem'], size: 45),
-        ],
-      ),
-      end: _Figure(entry['text']),
-      arrow: false,
-      onTap: () => showPlayer(context, player),
-    );
-  }
-}
-
-class _BoardPage extends StatelessWidget {
-  const _BoardPage(this.path, this.board, this.title);
-  final String path, board, title;
+  /// What it takes to be in the table, its columns, and its rows.
+  final (String? needs, Columns, List<Widget>) Function(BuildContext context, _Sent sent) rows;
 
   @override
   Widget build(BuildContext context) => ScenePage(
     title: title,
-    body: Fetch('$path?board=${Uri.encodeQueryComponent(board)}', around: (blank) => OpenSky(child: blank), (context, answer, again) {
-      final teams = _teams(answer);
-      final Json? whole = (answer['boards'] as List).cast<Json>().where((b) => b['id'] == board).firstOrNull;
-      final entries = (whole?['entries'] as List? ?? const []).cast<Json>();
-      final String? needs = whole?['needs'];
-      return SandList(title, refresh: again, [
-        if (needs != null && needs.isNotEmpty) Text(needs, style: sandText),
-        for (final e in entries) _Entry(e, teams),
-      ]);
+    body: Fetch(path, around: (blank) => Beach(child: blank), (context, answer, again) {
+      final (needs, columns, rows) = this.rows(context, _Sent(context, answer));
+      if (rows.isEmpty) return Beach(child: _nothing(again));
+      return Beach(
+        refresh: again,
+        child: PinnedLists(
+          bottom: 24 + MediaQuery.paddingOf(context).bottom,
+          above: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: needs == null || needs.isEmpty ? null : Text(needs, style: sandText),
+          ),
+          [(FigureHead('', columns, above: 8), rows.length, (i) => rows[i])],
+        ),
+      );
     }),
+  );
+}
+
+const _ofMatch = {
+  'playerOfTheMatch': 'Player of the match',
+  'batter': 'Best batter',
+  'bowler': 'Best bowler',
+  'fielder': 'Best fielder',
+  'mostPoints': 'Most points',
+};
+
+/// The awards of each match, the latest first. A match opens to show them.
+List<Widget> _matches(BuildContext context, _Sent sent, Cup cup, {int? most}) {
+  final all = sent.list('matchAwards').reversed, shown = most == null ? all.toList() : all.take(most).toList();
+  final teams = {for (final p in sent.list('players')) p['player']: p['team'] as int};
+  return [
+    for (final a in shown)
+      if (cup.fixtures.where((f) => f.id == a['fixture']).firstOrNull case final f?)
+        SandMore(
+          '${cup.team(f.home)?.name ?? ''} and ${cup.team(f.away)?.name ?? ''}',
+          [
+            for (final MapEntry(:key, value: title) in _ofMatch.entries)
+              if (a[key] case final String id when id.isNotEmpty)
+                SandRow(
+                  sent.name(id),
+                  about: title,
+                  lead: sent.shirt((a['teams'] as Json?)?[key] ?? teams[id]),
+                  onTap: sent.open(context, id),
+                  last: key == _ofMatch.keys.lastWhere((k) => a[k] != null && a[k] != ''),
+                ),
+          ],
+          about: stageText(f),
+          name: 'awards ${f.id}',
+          last: a == shown.last,
+        ),
+  ];
+}
+
+/// The best eleven under the sky, then fair play, the awards and the records.
+class _Records extends StatelessWidget {
+  const _Records(this.path, this.stage, this.sent, {required this.cup, required this.pick, required this.again});
+  final String path, stage;
+  final _Sent sent;
+  final Cup? cup;
+  final Widget? pick;
+  final Future<void> Function() again;
+
+  static const Columns _fair = [('Matches', 61), ('Incidents', 70), ('Points lost', 78), ('Average', 62)], _won = [('Awards', 56)];
+  static const _latest = 5;
+
+  @override
+  Widget build(BuildContext context) {
+    final cup = this.cup, name = '$path records', over = cup == null || cup.status == 'finished';
+    final fair = sent.list('fairPlay'), own = sent.list('records'), teams = sent.list('teamRecords'), all = sent.list('matchAwards');
+    final awards = <String, List<Json>>{}, won = <int, List<String>>{};
+    for (final a in sent.list('awards')) {
+      if (a['entry'] case final Json e) {
+        (awards[a['title']] ??= []).add(e);
+        (won[e['team']] ??= []).add(a['title']);
+      }
+    }
+    for (final r in fair.where((r) => r['rank'] == 1)) {
+      (won[r['team']] ??= []).insert(0, 'Fair play');
+    }
+    final winners = won.entries.toList()..sort((a, b) => b.value.length - a.value.length);
+    final best = (sent.answer['bestTeam'] as List? ?? const []).cast<String>();
+    final rows = [
+      if (fair.isNotEmpty) ...[
+        FigureTable('Fair play', _fair, [
+          for (final r in fair)
+            FigureRow(
+              sent.team(r['team']),
+              _fair,
+              [
+                '${r['matches']}',
+                '${r['incidents']}',
+                (r['pointsLost'] as num).toStringAsFixed(1),
+                ((r['points'] as num) / (r['matches'] as num)).toStringAsFixed(2),
+              ],
+              main: 3,
+              about: 'Captain ${sent.name(r['captain'])}',
+              lines: 2,
+              lead: Ranked(r['rank'], sent.shirt(r['team'])),
+            ),
+        ]),
+        const Padding(
+          padding: EdgeInsets.only(top: 10),
+          child: Text('Average points a match, out of 10', style: sandText),
+        ),
+      ],
+      if (awards.isNotEmpty)
+        FigureTable(
+          'Awards',
+          const [_figure],
+          [for (final MapEntry(key: title, value: winners) in awards.entries) _award(context, title, winners)],
+        ),
+      if (own.isNotEmpty) FigureTable('Records', const [_figure], [for (final r in own) _record(context, r)]),
+      if (teams.isNotEmpty) FigureTable('Team records', const [_figure], [for (final r in teams) _record(context, r)]),
+      // While matches are played the awards change hands, and across all cups teams come and go.
+      if (cup != null && over && winners.isNotEmpty)
+        FigureTable('Awards by team', _won, [
+          for (final MapEntry(key: team, value: titles) in winners)
+            FigureRow(sent.team(team), _won, ['${titles.length}'], about: titles.join(', '), lines: 12, lead: sent.shirt(team)),
+        ]),
+      if (cup != null && all.isNotEmpty) ...[
+        SandPart('Awards of each match', _matches(context, sent, cup, most: _latest)),
+        if (all.length > _latest)
+          _All(
+            count(all.length, 'match', 'matches'),
+            () => open<void>(context, _WholePage('$path$stage', 'Awards of each match', (c, s) => (null, const [], _matches(c, s, cup)))),
+          ),
+      ],
+    ];
+    if (rows.isEmpty) return _calm(pick, _nothing(again));
+    return Coast(
+      name,
+      refresh: again,
+      high: 320,
+      scene: (_, _) => Column(
+        children: [
+          ?pick,
+          if (best.isEmpty) const SizedBox(height: 18) else _Eleven(best, sent, over: over),
+        ],
+      ),
+      sand: rows.take(3).toList(),
+      rest: rows.skip(3).toList(),
+    );
+  }
+
+  /// Joint winners share a row.
+  Widget _award(BuildContext context, String title, List<Json> winners) {
+    final e = winners.first, alone = winners.length == 1;
+    return FigureRow(
+      alone ? title : '$title, shared',
+      const [_figure],
+      [e['text']],
+      about: alone
+          ? [sent.name(e['player']), sent.team(e['team']), ?sent.six(e)].join('\n')
+          : [for (final w in winners) sent.name(w['player'])].join(', '),
+      lines: 12,
+      lead: sent.shirt(e['team']),
+      onTap: alone ? sent.open(context, e['player']) : null,
+    );
+  }
+
+  Widget _record(BuildContext context, Json r) {
+    final players = (r['players'] as List).cast<String>(), shares = (r['shares'] as List? ?? const []).cast<String>();
+    return FigureRow(
+      r['title'],
+      const [_figure],
+      [(r['text'] as String).replaceFirstMapped(RegExp(r' from (\d+) balls?$'), (m) => ' (${m[1]})')],
+      about: [
+        for (final (i, id) in players.indexed) '${sent.name(id)}${i < shares.length ? ' ${shares[i]}' : ''}',
+        sent.team(r['team']),
+      ].join('\n'),
+      lines: 4,
+      lead: sent.shirt(r['team']),
+      onTap: players.length == 1 ? sent.open(context, players.single) : null,
+    );
+  }
+}
+
+/// The best eleven in their shirts, in three rows.
+class _Eleven extends StatelessWidget {
+  const _Eleven(this.ids, this.sent, {required this.over});
+  final List<String> ids;
+  final _Sent sent;
+  final bool over;
+
+  @override
+  Widget build(BuildContext context) {
+    final teams = {for (final p in sent.list('players').reversed) p['player']: p['team'] as int};
+    final large = largeText(context), row = large ? 3 : 4;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
+      child: Column(
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              'Team of the tournament',
+              textAlign: TextAlign.center,
+              style: big(25, color: Shade.dark),
+            ),
+          ),
+          if (!over) Text('So far', style: sandText.copyWith(color: Shade.dark)),
+          for (var i = 0; i < ids.length; i += row)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: LayoutBuilder(
+                builder: (_, box) => Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final id in ids.skip(i).take(row))
+                      SizedBox(width: min(box.maxWidth / row, 150), child: _one(context, id, teams[id])),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _one(BuildContext context, String id, int? team) => MergeSemantics(
+    child: Semantics(
+      button: true,
+      child: Give(
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: sent.open(context, id),
+          child: Column(
+            children: [
+              Shirt(sent.jersey(team), sent.emblem(team), size: 68),
+              const SizedBox(height: 4),
+              Text(
+                sent.name(id),
+                textAlign: TextAlign.center,
+                // A longer word would break inside a third of a phone.
+                textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6),
+                semanticsLabel: '${sent.name(id)}, ${sent.team(team)}',
+                style: const TextStyle(fontSize: 13, height: 1.2, fontWeight: FontWeight.w600, color: Shade.dark),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
   );
 }
 

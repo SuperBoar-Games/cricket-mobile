@@ -172,7 +172,7 @@ class _AuctionBarState extends State<AuctionBar> {
               _Small(
                 'Auto bid',
                 limit == null ? 'Off' : shortMoney(limit),
-                bidding && (limit != null || you.can('autoBid'))
+                limit != null || open && you.can('autoBid')
                     ? () => openSheet<void>(context, OnSea(child: _AutoBidSheet(room, Lot({...lot.j}))))
                     : null,
                 on: limit != null,
@@ -198,16 +198,21 @@ class _AuctionBarState extends State<AuctionBar> {
   String _sold(BuildContext context) {
     final last = _room.cup.results.first, buyer = _room.cup.team(last.team);
     final name = context.session.players[last.player]?.name ?? '';
-    return buyer == null ? '$name unsold' : '$name to ${buyer.id == _room.you.team ? 'you' : buyer.name}, ${shortMoney(last.price ?? 0)}';
+    // The name of a team can be long, so it comes last.
+    return buyer == null ? '$name unsold' : '$name, ${shortMoney(last.price ?? 0)} to ${buyer.id == _room.you.team ? 'you' : buyer.name}';
   }
 
   ({String title, String line, String main}) _words(BuildContext context, Lot lot) {
     final you = _room.you, own = _room.own, cup = _room.cup, pool = context.session.players;
     if (lot.phase == 'break') {
       return (
-        title: lot.round == 0 && cup.results.isEmpty ? 'The auction begins' : 'Break',
+        title: opens(_room) ? 'Begins soon' : 'Break',
         line: 'Next: ${pool[lot.coming.firstOrNull]?.name ?? 'nominations'}',
-        main: lot.paused ? 'Paused' : 'Break',
+        main: lot.paused
+            ? 'Paused'
+            : opens(_room)
+            ? 'Waiting'
+            : 'Break',
       );
     }
     if (lot.phase == 'nominating') {
@@ -224,6 +229,7 @@ class _AuctionBarState extends State<AuctionBar> {
     }
     final leader = cup.team(lot.leader), leads = own != null && lot.leader == own.id;
     final passed = own != null && lot.passed.contains(own.id);
+    final outbid = own != null && lot.bids.any((b) => b.team == own.id && b.price != null);
     return (
       title: pool[lot.player]?.name ?? 'Next player',
       line:
@@ -232,7 +238,8 @@ class _AuctionBarState extends State<AuctionBar> {
               ? 'No bids yet'
               : leads
               ? 'You lead'
-              : '${leader.name} lead'),
+              // The name of a team can be long, so it comes last.
+              : '${outbid ? 'Outbid' : 'Led'} by ${leader.name}'),
       main: _room.link.offline
           ? 'Reconnecting'
           : lot.paused
@@ -253,6 +260,9 @@ class _AuctionBarState extends State<AuctionBar> {
     );
   }
 }
+
+/// Whether the first player is still to come.
+bool opens(Room room) => room.cup.auction?.phase == 'break' && room.cup.auction!.round == 0 && room.cup.results.isEmpty;
 
 /// What the rules have against a bid of yours, unless the button says it already.
 String? whyNoBid(Room room, Lot lot) =>

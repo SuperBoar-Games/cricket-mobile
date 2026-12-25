@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import 'kit.dart';
+import 'sections.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -70,18 +71,7 @@ class _KitPickerState extends State<KitPicker> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           sliver: SliverList.list(
             children: [
-              SegmentedButton(
-                showSelectedIcon: false,
-                segments: [
-                  for (final (part, name) in const [(_Part.jersey, 'Jersey'), (_Part.backup, 'Away'), (_Part.emblem, 'Emblem')])
-                    ButtonSegment(
-                      value: part,
-                      label: FittedBox(fit: BoxFit.scaleDown, child: Text(name)),
-                    ),
-                ],
-                selected: {_part},
-                onSelectionChanged: (s) => setState(() => _part = s.first),
-              ),
+              Segments(const ['Jersey', 'Away', 'Emblem'], {_part.index}, (i) => setState(() => _part = _Part.values[i])),
               if (_part == _Part.backup)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),

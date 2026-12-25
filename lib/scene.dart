@@ -15,6 +15,7 @@ import 'motion.dart';
 import 'sections.dart';
 import 'stumps.dart';
 import 'theme.dart';
+import 'widgets.dart' show EmptyList, Nothing;
 
 export 'map.dart' show largeText;
 export 'theme.dart' show Shade;
@@ -66,14 +67,6 @@ ThemeData _look(Brightness brightness, Color ground, Color ink, Color soft, Butt
     expansionTileTheme: ExpansionTileThemeData(textColor: ink, collapsedTextColor: ink),
     inputDecorationTheme: theme.inputDecorationTheme.copyWith(hintStyle: TextStyle(color: soft)),
     tabBarTheme: theme.tabBarTheme.copyWith(indicator: Pill(on, 11, const EdgeInsets.all(3)), labelColor: text, unselectedLabelColor: ink),
-    segmentedButtonTheme: SegmentedButtonThemeData(
-      style: SegmentedButton.styleFrom(
-        backgroundColor: menu,
-        foregroundColor: ink,
-        selectedBackgroundColor: on,
-        selectedForegroundColor: text,
-      ).merge(theme.segmentedButtonTheme.style),
-    ),
     extensions: [Around(second: brightness == Brightness.light ? secondOnSand : second, menu: menu)],
   );
   return dressed(look, on: on, onInk: brightness == Brightness.light ? Shade.gold : text, ink: ink, menu: menu);
@@ -294,11 +287,20 @@ class _Bar extends StatelessWidget implements PreferredSizeWidget {
               child: tabs == null ? line(title!, 26) : ListenableBuilder(listenable: tabs, builder: (_, _) => line(names[tabs.index], 26)),
             ),
             if (about case final about?)
-              Text(
-                about,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, height: 1.3, color: ink),
+              // Large text shrinks to fit, down to its normal size; only then is the end cut.
+              LayoutBuilder(
+                builder: (context, box) => FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth * max(1, MediaQuery.textScalerOf(context).scale(13) / 13)),
+                    child: Text(
+                      about,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, height: 1.3, color: ink),
+                    ),
+                  ),
+                ),
               ),
           ],
         ),
@@ -584,7 +586,7 @@ class Beach extends StatelessWidget {
   }
 }
 
-/// A [Beach] with [rows] that are built as they come into view.
+/// A [Beach] with [rows] that are built as they come into view. A [Nothing] at their end takes the room that is left.
 class SandList extends StatelessWidget {
   const SandList(this.name, this.rows, {super.key, this.refresh, this.gap = 0});
 
@@ -595,16 +597,22 @@ class SandList extends StatelessWidget {
   final double gap;
 
   @override
-  Widget build(BuildContext context) => Beach(
-    refresh: refresh,
-    child: ListView.separated(
-      key: PageStorageKey(name),
-      padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + MediaQuery.paddingOf(context).bottom),
-      itemCount: rows.length,
-      itemBuilder: (_, i) => rows[i],
-      separatorBuilder: (_, _) => SizedBox(height: gap),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final padding = EdgeInsets.fromLTRB(16, 8, 16, 24 + MediaQuery.paddingOf(context).bottom);
+    return Beach(
+      refresh: refresh,
+      child: switch (rows.lastOrNull) {
+        final Nothing nothing => EmptyList(nothing, rows: rows.sublist(0, rows.length - 1), padding: padding, gap: gap),
+        _ => ListView.separated(
+          key: PageStorageKey(name),
+          padding: padding,
+          itemCount: rows.length,
+          itemBuilder: (_, i) => rows[i],
+          separatorBuilder: (_, _) => SizedBox(height: gap),
+        ),
+      },
+    );
+  }
 }
 
 /// Something to fill in or to decide: the [foot] with its button stays in sight below what scrolls, and above the keyboard.
@@ -1014,6 +1022,14 @@ typedef Columns = List<(String, double)>;
 /// From here on the words are so large that figures have a line of their own.
 bool _figuresBelow(BuildContext context) => MediaQuery.textScalerOf(context).scale(10) > 12;
 
+/// Names and figures have the same line, so where there are too many of them they get smaller alike.
+Widget _atRight(Widget cells) => FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: cells);
+
+/// How large figures and their names get at most.
+TextScaler _cellScaler(BuildContext context) => MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.35);
+
+double _wideOf(BuildContext context, Columns columns) => columns.fold(0.0, (n, c) => n + c.$2) * _cellScaler(context).scale(1);
+
 /// Figures in their [columns], right-aligned. An empty one leaves its place free.
 class Cells extends StatelessWidget {
   const Cells(this.cells, this.columns, this.style, {super.key, this.spoken = true});
@@ -1031,11 +1047,11 @@ class Cells extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.35);
+    final scaler = _cellScaler(context);
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final (i, text) in cells.indexed)
+        for (final (i, text) in [for (final c in cells) c.startsWith('-') ? '−${c.substring(1)}' : c].indexed)
           Padding(
             padding: const EdgeInsets.only(left: 6),
             child: SizedBox(
@@ -1055,17 +1071,80 @@ class Cells extends StatelessWidget {
   }
 }
 
-/// The name of a list with figures, how many rows it has, and the names of its columns. [after] is the room of the buttons at the
-/// end of its rows.
-class FigureHead extends StatelessWidget {
-  const FigureHead(this.title, this.columns, {super.key, this.count, this.after = 0, this.size = 23, this.above = 20});
+/// A list with figures: its name and the names of its columns on the sand, and its [rows] in a light card below. This, or
+/// [PinnedLists] for many rows, is every such list of the app.
+class FigureTable extends StatelessWidget {
+  const FigureTable(this.title, this.columns, this.rows, {super.key, this.count, this.after = 0, this.size = 23, this.above = 20});
   final String title;
   final Columns columns;
+  final List<Widget> rows;
   final int? count;
   final double after, size, above;
 
   @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      FigureHead(title, columns, count: count, after: after, size: size, above: above),
+      RowCard(rows),
+    ],
+  );
+}
+
+/// The card of such a list. Its last row has no line.
+class RowCard extends StatelessWidget {
+  const RowCard(this.rows, {super.key});
+  final List<Widget> rows;
+
+  static const inside = EdgeInsets.symmetric(horizontal: SandCard.margin, vertical: 4);
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: SandCard.ground,
+    child: Padding(
+      padding: inside,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, row) in rows.indexed) LastRow(i == rows.length - 1, key: row.key is LocalKey ? row.key : null, child: row),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Tells a row whether it is the last one in its card.
+class LastRow extends InheritedWidget {
+  const LastRow(this.last, {super.key, required super.child});
+  final bool last;
+
+  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<LastRow>()?.last ?? false;
+
+  @override
+  bool updateShouldNotify(LastRow old) => last != old.last;
+}
+
+/// The name of a list with figures, how many rows it has, and the names of its columns. [after] is the room of the buttons at the
+/// end of its rows, and [inset] the margin of the card they stand in.
+class FigureHead extends StatelessWidget {
+  const FigureHead(
+    this.title,
+    this.columns, {
+    super.key,
+    this.count,
+    this.after = 0,
+    this.size = 23,
+    this.above = 20,
+    this.inset = SandCard.margin,
+  });
+  final String title;
+  final Columns columns;
+  final int? count;
+  final double after, size, above, inset;
+
+  @override
   Widget build(BuildContext context) {
+    final after = this.after + inset;
     final names = Padding(
       padding: EdgeInsets.only(right: after),
       child: Cells.names(columns),
@@ -1080,32 +1159,32 @@ class FigureHead extends StatelessWidget {
         style: big(size, color: Shade.dark),
       ),
     );
+    final below = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [name, _atRight(names)]);
+    // About as wide as the title is in this font.
+    final wide = MediaQuery.textScalerOf(context).scale(title.length * size * 0.46) + _wideOf(context, columns) + after;
     return Padding(
       padding: EdgeInsets.only(top: above, bottom: 4),
       child: title.isEmpty
-          ? Align(alignment: Alignment.centerRight, child: names)
+          ? _atRight(names)
           : _figuresBelow(context)
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                name,
-                Align(alignment: Alignment.centerRight, child: names),
-              ],
-            )
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(child: name),
-                names,
-              ],
+          ? below
+          : LayoutBuilder(
+              builder: (_, box) => wide > box.maxWidth
+                  ? below
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(child: name),
+                        names,
+                      ],
+                    ),
             ),
     );
   }
 }
 
 /// A row of such a list. The name has the whole line, and the figures stand below it beside [about], or in the same line when
-/// there is nothing to say about it. Every row of a list has the same buttons [before] and [after] what can be tapped, or room
-/// for them.
+/// there is nothing to say about it. Every row of a list has the same buttons [after] what can be tapped, or room for them.
 class FigureRow extends StatelessWidget {
   const FigureRow(
     this.title,
@@ -1121,7 +1200,6 @@ class FigureRow extends StatelessWidget {
     this.aboutLabel,
     this.lines = 1,
     this.more,
-    this.before,
     this.after = const [],
     this.onTap,
     this.own = false,
@@ -1141,18 +1219,33 @@ class FigureRow extends StatelessWidget {
   final List<Widget> tags;
   final String? about, aboutLabel;
   final int lines;
-  final Widget? before;
   final List<Widget> after;
   final VoidCallback? onTap;
   final bool own, last;
 
-  /// What most names need.
-  static const _nameRoom = 106.0;
+  /// What most names need, the few words under them, a name in one line with its figures, and what stands before all of it.
+  static const _nameRoom = 128.0, _aboutRoom = 96.0, _shortest = 72.0, _leadRoom = 52.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final room = box.maxWidth - after.length * 48 - (lead == null ? 0 : _leadRoom) - _wideOf(context, columns);
+      // With too many figures for the words beside them, they have a line of their own. All rows of a list do the same.
+      final needed = about == '' && tags.isEmpty
+          ? 0
+          : about == null && tags.isEmpty
+          ? _shortest
+          : _aboutRoom;
+      return _row(context, _figuresBelow(context) || room < needed);
+    },
+  );
+
+  Widget _row(BuildContext context, bool under) {
+    final last = this.last || LastRow.of(context);
     final ink = own ? Shade.cream : Shade.dark, soft = own ? Shade.onSea : Shade.onSand;
     final below = _figuresBelow(context), alone = about == null && tags.isEmpty;
+    // Larger than this a long word breaks in the middle.
+    final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.75);
     final figures = Cells(
       cells,
       columns,
@@ -1168,22 +1261,23 @@ class FigureRow extends StatelessWidget {
             TextSpan(
               text: title,
               children: [
-                if (mark != null)
-                  WidgetSpan(
-                    alignment: PlaceholderAlignment.middle,
-                    child: Padding(padding: const EdgeInsets.only(left: 5), child: mark),
-                  ),
+                if (mark != null && !below) ...[
+                  const TextSpan(text: ' '),
+                  WidgetSpan(alignment: PlaceholderAlignment.middle, child: mark!),
+                ],
               ],
             ),
+            semanticsLabel: below && about == '' && aboutLabel != null ? '$title, $aboutLabel' : null,
+            textScaler: scaler,
             style: bold.copyWith(fontSize: 16, color: ink),
           ),
         ),
-        ?beside,
+        if (!below) ?beside,
         if (figured) figures,
       ],
     );
     Widget said({bool figured = false}) => Row(
-      spacing: 6,
+      spacing: figured && tags.isEmpty && about == '' ? 0 : 6,
       children: [
         if (tags.isNotEmpty)
           Flexible(
@@ -1210,61 +1304,72 @@ class FigureRow extends StatelessWidget {
     );
     Widget words(List<Widget> lines) =>
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, spacing: 1, children: [...lines, ?more]);
+    final whole = Row(
+      spacing: 12,
+      children: [
+        ?lead,
+        Expanded(
+          child: below
+              ? words([
+                  name(),
+                  if (!alone || mark != null || beside != null)
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (about?.isEmpty ?? true) ?mark,
+                        ?beside,
+                        ...tags,
+                        if (about?.isNotEmpty ?? false)
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                if (mark != null) ...[
+                                  WidgetSpan(alignment: PlaceholderAlignment.middle, child: mark!),
+                                  const TextSpan(text: ' '),
+                                ],
+                                TextSpan(text: about),
+                              ],
+                            ),
+                            semanticsLabel: aboutLabel,
+                            textScaler: scaler,
+                            style: sandText.copyWith(fontSize: 13, height: 1.25, color: soft),
+                          ),
+                      ],
+                    ),
+                ])
+              : LayoutBuilder(
+                  builder: (_, box) {
+                    final room = box.maxWidth - _wideOf(context, columns);
+                    // Many figures would leave no room for a name.
+                    if (under) return words([name(), if (tags.isNotEmpty || (about?.isNotEmpty ?? false)) said()]);
+                    if (room < _nameRoom) return words([name(figured: alone), if (!alone) said(figured: true)]);
+                    return Row(
+                      children: [
+                        Expanded(child: words([name(), if (!alone) said()])),
+                        figures,
+                      ],
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
     final row = SandLine(
       onTap: onTap,
       own: own,
       last: true,
-      child: Row(
-        spacing: 12,
-        children: [
-          ?lead,
-          Expanded(
-            child: below
-                ? words([
-                    name(),
-                    if (!alone)
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 2,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          ...tags,
-                          if (about?.isNotEmpty ?? false)
-                            Text(
-                              about!,
-                              semanticsLabel: aboutLabel,
-                              style: sandText.copyWith(fontSize: 13, height: 1.25, color: soft),
-                            ),
-                        ],
-                      ),
-                    Align(alignment: Alignment.centerRight, child: figures),
-                  ])
-                : LayoutBuilder(
-                    builder: (_, box) {
-                      final wide = columns.fold(0.0, (n, c) => n + c.$2);
-                      // Many figures would leave no room for a name, so they stand under it. All rows of a list do the same.
-                      if (box.maxWidth - wide < _nameRoom) {
-                        return words([name(figured: alone), if (!alone) said(figured: true)]);
-                      }
-                      return Row(
-                        children: [
-                          Expanded(child: words([name(), if (!alone) said()])),
-                          figures,
-                        ],
-                      );
-                    },
-                  ),
-          ),
-        ],
-      ),
+      child: under
+          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [whole, _atRight(figures)])
+          : whole,
     );
     return CustomPaint(
       foregroundPainter: own || last ? null : const SandRule(),
-      child: before == null && after.isEmpty
+      child: after.isEmpty
           ? row
           : Row(
               children: [
-                ?before,
                 Expanded(child: row),
                 ...after,
               ],
@@ -1273,7 +1378,7 @@ class FigureRow extends StatelessWidget {
   }
 }
 
-/// Lists under each other, each with a head that stays at the top while its rows pass below it.
+/// Lists under each other, each in its card, with a head that stays at the top while the rows pass below it.
 class PinnedLists extends StatelessWidget {
   const PinnedLists(this.lists, {super.key, this.above, this.bottom = 24});
   final List<(Widget head, int count, Widget Function(int i) row)> lists;
@@ -1300,10 +1405,20 @@ class PinnedLists extends StatelessWidget {
                 child: Padding(padding: _side, child: head),
               ),
             ),
-            SliverPadding(
-              padding: _side,
-              sliver: SliverList.builder(itemCount: count, itemBuilder: (_, i) => row(i)),
-            ),
+            if (count > 0)
+              SliverPadding(
+                padding: _side,
+                sliver: DecoratedSliver(
+                  decoration: SandCard.ground,
+                  sliver: SliverPadding(
+                    padding: RowCard.inside,
+                    sliver: SliverList.builder(
+                      itemCount: count,
+                      itemBuilder: (_, i) => LastRow(i == count - 1, child: row(i)),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       SliverToBoxAdapter(child: SizedBox(height: bottom)),
@@ -1441,6 +1556,8 @@ class SandCard extends StatelessWidget {
   final Widget? picture;
   final List<Widget> rows;
 
+  /// Between the side of any card and its rows, those of [RowCard] too. With more, names in the scorecard break at 360 wide.
+  static const margin = 12.0;
   static const _corner = Radius.circular(18);
   static const ground = BoxDecoration(color: Color(0xfff5ead2), borderRadius: BorderRadius.all(_corner));
 
@@ -1456,7 +1573,7 @@ class SandCard extends StatelessWidget {
             child: picture,
           ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: margin, vertical: 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
         ),
       ],
@@ -1464,58 +1581,42 @@ class SandCard extends StatelessWidget {
   );
 }
 
-/// The name of a [SandCard], with a switch over everything in it when there is something to [change].
-class SandTitle extends StatelessWidget {
-  const SandTitle(this.title, {super.key, this.about, this.on = false, this.change});
+/// A part of a page: its name on the sand, with what there is to say [aside] of it, and its [rows] in a light card below.
+class SandPart extends StatelessWidget {
+  const SandPart(this.title, this.rows, {super.key, this.aside});
   final String title;
-  final String? about;
-  final bool on;
-  final void Function(bool on)? change;
+  final List<Widget> rows;
+  final Widget? aside;
 
   @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: Semantics(
-      header: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        onTap: change == null ? null : () => change!(!on),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Row(
-            spacing: 12,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: big(22, color: Shade.dark)),
-                    if (about != null) Text(about!, style: sandText),
-                  ],
-                ),
-              ),
-              if (change != null) Switch(value: on, onChanged: change),
-            ],
-          ),
-        ),
-      ),
-    ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SandHead(title, aside: aside),
+      SandCard(rows),
+    ],
   );
 }
 
 /// The ground of a [SandRow], for a row that is laid out in another way.
 class SandLine extends StatelessWidget {
-  const SandLine({super.key, this.onTap, this.own = false, this.last = false, required this.child});
+  const SandLine({super.key, this.onTap, this.own = false, this.fresh = false, this.last = false, required this.child});
   final VoidCallback? onTap;
-  final bool own, last;
+
+  /// [fresh] is what has not been seen before, on a light gold ground.
+  final bool own, fresh, last;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final ink = own ? Shade.cream : Shade.dark;
     final row = CustomPaint(
-      painter: own ? const _Own() : null,
-      foregroundPainter: own || last ? null : const SandRule(),
+      painter: own
+          ? const _Own()
+          : fresh
+          ? const _Own(Color(0xfff7dfa9), 2)
+          : null,
+      foregroundPainter: own || fresh || last ? null : const SandRule(),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48),
         child: Padding(
@@ -1554,14 +1655,16 @@ class SandRule extends CustomPainter {
 
 /// The ground of your own row. It reaches over the margin of the page, so that the words stay in line with the other rows.
 class _Own extends CustomPainter {
-  const _Own();
+  const _Own([this.color = Shade.dark, this.gap = 0]);
+  final Color color;
+  final double gap;
 
   @override
   void paint(Canvas canvas, Size size) =>
-      canvas.drawRRect(RRect.fromLTRBR(-8, 0, size.width + 8, size.height, const Radius.circular(12)), Paint()..color = Shade.dark);
+      canvas.drawRRect(RRect.fromLTRBR(-8, gap, size.width + 8, size.height - gap, const Radius.circular(12)), Paint()..color = color);
 
   @override
-  bool shouldRepaint(_Own old) => false;
+  bool shouldRepaint(_Own old) => old.color != color || old.gap != gap;
 }
 
 // ---------- Dark cards ----------

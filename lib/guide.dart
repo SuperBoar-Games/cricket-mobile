@@ -6,6 +6,7 @@ import 'dart:ui' show ImageByteFormat, instantiateImageCodec;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'api.dart' show Refused;
 import 'frame.dart';
 import 'gullyverse.dart';
 import 'legacy.dart';
@@ -15,70 +16,186 @@ import 'session.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-const _guide = [
+/// Each rule has its sentences, one text below the other. The same rules as in the web's How to play.
+const _guide = <(String, List<(String, List<String>)>)>[
   (
     'Ways to play',
     [
-      ('Glory', 'Your franchise climbs the divisions against other managers, with players who stay from season to season.'),
+      ('Glory', ['Your franchise climbs the divisions against other managers, with players who stay from season to season.']),
       (
         'Immortal',
-        'Your franchise takes the crown of one region after the other from its legendary franchise. The Gullyverse page explains both.',
+        ['Your franchise takes the crown of one region after the other from its legendary franchise. The Gullyverse page explains both.'],
       ),
       (
         'Friendly',
-        'A Gully Cup is one auction and one cup, with friends, other managers or computer teams. The next cup begins with a new squad.',
+        ['A Gully Cup is one auction and one cup, with friends, other managers or computer teams. The next cup begins with a new squad.'],
       ),
     ],
   ),
   (
     'A Gully Cup from start to end',
     [
-      ('Register', 'Choose a name, a home ground, a pitch and a jersey. Computer teams can fill the free places.'),
-      ('Auction', 'Every team has ₹100 crore. Players come up one after the other, and the highest bid gets them.'),
+      (
+        'Register',
+        [
+          'Choose a name, a home ground, a pitch and a jersey. Computer teams can fill the free places.',
+          'Say when you are ready. The auction needs that of everybody.',
+        ],
+      ),
+      (
+        'Auction',
+        [
+          'Every team has ₹100 crore. Players come up one after the other, and the highest bid gets them.',
+          'Each bid restarts the clock. When all others pass, the player is sold sooner. After the last set teams name players who are '
+              'still free.',
+        ],
+      ),
       (
         'Trading',
-        'Exchange players with other managers. Each player keeps the auction price, which moves to the new team. Computer teams do not '
-            'trade. It closes early once every manager has finished.',
+        [
+          'Exchange players with other managers. Each player keeps the auction price, which moves to the new team. Computer teams do not '
+              'trade. It closes early once every manager has finished.',
+          'Offers are private, completed trades are not.',
+        ],
       ),
-      ('Signing off', 'Sign your squad with a slogan that no other team has. The first match can start once every manager has signed.'),
+      (
+        'Signing off',
+        [
+          'Sign your squad with a slogan that no other team has. The first match can start once every manager has signed.',
+          'From then on the squads are fixed.',
+        ],
+      ),
       (
         'League',
-        'Everyone plays everyone once. A win is worth 2 points, and a match lost to rain 1 for each side. Net run rate (NRR) separates '
-            'teams level on points.',
+        [
+          'Everyone plays everyone, once or twice as the cup says. A win is worth 2 points, and a match lost to rain 1 for each side. '
+              'Net run rate (NRR) separates teams level on points.',
+          'The organiser sets the days. Ask your opponent to move a match, or play it early. Save your team ahead: a late match can be '
+              'played without you.',
+        ],
       ),
-      ('Playoffs', 'The best four play on. First and second meet for a place in the final, and the loser gets a second chance.'),
+      (
+        'Playoffs',
+        [
+          'The best four play on. First and second meet for a place in the final, and the loser gets a second chance.',
+          'Third and fourth meet, and the winner plays that loser for the other place. A playoff lost to rain is played again a day later. '
+              'If it rains again, the team that finished higher goes on.',
+        ],
+      ),
     ],
   ),
   (
     'Before a match',
     [
-      ('Read the pitch', 'Green helps fast bowlers, crumbling helps spin, flat helps batters, and sporting is fair to both.'),
+      ('Read the pitch', ['Green helps fast bowlers, crumbling helps spin, flat helps batters, and sporting is fair to both.']),
       (
         'Pick a legal eleven',
-        'At most four overseas players, a keeper, and five others who can bowl. A sixth bowler covers for an injury or a bad day.',
+        ['At most four overseas players, a keeper, and five others who can bowl. A sixth bowler covers for an injury or a bad day.'],
       ),
       (
         'Set the order',
-        'Open with somebody who can face the new ball. Keep a good player of spin for the middle and a hitter for the end.',
+        ['Open with somebody who can face the new ball. Keep a good player of spin for the middle and a hitter for the end.'],
       ),
       (
         'Plan the overs',
-        'Twenty overs, at most four for each bowler, never two in a row. Keep two good finishers for the last four overs.',
+        ['Twenty overs, at most four for each bowler, never two in a row. Keep two good finishers for the last four overs.'],
+      ),
+      ('Set your tactics', ['How hard to bat and where your fielders stand, for the powerplay, the middle and the last overs.']),
+      (
+        'Toss',
+        [
+          'The winner has one minute to choose, or else the choice saved with their team counts. Against the computer you choose who bats '
+              'first.',
+          'After the toss both have a minute to change their eleven and Impact Player. Your opponent sees yours only when the match starts.',
+        ],
       ),
     ],
   ),
   (
     'During a match',
     [
-      ('Goal', 'Score more runs than the other side. Each side bats once, for 20 overs or until 10 wickets fall.'),
-      ('Wickets', 'Play stops for 10 seconds. The batting side chooses who comes in, or else the next in the order does.'),
-      ('Time-outs', 'One for each side in an innings: overs 6 to 9 when batting, 13 to 16 when bowling. It is the time to change tactics.'),
+      (
+        'Goal',
+        [
+          'Score more runs than the other side. Each side bats once, for 20 overs or until 10 wickets fall.',
+          'An over takes about 40 seconds. When you leave a match against a person, it goes on with your tactics. Against the computer it '
+              'waits for you.',
+        ],
+      ),
+      ('Wickets', ['Play stops for 10 seconds. The batting side chooses who comes in, or else the next in the order does.']),
+      (
+        'Time-outs',
+        [
+          'One for each side in an innings: overs 6 to 9 when batting, 13 to 16 when bowling. It is the time to change tactics.',
+          'It takes up to 30 seconds. Press Ready to resume in time, or your changes are lost. One that nobody calls starts by itself after '
+              'over 9 or 16. Yours clears the pressure on your batters, or unsettles theirs when you bowl.',
+        ],
+      ),
       (
         'Impact Player',
-        'Name four reserves. One of them can replace a player once in the match, between overs, at a wicket or in a break.',
+        [
+          'Name four reserves. One of them can replace a player once in the match, between overs, at a wicket or in a break.',
+          'The replaced player does not come back, and it cannot be a batter at the crease. With four overseas players in your eleven the '
+              'new one must be Indian.',
+        ],
       ),
-      ('Innings break', 'Two minutes to change your tactics, batting order or bowling plan. It ends early when both are ready.'),
-      ('Rain', 'A long stop means fewer overs and a new target. With fewer than 5 overs for a side there is no result.'),
+      (
+        'Innings break',
+        [
+          'Two minutes to change your tactics, batting order or bowling plan. It ends early when both are ready.',
+          'Only the Impact Player can change the eleven.',
+        ],
+      ),
+      (
+        'Rain',
+        [
+          'A long stop means fewer overs and a new target. With fewer than 5 overs for a side there is no result.',
+          'Both sides can change their tactics before play goes on. A shortened innings has one time-out for both, halfway through.',
+        ],
+      ),
+    ],
+  ),
+  (
+    'Advice',
+    [
+      (
+        'Before the toss',
+        [
+          'Look at the strip and the forecast. With heavy dew the ball is hard to grip later, so bowl first. A dry strip turns more '
+              'later, so bat first.',
+          'Choose a captain with leadership and composure. Both help under pressure and with reviews.',
+          'Where two players are close, take the fresher one. Tired players lose some of their skill and are injured more often.',
+        ],
+      ),
+      (
+        'Powerplay, overs 1 to 6',
+        [
+          'Batting: only two fielders may stand far out. Start with Balanced while the ball moves, and use Attack when a strong opener '
+              'suits the bowler.',
+          'Bowling: swing and seam work on a green strip. Attack goes for wickets, and Hard length finds edges for fewer runs.',
+        ],
+      ),
+      (
+        'Middle, overs 7 to 15',
+        [
+          'Batting: Rotate keeps the runs coming after a wicket. Send in your better player of spin against a spinner.',
+          'Bowling: five fielders may stand far out. Choke builds pressure, and Pace-off suits a slow pitch.',
+        ],
+      ),
+      (
+        'Last overs, 16 to 20',
+        [
+          'Batting: compare the runs you need with the balls and wickets left. Attack goes for boundaries, and All out takes the most risk.',
+          'Bowling: Wide line keeps runs down, Attack tries yorkers, and Short ball gives runs for a chance of wickets.',
+        ],
+      ),
+      (
+        'In a chase',
+        [
+          '36 runs from 24 balls are 9 an over. Six balls without a run make it 12 an over.',
+          'At the innings break a batter who is out can make way for a bowler, or a bowler who has finished for a batter.',
+        ],
+      ),
     ],
   ),
 ];
@@ -100,48 +217,80 @@ class GuidePage extends StatelessWidget {
     'Pick a legal eleven': Art('squads'),
     'Set the order': Art('Batter'),
     'Plan the overs': Art('pace'),
+    'Set your tactics': Icon(Icons.tune),
+    'Toss': Icon(Icons.toll),
     'Goal': Art('All-rounder'),
     'Wickets': Art('Keeper'),
     'Time-outs': Icon(Icons.timer),
     'Impact Player': Icon(Icons.person_add),
     'Innings break': Icon(Icons.pause),
     'Rain': Icon(Icons.water_drop),
+    'Before the toss': Icon(Icons.visibility),
+    'Powerplay, overs 1 to 6': Icon(Icons.bolt),
+    'Middle, overs 7 to 15': Icon(Icons.sync_alt),
+    'Last overs, 16 to 20': Icon(Icons.local_fire_department),
+    'In a chase': Icon(Icons.calculate),
   };
 
   @override
   Widget build(BuildContext context) => ScenePage(
     title: 'How to play',
     body: SandList('guide', [
-      for (final (title, rows) in _guide) ...[
-        SandHead(title),
-        for (final (name, text) in rows)
-          CustomPaint(
-            painter: name == rows.last.$1 ? null : const Onward(),
-            child: SandMore(
-              name,
-              [
-                Padding(
-                  padding: const EdgeInsets.only(left: 52),
-                  child: Text(text, style: sandText.copyWith(fontSize: 15)),
+      for (final (title, rows) in _guide)
+        SandPart(title, [
+          for (final (name, texts) in rows)
+            ClipRect(
+              child: SandMore(
+                name,
+                [
+                  for (final (i, text) in texts.indexed)
+                    Padding(
+                      padding: EdgeInsets.only(left: 52, top: i == 0 ? 0 : 8),
+                      child: Text(text, style: sandText.copyWith(fontSize: 15)),
+                    ),
+                  if (name == 'Read the pitch')
+                    const Padding(
+                      padding: EdgeInsets.only(left: 52, top: 10),
+                      child: Column(
+                        spacing: 8,
+                        children: [
+                          Tiles([(_Pitch('green'), 'Green'), (_Pitch('dry'), 'Crumbling')]),
+                          Tiles([(_Pitch('flat'), 'Flat'), (_Pitch('sporting'), 'Sporting')]),
+                        ],
+                      ),
+                    ),
+                ],
+                lead: CustomPaint(
+                  painter: _Way(up: name != rows.first.$1, down: name != rows.last.$1),
+                  child: Disc(_pictures[name]!),
                 ),
-                if (name == 'Read the pitch')
-                  const Padding(
-                    padding: EdgeInsets.only(left: 52, top: 10),
-                    child: Tiles([
-                      (_Pitch('green'), 'Green'),
-                      (_Pitch('dry'), 'Crumbling'),
-                      (_Pitch('flat'), 'Flat'),
-                      (_Pitch('sporting'), 'Sporting'),
-                    ]),
-                  ),
-              ],
-              lead: Disc(_pictures[name]!),
-              last: true,
+                last: true,
+              ),
             ),
-          ),
-      ],
+        ]),
     ]),
   );
+}
+
+/// The dotted way from sign to sign. Only the sign knows where it stands beside a title of two lines, so the way goes on
+/// from there, and the row cuts it off.
+class _Way extends CustomPainter {
+  const _Way({required this.up, required this.down});
+  final bool up, down;
+
+  /// Longer than any row, also with the largest text.
+  static const _far = 2800.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final middle = size.center(Offset.zero), dot = Paint()..color = Shade.onSand;
+    for (var y = up ? -_far : 0.0; y <= (down ? _far : 0); y += 7) {
+      canvas.drawCircle(middle.translate(0, y), 1.4, dot);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Way old) => old.up != up || old.down != down;
 }
 
 class _Pitch extends StatelessWidget {
@@ -225,7 +374,13 @@ class _BugPageState extends State<BugPage> {
       '/v1/bug-reports',
       body: {'text': _text.text.trim(), 'screen': _page, 'appVersion': '${_from.app}, ${_from.phone}'},
     ))['id'];
-    if (picture != null) await api.sendPicture('/v1/bug-reports/$_sent/screenshot', picture);
+    if (picture != null) {
+      try {
+        await api.sendPicture('/v1/bug-reports/$_sent/screenshot', picture);
+      } on Exception catch (e) {
+        throw Refused(0, 'no_screenshot', 'Report $_sent was sent, but not its screenshot. $e');
+      }
+    }
     _done = _sent;
     _sent = null;
     _text.clear();
@@ -241,11 +396,11 @@ class _BugPageState extends State<BugPage> {
       refresh: null,
       scene: bay(130, const Guard(down: true)),
       sand: [
-        const SizedBox(height: 8),
         if (_done case final number?)
-          SandCard([
-            SandTitle('Thank you', about: 'Your report was sent as number $number.'),
-            const SizedBox(height: 12),
+          SandPart('Thank you', [
+            const SizedBox(height: 6),
+            Text('Your report was sent as number $number.', style: sandText.copyWith(fontSize: 16)),
+            const SizedBox(height: 14),
             Give(FilledButton(onPressed: _leave, child: const Text('Done'))),
             const SizedBox(height: 12),
             Give(
@@ -258,9 +413,8 @@ class _BugPageState extends State<BugPage> {
             const SizedBox(height: 6),
           ])
         else ...[
-          SandCard([
-            const SandTitle('What went wrong?'),
-            const SizedBox(height: 4),
+          SandPart('What went wrong?', [
+            const SizedBox(height: 6),
             TextField(
               controller: _text,
               minLines: 5,
@@ -294,13 +448,11 @@ class _BugPageState extends State<BugPage> {
                   ),
             const SizedBox(height: 6),
           ]),
-          const SizedBox(height: 14),
           ListenableBuilder(
             listenable: _text,
             builder: (context, _) {
               final text = _text.text.trim();
-              return SandCard([
-                const SandTitle('What is sent'),
+              return SandPart('What is sent', [
                 const _Fact('Goes to', 'The makers of the game, on GitHub'),
                 _Fact('Account', context.session.user?.name ?? ''),
                 _Fact('Page', _page.isEmpty ? 'None before this one' : _page),

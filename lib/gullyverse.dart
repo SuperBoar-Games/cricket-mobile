@@ -18,6 +18,7 @@ import 'motion.dart';
 import 'players.dart';
 import 'room.dart';
 import 'scene.dart';
+import 'sections.dart';
 import 'session.dart';
 import 'theme.dart';
 import 'verse_guide.dart';
@@ -116,7 +117,7 @@ class _GullyversePageState extends State<GullyversePage> {
     if (world == null || career == null) {
       return ScenePage(
         title: 'Gullyverse',
-        body: OpenSky(child: _error == null ? const Blank.loading() : Blank(_error!, retry: _load)),
+        body: Beach(child: _error == null ? const Blank.loading() : Blank(_error!, retry: _load)),
       );
     }
     if (career.franchise == null) return ScenePage(title: 'Gullyverse', body: Beginning(world, _edit, _ask));
@@ -177,19 +178,18 @@ class _GullyversePageState extends State<GullyversePage> {
         if (idle && champions) _Champions(v),
       ],
       sand: [
-        SandHead(f.title),
-        Text(f.slogan, style: bold.copyWith(fontSize: 16)),
-        Text('From ${w.region(f.region)?.name}, season ${f.season}', style: sandText),
-        const SizedBox(height: 12),
-        Give(
-          FilledButton(style: secondOnSand, onPressed: may ? _edit : null, child: const Text('Change the franchise')),
-          on: may,
-        ),
-        if (!may) ...[const SizedBox(height: 6), Text(c.why('edit'), style: sandText)],
-        if (idle && !champions) ...[
-          SandHead('Champions League', aside: Text('${c.champions} registered')),
-          Text(c.why('enterChampions'), style: sandText),
-        ],
+        SandPart(f.title, [
+          Text(f.slogan, style: bold.copyWith(fontSize: 16)),
+          Text('From ${w.region(f.region)?.name}, season ${f.season}', style: sandText),
+          const SizedBox(height: 12),
+          Give(
+            FilledButton(style: secondOnSand, onPressed: may ? _edit : null, child: const Text('Change the franchise')),
+            on: may,
+          ),
+          if (!may) ...[const SizedBox(height: 6), Text(c.why('edit'), style: sandText)],
+        ]),
+        if (idle && !champions)
+          SandPart('Champions League', aside: Text('${c.champions} registered'), [Text(c.why('enterChampions'), style: sandText)]),
         _Ladder(w, f),
         ModeGuide.glory(w),
       ],
@@ -408,27 +408,23 @@ class _Ladder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final w = world, f = franchise, wide = MediaQuery.textScalerOf(context).scale(24);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SandHead('Divisions'),
-        for (final (i, name) in w.divisions.indexed)
-          SandRow(
-            name,
-            lead: SizedBox(
-              width: wide,
-              child: Text('${i + 1}', style: big(20)),
-            ),
-            end: i + 1 == f.division
-                ? Shirt(f.jersey, f.emblem, size: 34)
-                : i + 1 == f.bestDivision
-                ? const Text('Your best', style: sandText)
-                : null,
-            own: i + 1 == f.division,
-            last: i + 2 == f.division || i + 1 == w.divisions.length,
+    return SandPart('Divisions', [
+      for (final (i, name) in w.divisions.indexed)
+        SandRow(
+          name,
+          lead: SizedBox(
+            width: wide,
+            child: Text('${i + 1}', style: big(20)),
           ),
-      ],
-    );
+          end: i + 1 == f.division
+              ? Shirt(f.jersey, f.emblem, size: 34)
+              : i + 1 == f.bestDivision
+              ? const Text('Your best', style: sandText)
+              : null,
+          own: i + 1 == f.division,
+          last: i + 2 == f.division || i + 1 == w.divisions.length,
+        ),
+    ]);
   }
 }
 
@@ -683,28 +679,25 @@ class _KeepPageState extends State<KeepPage> {
           ],
         ),
         child: SandList('keep', [
-          SandMore('Between two seasons', [
-            Text(
-              'Players get back three quarters of the fitness they lack, and injuries heal by four matches. Form, confidence and training '
-              'stay.\nWhen you start now, computer teams take the free places. Or you wait until ${w.groupSize} managers are here.',
-              style: sandText.copyWith(fontSize: 15),
-            ),
-          ]),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: FilledButton(
-                style: Around.of(context).second,
-                onPressed: () => setState(() => all ? _kept.clear() : _kept.addAll(_squad.map((p) => p.id))),
-                child: Text(all ? 'Release all' : 'Keep all'),
+          RowCard([
+            SandMore('Between two seasons', last: true, [
+              Text(
+                'Players get back three quarters of the fitness they lack, and injuries heal by four matches. Form, confidence and training '
+                'stay.\nWhen you start now, computer teams take the free places. Or you wait until ${w.groupSize} managers are here.',
+                style: sandText.copyWith(fontSize: 15),
               ),
+            ]),
+          ]),
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: FilledButton(
+              style: Around.of(context).second,
+              onPressed: () => setState(() => all ? _kept.clear() : _kept.addAll(_squad.map((p) => p.id))),
+              child: Text(all ? 'Release all' : 'Keep all'),
             ),
           ),
-          for (final (name, group) in groupsOf(_squad, Player.kinds, (p) => p.kind)) ...[
-            FigureHead(name, _terms, count: group.length),
-            for (final p in group) _row(p),
-          ],
+          for (final (name, group) in groupsOf(_squad, Player.kinds, (p) => p.kind))
+            FigureTable(name, _terms, count: group.length, after: 48, [for (final p in group) _row(p)]),
         ]),
       ),
     );
@@ -721,13 +714,13 @@ class _KeepPageState extends State<KeepPage> {
       columns: _terms,
       cells: [p.contractLeft == 0 ? 'New' : '${p.contractLeft}', shortMoney(p.price)],
       main: 1,
-      before: Tick(stays, () => setState(() => stays ? _kept.remove(p.id) : _kept.add(p.id)), label: 'Keep ${p.name}'),
+      after: [Tick(stays, () => setState(() => stays ? _kept.remove(p.id) : _kept.add(p.id)), label: 'Keep ${p.name}')],
       more: more.isEmpty ? null : Text(more.join(', '), style: sandText.copyWith(fontSize: 13)),
     );
   }
 
   /// How many seasons the contract still runs, or that it is a new one.
-  static const Columns _terms = [('Seasons', 60), ('Price', 62)];
+  static const Columns _terms = [('Seasons', 58), ('Price', 76)];
 }
 
 // ---------- Immortal ----------
@@ -1036,65 +1029,77 @@ class _RegionPageState extends State<RegionPage> {
       const SizedBox(height: 4),
       Text(r == null ? 'The last tournament' : 'Led by ${r.manager}', style: sandText.copyWith(fontSize: 15)),
       const SizedBox(height: 14),
-      Tiles([
-        if (r != null) ...[
-          (CustomPaint(size: const Size.square(30), painter: PitchMark(r.pitch)), pitches[r.pitch]!.$1),
-          (Art(_strength(r).$1, size: 30, color: Shade.dark), _strength(r).$2),
-        ] else ...[
-          (Tiles.number('${w.regions.length}'), 'Legends'),
-          (Tiles.number(shortMoney(w.purse)), 'Purse'),
-        ],
-        (Tiles.number('$matches'), matches == 1 ? 'Match' : 'Matches'),
+      SandCard([
+        const SizedBox(height: 4),
+        Tiles([
+          if (r != null) ...[
+            (CustomPaint(size: const Size.square(30), painter: PitchMark(r.pitch)), pitches[r.pitch]!.$1),
+            (Art(_strength(r).$1, size: 30, color: Shade.dark), _strength(r).$2),
+          ] else ...[
+            (Tiles.number('${w.regions.length}'), 'Legends'),
+            (Tiles.number(shortMoney(w.purse)), 'Purse'),
+          ],
+          (Tiles.number('$matches'), matches == 1 ? 'Match' : 'Matches'),
+        ]),
+        const SizedBox(height: 4),
+        SandRow('Opponents', onTap: () => open<void>(context, _more('Opponents', _opponents(w, r)))),
+        SandRow(about, last: true, onTap: () => open<void>(context, _more(about, _about(w, r, matches)))),
       ]),
-      Padding(
-        padding: const EdgeInsets.only(top: 16, bottom: 8),
-        child: Semantics(
-          header: true,
-          child: Text('Difficulty', style: big(21, color: Shade.dark)),
-        ),
-      ),
-      _Levels(w.difficulties, _level, (d) => setState(() => _level = d)),
-      const SizedBox(height: 6),
-      SandRow('Opponents', onTap: () => open<void>(context, _more('Opponents', _opponents(w, r)))),
-      SandRow(about, last: true, onTap: () => open<void>(context, _more(about, _about(w, r, matches)))),
+      const SandHead('Difficulty'),
+      // Side by side these names would stay small.
+      largeText(context)
+          ? Pick(_level, {for (final d in w.difficulties) d: levels[d] ?? d}, (d) => setState(() => _level = d))
+          : Segments(
+              [for (final d in w.difficulties) levels[d] ?? d],
+              {w.difficulties.indexOf(_level)},
+              (i) => setState(() => _level = w.difficulties[i]),
+            ),
+      const SizedBox(height: 8),
     ];
   }
 
   static Widget _more(String title, List<Widget> rows) => ScenePage(title: title, body: SandList(title, rows));
 
-  static List<Widget> _opponents(World w, Region? r) => r == null
-      ? [for (final x in w.regions) SandRow(x.champion, about: '${x.manager}, ${x.name}', last: x == w.regions.last)]
-      : [
-          for (final (i, name) in [r.champion, ...r.contenders].indexed)
-            SandRow(name, about: i == 0 ? 'Legendary franchise' : null, last: i == r.contenders.length),
-        ];
+  static List<Widget> _opponents(World w, Region? r) => [
+    const SizedBox(height: 8),
+    SandCard([
+      if (r == null)
+        for (final x in w.regions) SandRow(x.champion, about: '${x.manager}, ${x.name}', last: x == w.regions.last)
+      else
+        for (final (i, name) in [r.champion, ...r.contenders].indexed)
+          SandRow(name, about: i == 0 ? 'Legendary franchise' : null, last: i == r.contenders.length),
+    ]),
+  ];
 
   static List<Widget> _about(World w, Region? r, int matches) => [
-    if (r != null) ...[
-      SandHead(r.champion),
-      Text(r.slogan, style: bold.copyWith(fontSize: 16)),
-      const SizedBox(height: 2),
-      Text('${r.culture}. ${r.history}', style: sandText),
-      const SizedBox(height: 6),
-      SandRow(r.manager, about: '${r.personality}. ${r.philosophy}.'),
-      SandRow(pitches[r.pitch]!.$1, about: pitches[r.pitch]!.$2),
-      Fetch('/v1/climates', instead: (_, error) => SandRow('Climate', about: error ?? 'Loading'), (_, answer, _) {
-        final climate = (answer['climates'] as List).cast<Json>().where((x) => x['id'] == r.climate).firstOrNull;
-        return SandRow(climate?['label'] ?? '', about: 'Climate');
-      }),
-      SandRow(r.crown, about: 'The crown you win here', last: true),
-    ],
-    const SandHead('The campaign'),
-    Text(
-      'You begin with an auction and an empty squad, then meet each opponent once: '
-      '${count(matches, 'match', 'matches')}, and the playoffs for the best four.'
-      '${r == null ? ' Win it, and nobody is left to beat.' : ''}',
-      style: sandText,
-    ),
-    const SandHead('Difficulty'),
-    const Text('Computer teams play better on a higher one. Their players stay the same.', style: sandText),
+    if (r != null)
+      SandPart(r.champion, [
+        Text(r.slogan, style: bold.copyWith(fontSize: 16)),
+        const SizedBox(height: 2),
+        Text('${cultureOf(r)}. ${r.history}', style: sandText),
+        const SizedBox(height: 6),
+        SandRow(r.manager, about: '${r.personality}. ${r.philosophy}.'),
+        SandRow(pitches[r.pitch]!.$1, about: pitches[r.pitch]!.$2),
+        Fetch('/v1/climates', instead: (_, error) => SandRow('Climate', about: error ?? 'Loading'), (_, answer, _) {
+          final climate = (answer['climates'] as List).cast<Json>().where((x) => x['id'] == r.climate).firstOrNull;
+          return SandRow(climate?['label'] ?? '', about: 'Climate');
+        }),
+        SandRow(r.crown, about: 'The crown you win here', last: true),
+      ]),
+    SandPart('The campaign', [
+      Text(
+        'You begin with an auction and an empty squad, then meet each opponent once: '
+        '${count(matches, 'match', 'matches')}, and the playoffs for the best four.'
+        '${r == null ? ' Win it, and nobody is left to beat.' : ''}',
+        style: sandText,
+      ),
+    ]),
+    const SandPart('Difficulty', [Text('Computer teams play better on a higher one. Their players stay the same.', style: sandText)]),
   ];
 }
+
+/// The server divides the two halves with a dot.
+String cultureOf(Region r) => r.culture.replaceAll(' · ', ', ');
 
 /// What the region is known for, with its icon: a short form of its culture.
 (String, String) _strength(Region r) => switch (r.id) {
@@ -1198,55 +1203,6 @@ class Tiles extends StatelessWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-/// How well the computer teams play: one of a row, or of a column when the words are large.
-class _Levels extends StatelessWidget {
-  const _Levels(this.all, this.chosen, this.choose);
-  final List<String> all;
-  final String chosen;
-  final void Function(String level) choose;
-
-  @override
-  Widget build(BuildContext context) {
-    final large = largeText(context);
-    final choices = [
-      for (final d in all)
-        MergeSemantics(
-          child: Semantics(
-            button: true,
-            inMutuallyExclusiveGroup: true,
-            selected: d == chosen,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => choose(d),
-              child: DecoratedBox(
-                decoration: Pill(d == chosen ? Shade.dark : Colors.transparent, 11, const EdgeInsets.all(3)),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 46),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Center(
-                      heightFactor: 1,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(levels[d] ?? d, style: bold.copyWith(fontSize: 14, color: d == chosen ? Shade.cream : Shade.dark)),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-    ];
-    return DecoratedBox(
-      decoration: nameGround,
-      child: large
-          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: choices)
-          : Row(children: [for (final c in choices) Expanded(child: c)]),
     );
   }
 }

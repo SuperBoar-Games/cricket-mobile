@@ -177,7 +177,7 @@ class _FranchisePageState extends State<FranchisePage> with SingleTickerProvider
   /// The club on the island it is from.
   Widget _home() {
     final name = _name.text.trim(), slogan = _slogan.text.trim();
-    Text line(String text, TextStyle style) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    const high = 124.0, small = TextStyle(fontSize: 14, height: 1.25, color: Shade.dark);
     return CustomPaint(
       painter: const FarShore(Offset(252, 34), 22),
       child: Padding(
@@ -187,19 +187,33 @@ class _FranchisePageState extends State<FranchisePage> with SingleTickerProvider
             Expanded(
               child: MediaQuery.withClampedTextScaling(
                 maxScaleFactor: 1.3,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    line(name.isEmpty ? 'Your franchise' : name, big(26, color: Shade.dark)),
-                    line(slogan.isEmpty ? 'Its slogan' : slogan, const TextStyle(fontSize: 14, color: Shade.dark)),
-                    if (_region case final region?) line('From ${region.name}', const TextStyle(fontSize: 14, color: Shade.dark)),
-                  ],
+                child: Container(
+                  height: high,
+                  padding: const EdgeInsets.only(bottom: 26),
+                  // The words break, and get smaller when they would reach the sea.
+                  child: LayoutBuilder(
+                    builder: (_, box) => FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: SizedBox(
+                        width: box.maxWidth,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(name.isEmpty ? 'Your franchise' : name, style: big(26, color: Shade.dark)),
+                            Text(slogan.isEmpty ? 'Its slogan' : slogan, style: small),
+                            if (_region case final region?) Text('From ${region.name}', style: small),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
             SizedBox(
               width: 136,
-              height: 124,
+              height: high,
               child: Stack(
                 alignment: Alignment.bottomCenter,
                 children: [
@@ -229,25 +243,27 @@ class _FranchisePageState extends State<FranchisePage> with SingleTickerProvider
           padding: const EdgeInsets.only(bottom: 8),
           child: Text(why, style: sandText.copyWith(fontSize: 16)),
         ),
-      for (final r in widget.world.regions)
-        Semantics(
-          selected: r.id == _region?.id,
-          child: SandRow(
-            r.name,
-            about: '${r.culture}\n${pitches[r.pitch]!.$1}',
-            lead: ExcludeSemantics(child: Island.picture(r.id, 0.56)),
-            end: r.id == _region?.id ? const Icon(Icons.check) : null,
-            arrow: false,
-            own: r.id == _region?.id,
-            last: r == widget.world.regions.last,
-            onTap: () => _settle(r),
+      SandCard([
+        for (final r in widget.world.regions)
+          Semantics(
+            selected: r.id == _region?.id,
+            child: SandRow(
+              r.name,
+              about: '${cultureOf(r)}\n${pitches[r.pitch]!.$1}',
+              lead: ExcludeSemantics(child: Island.picture(r.id, 0.56)),
+              end: r.id == _region?.id ? const Icon(Icons.check) : null,
+              arrow: false,
+              own: r.id == _region?.id,
+              last: r == widget.world.regions.last,
+              onTap: () => _settle(r),
+            ),
           ),
-        ),
+      ]),
     ],
   );
 
   Widget _club() {
-    Widget line(String label, TextEditingController text, String hint, int most) => Named(
+    Widget line(String label, TextEditingController text, int most, [String? hint]) => Named(
       label,
       TextField(
         controller: text,
@@ -257,9 +273,9 @@ class _FranchisePageState extends State<FranchisePage> with SingleTickerProvider
       ),
     );
     final parts = [
-      line('Name', _name, 'Franchise name', 30),
-      line('Slogan', _slogan, 'What you stand for, in a few words', widget.world.sloganMost),
-      line('Home ground', _ground, 'Name of the ground', 30),
+      line('Name', _name, 30),
+      line('Slogan', _slogan, widget.world.sloganMost, 'What you stand for, in a few words'),
+      line('Home ground', _ground, 30),
       Pick(
         _pitch,
         {for (final MapEntry(:key, :value) in pitches.entries) key: value.$1},
@@ -271,13 +287,19 @@ class _FranchisePageState extends State<FranchisePage> with SingleTickerProvider
       Pick(_philosophy, {for (final p in widget.world.philosophies) p: p}, (p) => setState(() => _philosophy = p), label: 'Philosophy'),
       const Text('Tournaments are played in the region that holds them, not at your home.', style: sandText),
     ];
-    return ListView.separated(
+    return ListView(
       key: const PageStorageKey('club'),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      itemCount: parts.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 16),
-      itemBuilder: (_, i) => parts[i],
+      children: [
+        SandCard([
+          for (final p in parts)
+            Padding(
+              padding: EdgeInsets.only(top: p == parts.first ? 4 : 16, bottom: p == parts.last ? 6 : 0),
+              child: p,
+            ),
+        ]),
+      ],
     );
   }
 }

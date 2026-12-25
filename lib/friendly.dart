@@ -11,6 +11,7 @@ import 'match.dart';
 import 'models.dart';
 import 'motion.dart';
 import 'scene.dart';
+import 'sections.dart' show Segments;
 import 'session.dart';
 import 'team_sheet.dart';
 import 'theme.dart';
@@ -172,15 +173,7 @@ class _NewState extends State<_New> {
             ? const SizedBox(height: 18)
             : bay(124, sun: const Offset(195, 38), _Sides(own['jersey'], _person ? null : rival['jersey'], _pitch))(context, room),
         sand: [
-          SegmentedButton<bool>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: false, label: Text('Computer')),
-              ButtonSegment(value: true, label: Text('Person')),
-            ],
-            selected: {_person},
-            onSelectionChanged: (s) => setState(() => _person = s.first),
-          ),
+          Segments(const ['Computer', 'Person'], {_person ? 1 : 0}, (i) => setState(() => _person = i == 1)),
           const SizedBox(height: 10),
           if (_person) ...[
             Named('Their username', TextField(controller: _name, autocorrect: false, onChanged: (_) => setState(() {}))),

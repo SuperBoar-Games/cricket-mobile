@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'bid_bar.dart';
 import 'countdown.dart';
 import 'cup.dart';
+import 'cup_teams.dart';
 import 'models.dart';
 import 'motion.dart';
 import 'nominate.dart';
@@ -26,7 +27,7 @@ bool isEvening(Room room) => room.cup.auction != null && !_nominates(room);
 /// What is on sale, in one line for the bar of the page.
 String saleText(Room room, Map<String, Player> pool) {
   final lot = room.cup.auction;
-  if (lot == null) return 'Auction';
+  if (lot == null || opens(room)) return 'Auction';
   if (lot.phase == 'break') return 'Break';
   if (lot.phase != 'bidding') return 'Nominations';
   final set = lot.set;
@@ -70,13 +71,15 @@ class AuctionPage extends StatelessWidget {
         if (player != null) ...[
           _Highest(room, lot, player),
           const SizedBox(height: 12),
-          for (final (i, ratings) in _ratings(player).indexed) ...[if (i > 0) const SizedBox(height: 14), ratings],
+          SandCard([
+            for (final (i, ratings) in _ratings(player).indexed) ...[if (i > 0) const SizedBox(height: 14), ratings],
+          ]),
           _Bids(room, lot),
         ],
         if (room.you.can('endBreak'))
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Go('Start next set', () => room.act('endBreak', 'POST', 'auction/end-break')),
+            child: Go(opens(room) ? 'Start now' : 'Start next set', () => room.act('endBreak', 'POST', 'auction/end-break')),
           ),
         if (own != null) ...[
           SandHead('Your squad', aside: Text('${own.players} of at least ${room.cup.minPlayers}')),
@@ -86,25 +89,28 @@ class AuctionPage extends StatelessWidget {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => showSquad(context, room, own.id),
-                child: RoleCounts([for (final s in own.squad) ?pool[s.player]]),
+                child: SandCard([
+                  RoleCounts([for (final s in own.squad) ?pool[s.player]]),
+                ]),
               ),
             ),
           ),
         ],
-        if (room.cup.results.isNotEmpty) ...[
-          const FigureHead('Last sales', priced),
-          for (final r in room.cup.results.take(5))
-            if (pool[r.player] case final p?)
-              PlayerRow.price(
-                p,
-                r.team == null ? null : r.price,
-                about: r.team == null
-                    ? 'Unsold'
-                    : r.team == room.you.team
-                    ? 'You'
-                    : room.cup.team(r.team)?.name,
-              ),
-        ],
+        if (room.cup.results.isNotEmpty)
+          FigureTable('Last sales', room.cup.results.take(5).any((r) => r.team != null) ? priced : const [], [
+            for (final r in room.cup.results.take(5))
+              if (pool[r.player] case final p?)
+                PlayerRow.price(
+                  p,
+                  r.team == null ? null : r.price,
+                  lines: 2,
+                  about: r.team == null
+                      ? 'Unsold'
+                      : r.team == room.you.team
+                      ? 'You'
+                      : room.cup.team(r.team)?.name,
+                ),
+          ]),
         if (room.you.can('pace')) _Run(room, lot),
       ],
     );
@@ -211,7 +217,7 @@ class _LastSale extends StatelessWidget {
           child: Row(
             spacing: 10,
             children: [
-              if (buyer != null) Shirt(buyer.jersey, null, size: 26) else const SizedBox(height: 26),
+              if (buyer != null) Shirt(buyer.jersey, null, size: 26),
               Expanded(
                 child: Text(
                   buyer == null
@@ -223,6 +229,8 @@ class _LastSale extends StatelessWidget {
                 ),
               ),
               if (price != null && !large) Text(price, style: big(18, color: Shade.cream)),
+              // As high as a shirt.
+              if (buyer == null) const SizedBox(height: 26),
             ],
           ),
         ),
@@ -326,9 +334,7 @@ class _Block extends StatelessWidget {
         final player = pool[lot.player]!;
         return PlayerHead(player, brief: true, onTap: () => showPlayer(context, player));
       case 'break':
-        return lot.round == 0 && room.cup.results.isEmpty
-            ? _words('The auction begins soon')
-            : _words(lot.set?['name'] ?? 'Nominated players', 'Next up');
+        return opens(room) ? _words('The auction begins soon') : _words(lot.set?['name'] ?? 'Nominated players', 'Next up');
       default:
         final nominated = room.you.nominated, waiting = [for (final id in lot.waitingFor) room.cup.team(id)?.name].nonNulls;
         return _words(
@@ -405,7 +411,7 @@ class _Highest extends StatelessWidget {
                     : leader.id == room.you.team
                     ? 'You have the highest bid'
                     : 'Highest bid, ${leader.name}',
-                maxLines: 2,
+                maxLines: largeText(context) ? 3 : 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 15, height: 1.2),
               ),
@@ -444,33 +450,18 @@ class _Bids extends StatelessWidget {
       for (final b in lot.bids)
         if (b.price == null || b.price != lot.price) b,
     ].take(5).toList();
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: Column(
-        children: [
-          for (final (i, b) in before.indexed)
-            if (room.cup.team(b.team) case final team?)
-              SandLine(
-                last: i == before.length - 1,
-                child: Row(
-                  spacing: 14,
-                  children: [
-                    Shirt(team.jersey, null, size: 34),
-                    Expanded(
-                      child: Text(
-                        b.team == room.you.team ? 'You' : team.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 16),
-                      ),
-                    ),
-                    if (b.price case final price?) Text(shortMoney(price), style: big(19)) else const Text('More time', style: sandText),
-                  ],
-                ),
-              ),
-        ],
-      ),
-    );
+    if (before.isEmpty) return const SizedBox.shrink();
+    return FigureTable('Earlier bids', before.any((b) => b.price != null) ? priced : const [], [
+      for (final b in before)
+        if (room.cup.team(b.team) case final team?)
+          FigureRow(
+            b.team == room.you.team ? 'You' : team.name,
+            priced,
+            [if (b.price case final price?) shortMoney(price) else ''],
+            lead: Shirt(team.jersey, null, size: 34),
+            about: b.price == null ? 'Took more time' : null,
+          ),
+    ]);
   }
 }
 
@@ -488,13 +479,15 @@ class _Run extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SandHead('Run the auction'),
-        const Text('Seconds for each player', style: sandText),
-        const SizedBox(height: 6),
-        Choice(const [5, 10, 15, 20], lot.bidMs ~/ 1000, (n) => pace('bidSeconds', n)),
-        const SizedBox(height: 14),
-        const Text('Minutes of break after each set', style: sandText),
-        const SizedBox(height: 6),
-        Choice(const [1, 2, 3, 5, 10], lot.breakMs ~/ 60000, (n) => pace('breakMinutes', n)),
+        SandCard([
+          const Text('Seconds for each player', style: sandText),
+          const SizedBox(height: 6),
+          Choice(const [5, 10, 15, 20], lot.bidMs ~/ 1000, (n) => pace('bidSeconds', n)),
+          const SizedBox(height: 14),
+          const Text('Minutes of break after each set', style: sandText),
+          const SizedBox(height: 6),
+          Choice(const [1, 2, 3, 5, 10], lot.breakMs ~/ 60000, (n) => pace('breakMinutes', n)),
+        ]),
         if (you.can('accelerate')) ...[
           const SizedBox(height: 14),
           Go('Start accelerated auction', () async {
@@ -572,9 +565,11 @@ class AuctionPrices extends StatelessWidget {
           ),
         ],
       ),
-      if (sold.isNotEmpty) const FigureHead('Highest prices', priced),
-      for (final r in sold.take(10))
-        if (pool[r.player] case final p?) PlayerRow.price(p, r.price, about: room.cup.team(r.team)?.name),
+      if (sold.isNotEmpty)
+        FigureTable('Highest prices', priced, [
+          for (final r in sold.take(10))
+            if (pool[r.player] case final p?) PlayerRow.price(p, r.price, about: room.cup.team(r.team)?.name, lines: 2),
+        ]),
     ]);
   }
 }

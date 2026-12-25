@@ -123,7 +123,9 @@ class PlannedRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4), large = largeText(context);
     // Where the name needs the room of the sign, the role is written.
-    final signed = !large && !(narrow && MediaQuery.sizeOf(context).width < 420), role = roleText(player);
+    final signed = !large && !(narrow && MediaQuery.sizeOf(context).width < 420);
+    // Beside the figures there is no room for more.
+    final role = large ? roleText(player) : const ['Batter', 'Keeper', 'All-round', 'Fast', 'Spin'][player.kind];
     return PlayerRow(
       player,
       columns: columnsOf(atBat),
@@ -380,14 +382,18 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
         order: sheet.xi.cast(),
         others: [for (final p in reserves) p.id],
         most: Sheet11.most,
-        head: Column(
+        head: sheet.xi.isEmpty ? const SandHead('Batting order') : FigureHead('Batting order', columnsOf(atBat), after: 2 * Movable.grip),
+        between: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            FigureHead('Batting order', columnsOf(atBat), after: 2 * Movable.grip),
-            if (left > 0) Text('$left more to pick. Touch a reserve to add them.', style: sandText),
+            if (left > 0)
+              Padding(
+                padding: EdgeInsets.only(top: sheet.xi.isEmpty ? 0 : 8),
+                child: SandCard([Text('$left more to pick. Touch a reserve to add them.', style: sandText)]),
+              ),
+            FigureHead('Reserves', columnsOf(atBat), count: reserves.length, after: 2 * Movable.grip),
           ],
         ),
-        between: FigureHead('Reserves', columnsOf(atBat), count: reserves.length, after: 2 * Movable.grip),
         line: (id, place) => _man(sheet, pool[id]!, place),
         move: (id, to) {
           if (to == null) return _change(() => sheet.drop(id));
@@ -507,27 +513,15 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
             style: seaText,
           ),
         if (widget.states.isNotEmpty && !widget.bySkill)
-          SegmentedButton<String?>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: null, label: Text('None')),
-              ..._loads,
-            ],
-            selected: {sheet.load(p.id)},
-            onSelectionChanged: (s) {
-              _change(() => sheet.train(p.id, s.first));
-              Navigator.pop(context);
-            },
-          ),
+          Segments(['None', ..._loads.values], {_loads.keys.toList().indexOf(sheet.load(p.id) ?? '') + 1}, (i) {
+            _change(() => sheet.train(p.id, i == 0 ? null : _loads.keys.elementAt(i - 1)));
+            Navigator.pop(context);
+          }),
       ]);
     },
   );
 
-  static const _loads = [
-    ButtonSegment(value: 'light', label: Text('Light')),
-    ButtonSegment(value: 'standard', label: Text('Standard')),
-    ButtonSegment(value: 'intensive', label: Text('Intense')),
-  ];
+  static const _loads = {'light': 'Light', 'standard': 'Standard', 'intensive': 'Intense'};
 
   Widget _skill(Sheet11 sheet, Player p, Fitness state) => StatefulBuilder(
     builder: (context, redraw) {
@@ -561,7 +555,7 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
               children: [
                 for (final Json l in now['loads'] as List)
                   Way(
-                    const {'light': 'Light', 'standard': 'Standard', 'intensive': 'Intense'}[l['load']]!,
+                    _loads[l['load']]!,
                     () => train(l['load'], skill),
                     about: 'Brings it to ${won(l)}\nCosts ${(l['costs'] as num).toStringAsFixed(1)} fitness',
                     end: l['load'] == load ? chosenMark : const SizedBox(),

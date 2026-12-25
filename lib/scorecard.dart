@@ -7,11 +7,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'ball_view.dart';
 import 'game.dart';
+import 'ground.dart' show Numbers;
 import 'live.dart';
 import 'match_room.dart';
 import 'oval.dart';
 import 'players.dart';
 import 'scene.dart';
+import 'sections.dart';
 import 'session.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -36,7 +38,9 @@ class _InningsState extends State<_Innings> with AutomaticKeepAliveClientMixin {
   Widget build(BuildContext context) {
     super.build(context);
     final g = widget.room.game, cards = g.play?.cards ?? const <Innings>[];
-    if (cards.isEmpty) return _ground(widget.room, const Blank('No balls bowled yet.'));
+    if (cards.isEmpty) {
+      return _ground(widget.room, EmptyList(const Nothing('No balls bowled yet', null), padding: _inside(context)));
+    }
     // Once it is over, the first of two is where a scorecard begins.
     final at = min(_chosen ?? (g.status == 'finished' ? 0 : cards.length - 1), cards.length - 1);
     return widget.builder(
@@ -45,21 +49,7 @@ class _InningsState extends State<_Innings> with AutomaticKeepAliveClientMixin {
       cards.length < 2
           ? const SizedBox()
           : cards.length == 2
-          ? SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<int>(
-                showSelectedIcon: false,
-                segments: [
-                  for (final (i, c) in cards.indexed)
-                    ButtonSegment(
-                      value: i,
-                      label: Text(g.name(c.batting), maxLines: 1, overflow: TextOverflow.ellipsis),
-                    ),
-                ],
-                selected: {at},
-                onSelectionChanged: (s) => setState(() => _chosen = s.first),
-              ),
-            )
+          ? Segments([for (final c in cards) g.name(c.batting)], {at}, (i) => setState(() => _chosen = i))
           : Pick<int>(at, {
               for (final (i, c) in cards.indexed) i: '${i > 1 ? 'Super Over, ' : ''}${g.name(c.batting)}',
             }, (i) => setState(() => _chosen = i)),
@@ -83,8 +73,8 @@ class CardTab extends StatelessWidget {
   final Widget? scene;
   final List<Widget> said;
 
-  static const Columns _bat = [('Runs', 46), ('Balls', 44), ('4s', 28), ('6s', 28), ('Rate', 42)];
-  static const Columns _bowl = [('Overs', 44), ('Runs', 42), ('Wickets', 56), ('Dots', 40), ('Rate', 42)];
+  static const Columns _bat = [('Runs', 54), ('Balls', 42), ('4s', 28), ('6s', 28), ('Rate', 42)];
+  static const Columns _bowl = [('Overs', 40), ('Runs', 36), ('Wickets', 56), ('Dots', 36), ('Rate', 42)];
 
   @override
   Widget build(BuildContext context) => _Innings(room, (context, i, picker) {
@@ -97,18 +87,11 @@ class CardTab extends StatelessWidget {
       for (final id in play.eleven(card.batting))
         if (card.batter(id) == null) id,
     ];
-    final rows = <Widget>[
-      const FigureHead('Batting', _bat),
-      for (final b in card.bat)
-        FigureLine(
-          b.player,
-          b.how == null ? 'not out' : howOut(b.how!, b.bowler, b.fielder, context.who),
-          ['${b.runs}', '${b.balls}', '${b.fours}', '${b.sixes}', b.balls == 0 ? '0' : '${(b.runs * 100 / b.balls).round()}'],
-          _bat,
-          tag: _tag(play, card.batting, b.player),
-        ),
-      FigureRow('Extras', _bat, ['${card.extras}', '', '', '', ''], main: 0),
-      FigureRow('Total', _bat, [card.score, '', '', '', ''], main: 0, about: '${oversText(card.balls)} overs'),
+    final far = card.bat
+        .where((b) => b.longestSix != null)
+        .fold<Batted?>(null, (a, b) => a == null || b.longestSix! > a.longestSix! ? b : a);
+    final more = [
+      if (far != null) Fact('Longest six', '${context.who(far.player)}, ${far.longestSix} m'),
       if (yet.isNotEmpty && !card.ended) Fact('Yet to bat', yet.map(context.who).join(', ')),
       if (falls.isNotEmpty && room.whole)
         Fact(
@@ -116,15 +99,32 @@ class CardTab extends StatelessWidget {
           [for (final b in falls) '${card.at(b.score, b.wickets, tight: true)} ${context.who(b.out!['batter'])} (${oversText(b.balls)})']
               .join(', '),
         ),
-      const FigureHead('Bowling', _bowl),
-      for (final b in card.bowl)
-        FigureLine(
-          b.player,
-          null,
-          [oversText(b.balls), '${b.runs}', '${b.wickets}', '${b.dots}', b.balls == 0 ? '0' : (b.runs * 6 / b.balls).toStringAsFixed(1)],
-          _bowl,
-          main: 2,
-        ),
+    ];
+    final rows = <Widget>[
+      FigureTable('Batting', _bat, [
+        for (final b in card.bat)
+          FigureLine(
+            b.player,
+            b.how == null ? 'not out' : howOut(b.how!, b.bowler, b.fielder, context.who),
+            ['${b.runs}', '${b.balls}', '${b.fours}', '${b.sixes}', b.balls == 0 ? '0' : '${(b.runs * 100 / b.balls).round()}'],
+            _bat,
+            tag: _tag(play, card.batting, b.player),
+          ),
+        FigureRow('Extras', _bat, ['${card.extras}', '', '', '', ''], main: 0),
+        FigureRow('Total', _bat, [card.score, '', '', '', ''], main: 0, about: '${oversText(card.balls)} overs', last: more.isNotEmpty),
+        ...more,
+        if (more.isNotEmpty) const SizedBox(height: 10),
+      ]),
+      FigureTable('Bowling', _bowl, [
+        for (final b in card.bowl)
+          FigureLine(
+            b.player,
+            null,
+            [oversText(b.balls), '${b.runs}', '${b.wickets}', '${b.dots}', b.balls == 0 ? '0' : (b.runs * 6 / b.balls).toStringAsFixed(1)],
+            _bowl,
+            main: 2,
+          ),
+      ]),
     ];
     if (scene case final scene?) return Coast('card', refresh: null, scene: (_, _) => scene, sand: [...said, picker], rest: rows);
     return Strand(
@@ -196,7 +196,8 @@ class _CommentaryTabState extends State<CommentaryTab> {
 
   @override
   Widget build(BuildContext context) => _Innings(widget.room, (context, innings, picker) {
-    final rows = <Widget Function(BuildContext)>[(_) => picker];
+    // An over and what was said after it, or first what came after the last ball.
+    final cards = <(Widget? head, List<Widget Function(BuildContext)> rows)>[];
     final oval = Oval(widget.room.game.edge, false), far = Oval(widget.room.game.edge, true);
     int? over;
     final all = [
@@ -209,57 +210,69 @@ class _CommentaryTabState extends State<CommentaryTab> {
           over = b.over;
           final last = all.lastWhere((e) => e.ball?.over == over).ball!;
           final runs = all.where((e) => e.ball?.over == over).fold(0, (sum, e) => sum + e.ball!.runs);
-          rows.add(
-            (context) => SandHead(
+          cards.add((
+            SandHead(
               'Over ${b.over + 1}, ${context.who(b.bowler)}',
               aside: Text('${count(runs, 'run')}, ${widget.room.game.play!.cards[innings].at(last.score, last.wickets, tight: true)}'),
             ),
-          );
+            [],
+          ));
         }
-        rows.add((context) => _ball(context, b, b.over.isOdd ? far : oval));
+        cards.last.$2.add((context) => _ball(context, b, b.over.isOdd ? far : oval));
       } else if (_other(context, e) case final text?) {
-        rows.add(
-          (_) => Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Text(text, style: sandText),
-          ),
-        );
+        if (cards.isEmpty) cards.add((null, []));
+        cards.last.$2.add((_) => Text(text, style: sandText));
       }
     }
     return _ground(
       widget.room,
-      ListView.builder(padding: _inside(context), itemCount: rows.length, itemBuilder: (context, i) => rows[i](context)),
+      ListView.builder(
+        padding: _inside(context),
+        itemCount: cards.length + 1,
+        itemBuilder: (context, i) {
+          if (i == 0) return picker;
+          final (head, rows) = cards[i - 1];
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              head ?? const SizedBox(height: 14),
+              RowCard([for (final (i, row) in rows.indexed) SandLine(last: i == rows.length - 1, child: row(context))]),
+            ],
+          );
+        },
+      ),
     );
   });
 
-  Widget _ball(BuildContext context, Ball b, Oval oval) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Row(
-      spacing: 10,
-      children: [
-        SizedBox(
-          width: 36,
+  Widget _ball(BuildContext context, Ball b, Oval oval) => Row(
+    spacing: 10,
+    children: [
+      SizedBox(
+        width: 36,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
           child: Text('${b.over}.${b.number + 1}', style: figures.copyWith(fontSize: 14, color: Shade.onSand)),
         ),
-        BallDot(b),
-        Expanded(
-          child: Text.rich(
-            TextSpan(
-              text: '${context.who(b.batter)}: ${b.result}. ',
-              style: bold,
-              children: [
-                TextSpan(
-                  text:
-                      '${ballText(b, oval, context.who)}'
-                      '${b.out == null ? '' : ' ${outText(b, context.who)}.'}',
-                  style: _said,
-                ),
-              ],
-            ),
+      ),
+      BallDot(b),
+      Expanded(
+        child: Text.rich(
+          TextSpan(
+            text: '${context.who(b.batter)}: ${b.result}. ',
+            style: bold,
+            children: [
+              TextSpan(
+                text:
+                    '${ballText(b, oval, context.who)}'
+                    '${b.out == null ? '' : ' ${outText(b, context.who)}.'}',
+                style: _said,
+              ),
+            ],
           ),
         ),
-      ],
-    ),
+      ),
+    ],
   );
 
   String? _other(BuildContext context, Event e) {
@@ -323,48 +336,38 @@ class _ShotsTabState extends State<ShotsTab> {
         children: [
           picker,
           const SizedBox(height: 10),
-          Pick<String>(batter, {
-            '': 'Every batter',
-            for (final b in card.bat) b.player: '${context.who(b.player)}, ${b.runs} from ${b.balls}',
-          }, (id) => setState(() => _batter = id)),
-          Center(
-            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: ShotMap(_oval, balls)),
-          ),
-          const SizedBox(height: 8),
-          const Wrap(
-            spacing: 14,
-            runSpacing: 4,
-            children: [
-              Swatch(ShotMap.runs, 'Runs'),
-              Swatch(ShotMap.four, 'Four'),
-              Swatch(ShotMap.six, 'Six'),
-              Swatch(ShotMap.out, 'Out'),
-              Swatch(ShotMap.none, 'No run'),
-            ],
+          Pick<String>(
+            batter,
+            {'': 'Every batter', for (final b in card.bat) b.player: '${context.who(b.player)}, ${b.runs} from ${b.balls}'},
+            (id) => setState(() => _batter = id),
+            label: 'Batter',
           ),
           const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 12,
-            children: [
-              for (final (name, n) in [
-                ('Off side', runs((b) => b.end.dx > 0)),
-                ('Leg side', runs((b) => b.end.dx <= 0)),
-                ('In boundaries', runs((b) => b.boundary > 0)),
-              ])
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('$n', style: big(25)),
-                      Text(name, style: sandText.copyWith(fontSize: 13)),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          const Text('Seen from behind the bowler, the off side on the left for everyone.', style: sandText),
+          SandCard([
+            Center(
+              child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: ShotMap(_oval, balls)),
+            ),
+            const SizedBox(height: 8),
+            const Wrap(
+              spacing: 14,
+              runSpacing: 4,
+              children: [
+                Swatch(ShotMap.runs, 'Runs'),
+                Swatch(ShotMap.four, 'Four'),
+                Swatch(ShotMap.six, 'Six'),
+                Swatch(ShotMap.out, 'Out'),
+                Swatch(ShotMap.none, 'No run'),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Numbers([
+              ('Off side', '${runs((b) => b.end.dx > 0)}'),
+              ('Leg side', '${runs((b) => b.end.dx <= 0)}'),
+              ('In boundaries', '${runs((b) => b.boundary > 0)}'),
+            ]),
+            const SizedBox(height: 10),
+            const Text('Seen from behind the bowler, the off side on the left for everyone.', style: sandText),
+          ]),
         ],
       ),
     );

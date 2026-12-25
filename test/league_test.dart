@@ -5,11 +5,11 @@ import 'dart:convert';
 
 import 'package:cricket/account.dart';
 import 'package:cricket/api.dart';
-import 'package:cricket/buzz.dart';
 import 'package:cricket/chat.dart';
 import 'package:cricket/cup.dart';
 import 'package:cricket/fixture.dart';
 import 'package:cricket/ground.dart';
+import 'package:cricket/fixtures.dart' show MatchRow;
 import 'package:cricket/inbox.dart';
 import 'package:cricket/main.dart';
 import 'package:cricket/models.dart';
@@ -185,70 +185,6 @@ final Json _sheet = {
   'impact': <String>[],
   'substitute': 'p4',
   'tactics': _tactics,
-};
-
-Json _story(String type, {Json? post, int? fixture}) => {
-  'id': '$type${post?['id']}', 'type': type, 'title': 'Wanderers stun the Badgers in a last-over thriller', 'body': 'Won by 23 runs.', //
-  'teams': [1, 2], 'at': '2026-12-23T19:00:00.000Z', 'importance': 80, 'fixture': fixture, 'post': post, //
-};
-
-final Json _post = {
-  'id': 4, 'kind': 'challenge', 'style': 'cold', 'body': 'See you at the toss.', 'team': 2, 'target': 1, 'author': 'rival', //
-};
-
-final Json _buzz = {
-  'canPost': true, 'canModerate': true, 'muted': false, //
-  'stories': [_story('Match report', fixture: 1), _story('Manager statement', post: _post), _story('Auction')],
-  'rivalries': [
-    {
-      'teams': [1, 2],
-      'intensity': 64,
-      'status': 'Heated',
-      'events': [
-        {'id': 'a', 'label': 'Close finish', 'points': 12, 'at': null},
-      ],
-      'wins': [0, 1],
-      'ties': 1,
-    },
-  ],
-  'previews': [
-    {
-      'fixture': 2, 'teams': [1, 2], 'title': 'Revenge on the menu', 'body': 'They meet again.', 'at': '2027-01-02T19:00:00.000Z', //
-      'stage': 'League', 'rivalry': 64, 'wins': [0, 1], 'stakes': 'Second place', 'quote': _post, //
-    },
-  ],
-  'fans': [
-    {'id': 'f', 'team': 1, 'handle': '@badger_for_life', 'personality': 'Optimist', 'body': 'Next year.', 'reactions': 12},
-    {'id': 'g', 'team': null, 'handle': '@neutral', 'personality': 'Statistician', 'body': '23 runs.', 'reactions': 3},
-  ],
-  'computerQuotes': [
-    {'id': 'q', 'team': 3, 'target': 1, 'body': 'We liked the pitch.', 'fixture': 1, 'style': 'confident'},
-  ],
-  'posts': [_post], 'morePosts': false, //
-  'conferences': [
-    {
-      'fixture': 1,
-      'rival': 2,
-      'title': 'After Badgers v Wanderers',
-      'at': null,
-      'questions': [
-        {
-          'key': 'loss',
-          'prompt': 'What went wrong?',
-          'suggestions': ['We were outplayed.'],
-        },
-        {'key': 'next', 'prompt': 'What next?', 'suggestions': <String>[], 'answer': _post},
-      ],
-    },
-  ],
-  'reputations': [
-    {'team': 1, 'titles': 0, 'played': 1, 'won': 0, 'label': 'Rebuilder', 'reason': 'Lost the first match.'},
-  ],
-  'legacy': null,
-  'drafts': {
-    'cold': ['Talk is cheap.'],
-    'confident': ['We are ready.', 'Bring it on.'],
-  },
 };
 
 const _fixturePath = 'GET /v1/cups/1/fixtures/2';
@@ -456,14 +392,16 @@ void main() {
     });
 
     for (final text in [1.0, 2.0]) {
-      testWidgets('what you give and what you get stand beside each other, or below when the words are large, text x$text', (tester) async {
+      testWidgets('what you give stands over what you get, with the prices of the squads they leave, text x$text', (tester) async {
         final s = session(FakeApi());
         final r = room(s, _message('trading', me: you(can: ['offerTrade'], auction: false)..['trades'] = [_offer]));
         await show(tester, s, OnSand(child: Scaffold(body: TradesPage(r))), text);
         await tester.scrollUntilVisible(find.text('You get'), 50, scrollable: find.byType(Scrollable).last);
         final give = tester.getTopLeft(find.text('You give')), get = tester.getTopLeft(find.text('You get'));
-        expect(text == 1 ? give.dy == get.dy && give.dx < get.dx : give.dx == get.dx && give.dy < get.dy, isTrue);
-        expect(tester.getTopLeft(find.text('Idris Qamar')).dx, get.dx);
+        expect(give.dx == get.dx && give.dy < get.dy, isTrue);
+        // Your own squad has the same player for 5.5 crore.
+        await tester.scrollUntilVisible(find.text('₹12.5 Cr'), 50, scrollable: find.byType(Scrollable).last);
+        expect(tester.getTopLeft(find.text('₹12.5 Cr')).dy, greaterThan(tester.getTopLeft(find.text('You get')).dy));
         await tester.scrollUntilVisible(find.text('Counteroffer'), 50, scrollable: find.byType(Scrollable).last);
         expect(find.text('Reject'), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
@@ -515,40 +453,81 @@ void main() {
     });
 
     for (final text in [1.0, 2.0]) {
-      testWidgets('buzz, all four pages, text x$text', (tester) async {
-        final s = session(FakeApi({'GET /v1/cups/1/buzz': (_) => _buzz})), r = room(s, _message('league'));
-        await show(tester, s, BuzzPage(r), text);
-        for (final tab in ['Newsroom', 'Rivalries', 'Press room', 'Legacy']) {
-          await tester.ensureVisible(find.text(tab));
-          await tester.tap(find.text(tab));
-          await tester.pumpAndSettle();
-          await down(tester);
-        }
-        await tester.pumpWidget(const SizedBox());
-        r.dispose();
-      });
-
       testWidgets('watch link, text x$text', (tester) async {
         final s = session(
           FakeApi({
             'GET /v1/watch/players?cup=1&code=abc': (_) => {'players': <Object>[]},
-            'GET /v1/watch/links/abc': (_) => {
-              'cup': 1,
-              'name': 'Granite Cup 1',
-              'status': 'league',
-              'matches': [
-                {'match': 3, 'fixture': 1, 'home': 'Bremen Badgers', 'away': 'The Extraordinarily Long Wanderers', 'live': true},
-              ],
-            },
+            'GET /v1/watch/links/abc': (_) => {'cup': 1, 'name': 'Granite Cup 1', 'status': 'league', 'matches': <Object>[]},
           }),
         );
-        await show(tester, s, const WatchPage('abc'), text);
-        expect(find.text('Live'), findsOneWidget);
+        final link = DeadLink();
+        await tester.pumpWidget(
+          SessionScope(
+            session: s,
+            child: MaterialApp(
+              theme: theme,
+              home: WatchPage('abc', link: link),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        final message = _message(
+          'league',
+          me: you(auction: false)..['team'] = null,
+          fixtures: [
+            {..._fixture(1, result: _won, at: DateTime(2026, 12, 20, 19, 30)), 'match': 11},
+            {..._fixture(2), 'match': 12, 'startedAt': '2026-12-24T19:30:00.000Z'},
+            _fixture(3, home: 2, away: 3),
+          ],
+        );
+        (link.watcher as Room).receive(message);
+        await show(tester, s, WatchPage('abc', link: link), text);
+        expect(find.text('Watch the match', skipOffstage: false), findsOneWidget);
+        await down(tester);
+        // The one that has not begun cannot be watched.
+        expect(find.byType(MatchRow, skipOffstage: false), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
-        // The page gives its connection up; the dialling still runs out.
-        await tester.pump(const Duration(seconds: 11));
       });
     }
+
+    testWidgets('only what may come another time offers another try', (tester) async {
+      Future<void> says(String title, {required bool again}) async {
+        await tester.pumpAndSettle();
+        expect(find.text(title), findsOneWidget);
+        expect(find.text('Try again'), again ? findsOneWidget : findsNothing);
+      }
+
+      final s = session(FakeApi({}));
+      await tester.pumpWidget(
+        SessionScope(
+          session: s,
+          child: MaterialApp(theme: theme, home: const CupPage(CupLink(1))),
+        ),
+      );
+      expect(find.text('Gully Cup'), findsOneWidget);
+      void refuse(String code) => ((s.link as DeadLink).watcher as Room).receive({
+        'type': 'error',
+        'error': {'code': code, 'message': 'No.'},
+      });
+      refuse('no_cup');
+      await says('This page cannot be shown', again: false);
+      refuse('internal');
+      await says('This did not load', again: true);
+      for (final (error, title, again) in [
+        (const Refused(404, 'link_used', 'This link has been used.'), 'This page cannot be shown', false),
+        (const Refused(500, 'internal', 'Something went wrong.'), 'This did not load', true),
+        (const NoAnswer(), 'This did not load', true),
+      ]) {
+        final api = FakeApi({'GET /v1/cups/1/takeover?code=abc': (_) => throw error, 'GET /v1/watch/links/abc': (_) => throw error});
+        for (final page in const [TakeOverPage(1, 'abc'), WatchPage('abc')]) {
+          await tester.pumpWidget(const SizedBox());
+          await show(tester, session(api), page, 1);
+          await says(title, again: again);
+        }
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets('a match says when it is played without anybody', (tester) async {
       final answer = _preparation();
@@ -606,29 +585,6 @@ void main() {
       expect(DateUtils.isSameDay(tester.widget<DatePickerDialog>(find.byType(DatePickerDialog)).lastDate, until), isTrue);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      await tester.pumpWidget(const SizedBox());
-      r.dispose();
-    });
-
-    testWidgets('a statement is suggested, changed and published once', (tester) async {
-      final api = FakeApi({
-        'GET /v1/cups/1/buzz': (_) => _buzz,
-        'POST /v1/cups/1/buzz/posts': (_) => {'published': true},
-      });
-      final s = session(api), r = room(s, _message('league'));
-      await show(tester, s, BuzzPage(r), 1);
-      await tester.tap(find.text('Make a manager statement'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Suggest a statement'));
-      await tester.pumpAndSettle();
-      expect(find.text('We are ready.'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), 'We are ready for you.');
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Publish challenge'));
-      await tester.pumpAndSettle();
-      final body = api.asked.firstWhere((a) => a.$1.startsWith('POST')).$2!;
-      expect((body['kind'], body['style'], body['body'], body['target']), ('challenge', 'confident', 'We are ready for you.', 2));
-      expect(find.text('Statement published'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       r.dispose();
     });

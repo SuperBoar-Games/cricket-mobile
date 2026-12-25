@@ -43,92 +43,6 @@ class Listed extends StatelessWidget {
   );
 }
 
-/// A page with nothing in it yet, and the way to change that.
-class Nothing extends StatelessWidget {
-  const Nothing(this.title, this.text, {super.key, this.trophy = false, this.button, this.go});
-  final String title;
-  final String? text, button;
-  final VoidCallback? go;
-
-  /// Where cups or champions would stand, and not the wicket of the mark.
-  final bool trophy;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 32),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 12,
-      children: [
-        trophy
-            ? const CustomPaint(size: Size(128, 84), painter: _Trophy())
-            : CustomPaint(size: const Size(96, 78), painter: Wicket(Theme.of(context).scaffoldBackgroundColor, down: true)),
-        Text(title, style: big(30)),
-        if (text != null) Text(text!, style: small.copyWith(fontSize: 16, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        if (button != null)
-          Give(
-            FilledButton(
-              onPressed: go,
-              child: Text(button!, textAlign: TextAlign.center),
-            ),
-          ),
-      ],
-    ),
-  );
-}
-
-/// The trophy of the web's ui/Nothing.tsx, in a box of 160 by 104. Gold only on the dark of the cup: on sand it cannot be seen.
-class _Trophy extends CustomPainter {
-  const _Trophy();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final line = Paint()
-      ..color = Shade.dark
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 8
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final cup = Path()
-      ..moveTo(57, 11)
-      ..lineTo(103, 11)
-      ..lineTo(103, 34)
-      ..quadraticBezierTo(103, 55, 86, 61)
-      ..quadraticBezierTo(85, 73, 93, 80)
-      ..lineTo(101, 80)
-      ..lineTo(101, 91)
-      ..lineTo(59, 91)
-      ..lineTo(59, 80)
-      ..lineTo(67, 80)
-      ..quadraticBezierTo(75, 73, 74, 61)
-      ..quadraticBezierTo(57, 55, 57, 34)
-      ..close();
-    final handles = Path()
-      ..moveTo(58, 20)
-      ..lineTo(40, 20)
-      ..quadraticBezierTo(39, 45, 64, 50)
-      ..moveTo(102, 20)
-      ..lineTo(120, 20)
-      ..quadraticBezierTo(121, 45, 96, 50);
-    canvas
-      ..scale(size.width / 160)
-      ..drawOval(const Rect.fromLTRB(6, 88, 154, 102), Paint()..color = Shade.dark.withValues(alpha: 0.12))
-      ..drawPath(handles, line)
-      ..drawPath(cup, Paint()..color = Shade.dark)
-      ..drawPath(cup, line)
-      ..drawLine(
-        const Offset(66, 24),
-        const Offset(94, 24),
-        line
-          ..color = Shade.gold
-          ..strokeWidth = 6,
-      );
-  }
-
-  @override
-  bool shouldRepaint(_Trophy old) => false;
-}
-
 // ---------- Matches ----------
 
 /// The way to a match without a cup.
@@ -213,8 +127,6 @@ class _MatchesPageState extends State<MatchesPage> {
       return [
         if (_mine.playedIn.length > 1)
           Pick<int?>(_cup, {null: 'All cups', for (final c in _mine.playedIn) c.id: c.name}, (id) => setState(() => _cup = id)),
-        // Its room keeps the first shirt off the horizon.
-        const SizedBox(),
         for (final (i, m) in results.indexed) MyMatch(m, _leg(i, results.length)),
         if (results.isEmpty) const Nothing('No results yet', null),
       ];
@@ -228,7 +140,7 @@ class _MatchesPageState extends State<MatchesPage> {
       if (_mine.cups == null) {
         return ScenePage(
           title: 'Matches',
-          body: OpenSea(child: _mine.error == null ? const Blank.loading() : Blank(_mine.error!, retry: _mine.load)),
+          body: Beach(child: _mine.error == null ? const Blank.loading() : Blank(_mine.error!, retry: _mine.load)),
         );
       }
       final friendly = [..._mine.matches.where((m) => m['cup'] == null)], coming = _mine.toPlay;
@@ -239,18 +151,20 @@ class _MatchesPageState extends State<MatchesPage> {
         'To play': _part('To play', [
           if (_mine.error != null) Notice(_mine.error!, warn: true),
           ...way,
-          if (coming == null)
-            const Notice('The matches of your cups could not be loaded. Pull down to try again.', warn: true)
-          else if (way.isEmpty)
-            Nothing('Nothing to play', null, button: 'See the ways to play', go: () => Frame.of(context)?.go(Place.home)),
-          const QuickCard(),
+          if (coming == null) const Notice('The matches of your cups could not be loaded. Pull down to try again.', warn: true),
+          if (coming != null && way.isEmpty)
+            Nothing('Nothing to play', null, button: 'See the ways to play', go: () => Frame.of(context)?.go(Place.home))
+          else
+            const QuickCard(),
         ]),
         'Results': OpenSea(child: _results()),
         'Quick': _part('Quick', [
           for (final (i, m) in quick.indexed)
             QuickMatch(m, _leg(i, quick.length), main: i == 0 && Mine.isOn(m), now: _mine.scores[m['id']]),
-          if (quick.isEmpty) const Nothing('No quick match yet', null),
-          if (quick.length < 3) const QuickCard(),
+          if (quick.isEmpty)
+            Nothing('No quick match yet', null, button: 'Play a quick match', go: () => Frame.of(context)?.go(Place.quick))
+          else if (quick.length < 3)
+            const QuickCard(),
         ]),
       }, title: 'Matches');
     },
@@ -259,13 +173,21 @@ class _MatchesPageState extends State<MatchesPage> {
   Widget _part(String name, List<Widget> parts) => OpenSea(
     child: Pull(
       _mine.ask,
-      child: ListView.separated(
-        key: PageStorageKey(name),
-        padding: listed(context).copyWith(top: 16),
-        itemCount: parts.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 12),
-        itemBuilder: (_, i) => Arrive('matches $name', i, child: parts[i]),
-      ),
+      child: switch (parts.last) {
+        final Nothing nothing => EmptyList(
+          nothing,
+          rows: parts.sublist(0, parts.length - 1),
+          padding: listed(context).copyWith(top: 16),
+          gap: 12,
+        ),
+        _ => ListView.separated(
+          key: PageStorageKey(name),
+          padding: listed(context).copyWith(top: 16),
+          itemCount: parts.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
+          itemBuilder: (_, i) => Arrive('matches $name', i, child: parts[i]),
+        ),
+      },
     ),
   );
 }
@@ -278,18 +200,41 @@ class SeasonPart extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Listed('/v1/season', (context, answer) {
     final Json? season = answer['season'];
-    if (season == null) return const [Nothing('No season yet', 'Every saved team plays in it.', trophy: true)];
+    if (season == null) {
+      return [
+        Nothing(
+          'No season yet',
+          'Every saved team plays in it.',
+          trophy: true,
+          button: 'My team',
+          go: () => DefaultTabController.of(context).animateTo(2),
+        ),
+      ];
+    }
     final Json? champion = season['champion'], playoffs = season['playoffs'];
     return [
-      SandHead('Season ${season['number']}', aside: Text('${count(season['teams'], 'team')}, ${count(season['weeks'], 'week')}')),
-      if (champion != null)
-        SandRow(champion['name'], about: 'Champions', lead: Shirt(champion['jersey'], champion['emblem'], size: 56), own: true),
+      SandHead('Season ${season['number']}'),
+      RowCard([
+        SandRow(
+          '${count(season['teams'], 'team')}, ${count(season['weeks'], 'week')}',
+          about: champion == null ? 'Every saved team plays.' : null,
+          last: champion == null,
+        ),
+        if (champion != null)
+          SandRow(champion['name'], about: 'Champions', lead: Shirt(champion['jersey'], champion['emblem'], size: 56), last: true),
+      ]),
       for (final s in (season['stages'] as List).cast<Json>()) ...[
         SandHead('Stage ${s['stage']}', aside: Text('${count(s['groups'], 'group')}, ${s['on']} of ${s['teams']} go on')),
-        if ((s['drawn'] as List).isEmpty) const Text('Drawn when the stage before it ends.', style: sandText),
-        for (final g in (s['drawn'] as List).cast<Json>()) _Group(g),
+        RowCard([
+          if ((s['drawn'] as List).isEmpty)
+            const SandLine(last: true, child: Text('Drawn when the stage before it ends.', style: sandText)),
+          for (final g in (s['drawn'] as List).cast<Json>()) _Group(g),
+        ]),
       ],
-      if (playoffs != null) ...[const SandHead('Playoffs'), _Group(playoffs)],
+      if (playoffs != null) ...[
+        const SandHead('Playoffs'),
+        RowCard([_Group(playoffs)]),
+      ],
     ];
   });
 }
@@ -345,7 +290,7 @@ class _PoolPartState extends State<PoolPart> {
             child: session.pool.isEmpty
                 ? const Blank.loading()
                 : players.isEmpty
-                ? const Blank('No player matches. Check the name, or choose All.')
+                ? EmptyList(const Nothing('No player found', 'Check the name, or choose All.'), padding: listed(context).copyWith(top: 0))
                 : PinnedLists(key: ValueKey((_finder.by, _finder.kind)), bottom: listed(context).bottom, [
                     (
                       FigureHead('Players', columnsOf(names), count: players.length, size: 20, above: 12),

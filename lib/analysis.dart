@@ -201,21 +201,17 @@ class _Pitch extends StatelessWidget {
       if (spin['moved'] != null) ('Turn, cm', _one(spin['moved']), _one(spin['usualMoved'])),
       ('Bounce', percent(bounce['value']), percent(bounce['usual'])),
     ];
-    return _Part('How the pitch played', [
-      _Figures(Text('${pitches[pitch['pitch']]!.$1}, ${soils[pitch['soil']]!.$1.toLowerCase()} soil', style: _note), const [
-        'Match',
-        'Usual',
-      ], _note),
-      for (final (name, here, usual) in rows)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: _Figures(Text(name, style: bold), [here, usual], big(18)),
-        ),
+    return FigureTable('How the pitch played', _columns, [
+      for (final (name, here, usual) in rows) FigureRow(name, _columns, [here, usual], main: 0),
       const SizedBox(height: 10),
+      _Said('${pitches[pitch['pitch']]!.$1}, ${soils[pitch['soil']]!.$1.toLowerCase()} soil.'),
       for (final s in words.pitch(pitch)) _Said(s),
       Text('A bounce of 100% is that of an ordinary pitch.', style: _note),
+      const SizedBox(height: 8),
     ]);
   }
+
+  static const Columns _columns = [('Match', 56), ('Usual', 56)];
 }
 
 class _Better extends StatelessWidget {
@@ -247,7 +243,8 @@ class _Part extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [SandHead(title), ...children]);
+  Widget build(BuildContext context) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [SandHead(title), SandCard(children)]);
 }
 
 class _Said extends StatelessWidget {
@@ -304,13 +301,12 @@ class Analysis extends StatelessWidget {
               Fact('${s['runs']} from ${s['balls']}', (s['batters'] as List).map((id) => context.who(id as String)).join(' and ')),
           ]),
           if (_rows(one['phases']) case final phases when phases.isNotEmpty)
-            _Part('${team(one)} by phase', [
-              if (one['afterSix'] case final Json six)
-                Padding(padding: const EdgeInsets.only(bottom: 10), child: Fact('${six['runs']}/${six['wickets']}', 'after 6 overs')),
-              _Figures(Text('Phase', style: _note), const ['Score', 'Rate', 'Both'], _note),
+            FigureTable('${team(one)} by phase', _Phase.columns, [
               for (final p in phases) _Phase(p),
+              if (one['afterSix'] case final Json six) Fact('${six['runs']}/${six['wickets']}', 'after 6 overs'),
               const SizedBox(height: 10),
               Text('Both is the rate of both teams. Bowling is that of ${game.name(1 - (one['batting'] as int))}.', style: _note),
+              const SizedBox(height: 8),
             ]),
         ],
         if (found['better'] case final List better) _Better(words, better),
@@ -320,33 +316,11 @@ class Analysis extends StatelessWidget {
   }
 }
 
-/// A name and a few figures.
-class _Figures extends StatelessWidget {
-  const _Figures(this.name, this.figures, this.style);
-  final Widget name;
-  final List<String> figures;
-  final TextStyle style;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(child: name),
-      for (final f in figures)
-        SizedBox(
-          width: 52,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerRight,
-            child: Text(f, style: style),
-          ),
-        ),
-    ],
-  );
-}
-
 class _Phase extends StatelessWidget {
   const _Phase(this.phase);
   final Json phase;
+
+  static const Columns columns = [('Score', 62), ('Rate', 46), ('Both', 46)];
 
   /// Overs count from 0, and a Power Surge leaves holes: "1 to 4, 7 to 8".
   static String _overs(List<int> overs) {
@@ -373,24 +347,25 @@ class _Phase extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     String rate(String what) => (phase[what] as num).toStringAsFixed(1);
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
+    return CustomPaint(
+      foregroundPainter: const SandRule(),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 6,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Figures(Text(phase['surge'] == true ? 'Powerplay and Power Surge' : _phases[phase['phase']], style: bold), [
-            '${phase['runs']}/${phase['wickets']}',
-            rate('rate'),
-            rate('average'),
-          ], big(18)),
-          Text(
-            '${_overs((phase['overs'] as List).cast())}${phase['needed'] == null ? '' : ', ${rate('needed')} an over needed'}',
-            style: _note,
+          FigureRow(
+            phase['surge'] == true ? 'Powerplay and Power Surge' : _phases[phase['phase']],
+            columns,
+            ['${phase['runs']}/${phase['wickets']}', rate('rate'), rate('average')],
+            main: 0,
+            about: '${_overs((phase['overs'] as List).cast())}${phase['needed'] == null ? '' : ', ${rate('needed')} an over needed'}',
+            lines: 2,
+            last: true,
           ),
           if (phase['plans'] case final Json plans)
             Text('Bat: ${_plans(plans['bat'], (n) => batting[n])}. Ball: ${_plans(plans['bowl'], _bowled)}.', style: _note),
+          const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 6, children: [?_verdict('Batting', phase['batting']), ?_verdict('Bowling', phase['bowling'])]),
+          const SizedBox(height: 10),
         ],
       ),
     );
@@ -417,15 +392,20 @@ class _MatchUpsState extends State<_MatchUps> {
     };
     if (batters.isEmpty) return const SizedBox.shrink();
     final (at, batter) = _chosen ?? batters.keys.first;
-    return _Part('Batter against bowler', [
-      Pick<(int, String)>((at, batter), batters, (chosen) => setState(() => _chosen = chosen)),
-      const FigureHead('Bowlers', _columns),
-      for (final m in _rows(widget.innings[at]['matchUps']))
-        if (m['batter'] == batter)
-          FigureLine(m['bowler'], null, [
-            for (final what in ['runs', 'balls', 'dots', 'fours', 'sixes', 'outs']) '${m[what]}',
-          ], _columns),
-    ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SandHead('Batter against bowler'),
+        Pick<(int, String)>((at, batter), batters, (chosen) => setState(() => _chosen = chosen)),
+        FigureTable('Bowlers', _columns, [
+          for (final m in _rows(widget.innings[at]['matchUps']))
+            if (m['batter'] == batter)
+              FigureLine(m['bowler'], null, [
+                for (final what in ['runs', 'balls', 'dots', 'fours', 'sixes', 'outs']) '${m[what]}',
+              ], _columns),
+        ]),
+      ],
+    );
   }
 
   static const Columns _columns = [('Runs', 40), ('Balls', 40), ('Dots', 36), ('4s', 26), ('6s', 26), ('Out', 34)];

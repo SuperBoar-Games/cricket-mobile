@@ -62,6 +62,9 @@ class MatchRoom extends ChangeNotifier implements Watcher {
   /// Why the match cannot be shown.
   String? error;
 
+  /// Whether that stays so.
+  bool gone = false;
+
   /// What was shown so far, oldest first; the start is missing until [history] was asked for.
   final events = <Event>[];
   bool whole = false;
@@ -100,6 +103,7 @@ class MatchRoom extends ChangeNotifier implements Watcher {
         judge();
       case 'error':
         error = message['error']['message'];
+        gone = Watcher.lasting(message);
         notifyListeners();
     }
   }
@@ -348,7 +352,7 @@ class MatchRoom extends ChangeNotifier implements Watcher {
       try {
         await _send(kind, more);
       } on Refused catch (e) {
-        if (e.code != 'moved_on' || kind != 'orders' || _gone) rethrow;
+        if (e.code != 'moved_on' || !const {'orders', 'finish', 'back'}.contains(kind) || _gone) rethrow;
         await _send(kind, more, e.current?['turn']);
       }
     } finally {

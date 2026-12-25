@@ -34,6 +34,9 @@ class FixturePage extends StatelessWidget {
         title: f == null ? 'Match' : stageText(f),
         body: Beach(child: blank),
       );
+      if (room.error case final error?) {
+        return around(Blank.failed(error, gone: room.gone, again: () => room.link.catchUp(room)));
+      }
       return f == null
           ? around(const Blank.broken('This match is gone. The fixtures have changed.'))
           : Fetch(
@@ -116,7 +119,7 @@ class FixturePage extends StatelessWidget {
           ],
           if (open && p.can('chooseStrip')) ..._strip(context, p),
           if (own != null && f.result == null) ..._team(context, p),
-          if (open) ...[_Weather(p), if (!p.can('chooseStrip')) ..._strip(context, p)],
+          if (open) ...[Outlook(p.forecast, p.ground), if (!p.can('chooseStrip')) ..._strip(context, p)],
           if (f.result == null)
             for (final c in p.teams) _Side(room, c),
         ],
@@ -180,47 +183,55 @@ class FixturePage extends StatelessWidget {
             ? const Judged('Draft')
             : const Judged('Not picked'),
       ),
-      Text(
-        p.saved != null
-            ? 'It plays even when you are not there.${jsonEncode(p.draft) == jsonEncode(p.saved) ? '' : ' You have changes that are not saved yet.'}'
-            : 'Without a saved team the computer picks for you.',
-        style: sandText,
-      ),
-      for (final s in p.swaps)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Notice('${pool[s['in']]?.name ?? ''} comes in for ${pool[s['out']]?.name ?? ''}. ${s['text']}', warn: true),
+      SandCard([
+        Text(
+          p.saved != null
+              ? 'It plays even when you are not there.${jsonEncode(p.draft) == jsonEncode(p.saved) ? '' : ' You have changes that are not saved yet.'}'
+              : 'Without a saved team the computer picks for you.',
+          style: sandText,
         ),
-      const SizedBox(height: 10),
-      FilledButton(
-        onPressed: p.can('saveTeam') ? () => open<void>(context, TeamSheetPage.fixture(room, p)) : null,
-        child: Text(p.saved == null && p.draft == null ? 'Pick your XI' : 'Open your team'),
-      ),
-      if (p.why('saveTeam') case final why? when !p.can('saveTeam'))
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(why, style: sandText),
+        for (final s in p.swaps)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Notice('${pool[s['in']]?.name ?? ''} comes in for ${pool[s['out']]?.name ?? ''}. ${s['text']}', warn: true),
+          ),
+        const SizedBox(height: 10),
+        FilledButton(
+          onPressed: p.can('saveTeam') ? () => open<void>(context, TeamSheetPage.fixture(room, p)) : null,
+          child: Text(p.saved == null && p.draft == null ? 'Pick your XI' : 'Open your team'),
         ),
+        if (p.why('saveTeam') case final why? when !p.can('saveTeam'))
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(why, style: sandText),
+          ),
+      ]),
     ];
   }
 
   List<Widget> _strip(BuildContext context, Preparation p) {
     final r = p.report, chosen = p.ground.strips.where((s) => s.id == r?['strip']).firstOrNull;
-    if (chosen != null) return [const SizedBox(height: 20), StripCard(p.ground, chosen)];
+    if (chosen != null) return [StripCard(p.ground, chosen)];
     if (p.can('chooseStrip')) {
       return [
-        const SandHead('You are at home'),
-        const Text('Choose the strip before you save a team. Afterwards you cannot.', style: sandText),
-        const SizedBox(height: 10),
-        FilledButton(onPressed: () => open<void>(context, _Strips(room, id)), child: const Text('Choose the strip')),
+        SandPart('You are at home', [
+          const Text('Choose the strip before you save a team. Afterwards you cannot.', style: sandText),
+          const SizedBox(height: 10),
+          FilledButton(onPressed: () => open<void>(context, _Strips(room, id)), child: const Text('Choose the strip')),
+        ]),
       ];
     }
     final (name, about) = pitches[p.fixture.pitch]!;
+    final why = r != null
+        ? null
+        : p.fixture.host == p.team
+        ? p.why('chooseStrip')
+        : 'The home side has not chosen the strip yet.';
     return [
-      SandHead(r == null ? name : 'The tournament’s own ground'),
-      Text(about, style: sandText),
-      if (r == null)
-        Text(p.fixture.host == p.team ? p.why('chooseStrip') ?? '' : 'The home side has not chosen the strip yet.', style: sandText),
+      SandPart(r == null ? name : 'The tournament’s own ground', [
+        Text(about, style: sandText),
+        if (why != null) Text(why, style: sandText),
+      ]),
     ];
   }
 }
@@ -240,76 +251,26 @@ class _Strips extends StatelessWidget {
           Fetch('/v1/cups/${room.id}/fixtures/$id', version: room.version, around: (blank) => Beach(child: blank), (context, answer, _) {
             final p = Preparation(answer);
             return SandList('strips', [
-              const Text('Each home match wears the strip it is played on, and that strip then rests.', style: sandText),
+              const SizedBox(height: 8),
+              const SandCard([Text('Each home match wears the strip it is played on, and that strip then rests.', style: sandText)]),
               for (final s in p.ground.strips)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: StripCard(
-                    p.ground,
-                    s,
-                    end: Go(
-                      'Use this strip',
-                      s.usable && p.can('chooseStrip')
-                          ? () async {
-                              if (await useStrip(context, room, id, s) && context.mounted) Navigator.pop(context);
-                            }
-                          : null,
-                      primary: false,
-                    ),
+                StripCard(
+                  p.ground,
+                  s,
+                  end: Go(
+                    'Use this strip',
+                    s.usable && p.can('chooseStrip')
+                        ? () async {
+                            if (await useStrip(context, room, id, s) && context.mounted) Navigator.pop(context);
+                          }
+                        : null,
+                    primary: false,
                   ),
                 ),
             ]);
           }),
     ),
   );
-}
-
-class _Weather extends StatelessWidget {
-  const _Weather(this.p);
-  final Preparation p;
-
-  static const _compass = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-
-  @override
-  Widget build(BuildContext context) {
-    final w = p.forecast;
-    final num cloud = w['cloud'], wind = w['windSpeed'];
-    String percent(String key) => '${((w[key] as num) * 100).round()}%';
-    final sky = w['raining']
-        ? 'Light rain'
-        : cloud > 0.7
-        ? 'Cloudy'
-        : cloud > 0.3
-        ? 'Some cloud'
-        : 'Clear';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SandHead('$sky, ${(w['temperature'] as num).round()}°C'),
-        Grid(
-          columns: largeText(context) ? 2 : 3,
-          gap: 12,
-          children: [
-            for (final (name, value) in [
-              ('Wind', wind < 0.8 ? 'Still' : '${(wind * 3.6).round()} km/h ${_compass[((w['windTowards'] as num) / 45).round() % 8]}'),
-              ('Rain chance', percent('rainChance')),
-              ('Dew chance', percent('dewChance')),
-              ('Humidity', percent('humidity')),
-              ...groundFacts(p.ground),
-            ])
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(value, style: big(20)),
-                  Text(name, style: sandText.copyWith(fontSize: 13)),
-                ],
-              ),
-          ],
-        ),
-        const WeatherCredit(),
-      ],
-    );
-  }
 }
 
 /// How a team is: its mood, and who is hurt or tired.
@@ -330,26 +291,31 @@ class _Side extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SandHead(team?.name ?? '', aside: Text('Morale: ${side.morale.toLowerCase()}')),
-        if (side.lifts.isNotEmpty) Text(side.lifts.join(', '), style: sandText),
-        SandMore(
-          'Fitness and form',
-          about: hurt == 0 ? 'Nobody is hurt' : count(hurt, 'injury', 'injuries'),
-          name: 'fitness ${side.team}',
-          last: true,
-          [
-            const FigureHead('', _fit, above: 0),
-            for (final c in players)
-              if (pool[c.player] case final player?)
-                PlayerRow(
-                  player,
-                  columns: _fit,
-                  cells: ['${c.fitness.round()}%'],
-                  about: '${c.band}, ${(c.injury ?? c.form).toLowerCase()}',
-                  tags: [if (c.injury != null) const Tag('Hurt', color: Tone.dangerFill)],
-                  lines: 2,
-                ),
-          ],
-        ),
+        SandCard([
+          if (side.lifts.isNotEmpty) Text(side.lifts.join(', '), style: sandText),
+          SandMore(
+            'Fitness and form',
+            about: hurt == 0 ? 'Nobody is hurt' : count(hurt, 'injury', 'injuries'),
+            name: 'fitness ${side.team}',
+            last: true,
+            [
+              const FigureHead('', _fit, above: 0, inset: 0),
+              for (final c in players)
+                if (pool[c.player] case final player?)
+                  LastRow(
+                    c == players.last,
+                    child: PlayerRow(
+                      player,
+                      columns: _fit,
+                      cells: ['${c.fitness.round()}%'],
+                      about: '${c.band}, ${(c.injury ?? c.form).toLowerCase()}',
+                      tags: [if (c.injury != null) const Tag('Hurt', color: Tone.dangerFill)],
+                      lines: 2,
+                    ),
+                  ),
+            ],
+          ),
+        ]),
       ],
     );
   }

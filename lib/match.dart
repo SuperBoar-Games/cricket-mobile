@@ -9,8 +9,10 @@ import 'compare.dart';
 import 'countdown.dart';
 import 'friendly.dart';
 import 'game.dart';
+import 'ground.dart';
 import 'link.dart';
 import 'live.dart';
+import 'live_facts.dart';
 import 'match_room.dart';
 import 'models.dart';
 import 'motion.dart';
@@ -72,7 +74,8 @@ class _MatchPageState extends State<MatchPage> {
         title: 'Match',
         body: Beach(child: blank),
       );
-      if (_room.error case final error?) return only(Blank.broken(error));
+      if (_room.error case final error? when _room.gone) return only(Blank.broken(error));
+      if (_room.error case final error? when !_room.loaded) return only(Blank(error, retry: () => _session.link.catchUp(_room)));
       if (!_room.loaded) return only(const Blank.loading());
       final g = _room.game, known = _session.players;
       if (g.cup case final cup? when widget.code == null && known.isNotEmpty && !g.teams.every((t) => t.squad.every(known.containsKey))) {
@@ -114,7 +117,7 @@ class _MatchPageState extends State<MatchPage> {
         title: g.name(batting),
         about: 'Against ${g.name(1 - batting)}',
         bar: g.you == null || g.play == null ? null : Orders(_room),
-        foot: const _Foot(),
+        foot: const ColoredBox(color: Shade.sand),
         body: Builder(builder: (context) => _live(context, g, parts)),
       ),
     );
@@ -125,7 +128,7 @@ class _MatchPageState extends State<MatchPage> {
     final top = MediaQuery.paddingOf(context).top, score = scoreHeight(context), carded = g.you != null && g.play != null;
     final away = [
       for (final (i, on) in g.assistant.indexed)
-        if (on) g.name(i),
+        if (on && !(i == g.own && g.you!.may('back'))) g.name(i),
     ];
     return Stack(
       fit: StackFit.expand,
@@ -235,10 +238,21 @@ class _MatchPageState extends State<MatchPage> {
                 'invited' => _invited(g),
                 'toss' => _toss(g),
                 'teams' => _teams(g),
-                _ => [_Say('This match was closed', g.reason ?? 'Either of you can send a new invitation.')],
+                _ => [
+                  Nothing(
+                    'This match was closed',
+                    g.reason,
+                    button: g.cup == null ? 'New quick match' : null,
+                    go: () => Navigator.pushReplacement(context, Turn<void>((_) => const QuickPage())),
+                  ),
+                ],
               },
             ),
           ),
+          if (g.day case final day? when const {'invited', 'toss', 'teams'}.contains(g.status)) ...[
+            MatchFacts(g),
+            Outlook(day['forecast'], Ground({'shape': day['ground']})),
+          ],
           if (may('withdraw') && g.status != 'invited') ...[const SizedBox(height: 18), Go('Cancel match', _leave, primary: false)],
         ],
       ),
@@ -342,23 +356,10 @@ class _MatchPageState extends State<MatchPage> {
         chose ?? '',
       ),
       if (you?.may('sheet') ?? false)
-        Center(
-          child: FilledButton(style: Around.of(context).second, onPressed: () => _change(g, you!), child: const Text('Change team')),
-        ),
+        FilledButton(style: secondOnSand, onPressed: () => _change(g, you!), child: const Text('Change team')),
       if (eleven.isNotEmpty) _Eleven(eleven, you!.sheet!['leaders'] ?? const <String, dynamic>{}),
     ];
   }
-}
-
-/// Below and behind the card at the foot: the sea where the match is live, and sand on the other parts.
-class _Foot extends StatelessWidget {
-  const _Foot();
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: DefaultTabController.of(context).animation!.drive(const Near(0)).drive(Tween(begin: 1, end: 0)),
-    child: const ColoredBox(color: Shade.sand),
-  );
 }
 
 class _Offline extends StatelessWidget {
@@ -430,17 +431,19 @@ class Opponents extends StatelessWidget {
     Widget side(int i) {
       final (:name, :about, :mark) = sides[i];
       final align = i == 0 ? TextAlign.start : TextAlign.end;
+      // Larger letters would break within a word.
+      final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: between == null ? 1.6 : 1.4);
       return Expanded(
         child: Column(
           crossAxisAlignment: i == 0 ? CrossAxisAlignment.start : CrossAxisAlignment.end,
           spacing: 2,
           children: [
-            // Larger letters would break within a word.
-            Text(name, textAlign: align, textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6), style: big(20)),
+            Text(name, textAlign: align, textScaler: scaler, style: big(20)),
             if (about.isNotEmpty)
               Text(
                 about,
                 textAlign: align,
+                textScaler: scaler,
                 style: sandText.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
               ),
             if (mark != null) Padding(padding: const EdgeInsets.only(top: 4), child: mark),
@@ -465,25 +468,21 @@ class _Eleven extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pool = context.session.players;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        FigureHead('Batting order', columnsOf(atBat)),
-        for (final (i, id) in ids.indexed)
-          if (pool[id] case final p?)
-            PlannedRow(
-              p,
-              i,
-              last: false,
-              about: [
-                if (leaders['captain'] == id) 'Captain',
-                if (leaders['vice'] == id) 'Vice-captain',
-                if (leaders['keeper'] == id) 'Keeper',
-                if (!leaders.containsValue(id)) p.nation,
-              ].join(', '),
-            ),
-      ],
-    );
+    return FigureTable('Batting order', columnsOf(atBat), [
+      for (final (i, id) in ids.indexed)
+        if (pool[id] case final p?)
+          PlannedRow(
+            p,
+            i,
+            last: false,
+            about: [
+              if (leaders['captain'] == id) 'Captain',
+              if (leaders['vice'] == id) 'Vice-captain',
+              if (leaders['keeper'] == id) 'Keeper',
+              if (!leaders.containsValue(id)) p.nation,
+            ].join(', '),
+          ),
+    ]);
   }
 }
 

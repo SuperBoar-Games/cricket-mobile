@@ -5,17 +5,23 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'api.dart' show Refused;
+import 'cup_matches.dart' show NextMatch, byTime;
+import 'fixtures.dart' show MatchRow;
 import 'link.dart';
 import 'match.dart';
 import 'models.dart';
-import 'pages.dart' show Nothing;
+import 'room.dart';
 import 'scene.dart';
 import 'session.dart';
 import 'widgets.dart';
 
 class WatchPage extends StatefulWidget {
-  const WatchPage(this.code, {super.key});
+  const WatchPage(this.code, {super.key, @visibleForTesting this.link});
   final String code;
+
+  /// In place of a connection of its own.
+  final Link? link;
 
   @override
   State<WatchPage> createState() => _WatchPageState();
@@ -24,8 +30,12 @@ class WatchPage extends StatefulWidget {
 class _WatchPageState extends State<WatchPage> {
   late final Session _session = context.session;
   Link? _link;
+
+  /// The cup itself comes over the connection of the link, as a spectator may see it.
+  Room? _room;
   Json? _cup;
   String? _error;
+  bool _gone = false;
 
   String get _key => 'cup=${_cup!['cup']}&code=${widget.code}';
 
@@ -39,8 +49,16 @@ class _WatchPageState extends State<WatchPage> {
     try {
       await _ask();
     } on Exception catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      _fail('$e', gone: e is Refused && e.gone);
     }
+  }
+
+  void _fail(String error, {required bool gone}) {
+    if (!mounted) return;
+    setState(() {
+      _error = error;
+      _gone = gone;
+    });
   }
 
   Future<void> _ask() async {
@@ -50,52 +68,62 @@ class _WatchPageState extends State<WatchPage> {
     await _session.watchPlayers('/v1/watch/players?$_key');
     if (!mounted) return;
     final base = _session.api.base;
-    _link ??= Link(
-      dial: () => WebSocket.connect('${base.replace(scheme: base.scheme == 'https' ? 'wss' : 'ws', path: '/v1/watch/live', query: _key)}'),
-      onEnded: () => mounted ? setState(() => _error = 'This link no longer works. Ask the organiser for the new one.') : null,
-    )..open();
+    final link = _link ??=
+        widget.link ??
+        (Link(
+          dial: () =>
+              WebSocket.connect('${base.replace(scheme: base.scheme == 'https' ? 'wss' : 'ws', path: '/v1/watch/live', query: _key)}'),
+          onEnded: () => _fail('This link no longer works. Ask the organiser for the new one.', gone: true),
+        )..open());
+    if (_room case final room?) {
+      link.catchUp(room);
+    } else {
+      _room = Room(_session.api, link, cup['cup'], code: widget.code, me: 0);
+    }
     setState(() => _error = null);
   }
 
   @override
   void dispose() {
+    _room?.dispose();
     _link?.dispose();
     super.dispose();
   }
 
-  Future<void> _open(int match) async {
-    await open<void>(context, MatchPage(match, link: _link, code: widget.code, cup: _cup!['cup']));
-    if (mounted) await _load();
+  void _open(int match) => open<void>(context, MatchPage(match, link: _link, code: widget.code, cup: _cup!['cup'])).ignore();
+
+  List<Widget> _matches(Room room) {
+    final all = [...room.cup.fixtures.where((f) => f.match != null)]..sort(byTime);
+    final live = [...all.where((f) => f.result == null && f.startedAt != null)], over = [...all.reversed.where((f) => f.result != null)];
+    Widget card(List<Fixture> matches) => SandCard([for (final f in matches) MatchRow(room, f, watch: _open, last: f == matches.last)]);
+    return [
+      const SizedBox(height: 8),
+      if (live.isNotEmpty) NextMatch(room, live.first, watch: _open),
+      if (live.length > 1) ...[const SandHead('Also being played'), card(live.sublist(1))],
+      if (over.isNotEmpty) ...[const SandHead('Results'), card(over)],
+      if (live.isEmpty && over.isEmpty) const Nothing('No match has started yet', null),
+    ];
   }
 
   @override
-  Widget build(BuildContext context) {
-    final matches = ((_cup?['matches'] as List?) ?? const []).cast<Json>();
-    return ScenePage(
-      title: _cup?['name'] ?? '',
-      actions: const [],
-      body: _error != null
-          ? Beach(child: Blank(_error!, retry: _load))
-          : _link == null
-          ? const Beach(child: Blank.loading())
-          : SandList('watch', refresh: _ask, [
-              const SizedBox(height: 8),
-              if (matches.isEmpty)
-                const Nothing('No match has started yet', null)
-              else
-                SandCard([
-                  for (final m in matches)
-                    if (m['live'] ? const Tag('Live', color: Shade.dark, ink: Shade.gold) : const Text('Over', style: sandText)
-                        case final Widget state)
-                      SandRow(
-                        '${m['home']} v ${m['away']}',
-                        more: largeText(context) ? state : null,
-                        end: largeText(context) ? null : state,
-                        onTap: () => _open(m['match']),
-                        last: m == matches.last,
-                      ),
-                ]),
-            ]),
-    );
-  }
+  Widget build(BuildContext context) => ScenePage(
+    title: _cup?['name'] ?? 'Watch a cup',
+    actions: const [],
+    body: _error != null
+        ? Beach(
+            child: Blank.failed(_error!, gone: _gone, again: _load),
+          )
+        : _room == null
+        ? const Beach(child: Blank.loading())
+        : ListenableBuilder(
+            listenable: _room!,
+            builder: (context, _) {
+              final room = _room!;
+              if (room.loaded) return SandList('watch', refresh: _ask, _matches(room));
+              return Beach(
+                child: room.error == null ? const Blank.loading() : Blank.failed(room.error!, gone: room.gone, again: _load),
+              );
+            },
+          ),
+  );
 }

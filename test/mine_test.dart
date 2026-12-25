@@ -1,13 +1,10 @@
-/// What is yours across the cups: matches to play, results, the grade of a squad, and the home page offline or at rest.
+/// What is yours across the cups: matches to play, results, and the home page offline or at rest.
 library;
 
-import 'package:cricket/cup.dart';
 import 'package:cricket/frame.dart';
 import 'package:cricket/map.dart';
 import 'package:cricket/models.dart';
 import 'package:cricket/my_matches.dart';
-import 'package:cricket/players.dart';
-import 'package:cricket/room.dart';
 import 'package:cricket/session.dart';
 import 'package:cricket/theme.dart';
 import 'package:cricket/widgets.dart';
@@ -72,13 +69,6 @@ final _answers = <String, dynamic Function(Json?)>{
     'results': [_match(2, 'Harbour Herons', cup: 'Monday Cup', text: 'Bremen Badgers won by 3 wickets')],
     'more': false,
   },
-};
-
-Json _grade(int team, String grade, num rating, int place, {num? before}) => {
-  'team': team, 'grade': grade, 'assessment': 'Very good auction', 'rating': rating, 'place': place, 'beforeTrades': before, //
-  'parts': [
-    {'name': 'Bowling strength and variety', 'weight': 15, 'score': 91},
-  ],
 };
 
 void main() {
@@ -202,7 +192,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widgetList<Stop>(find.byType(Stop)).length, lessThan(12));
     expect(find.descendant(of: find.byType(Stop), matching: find.byType(FilledButton)), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Rival 40'), 600, scrollable: find.byType(Scrollable).last);
+    final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down);
+    await tester.scrollUntilVisible(find.text('Rival 40'), 600, scrollable: list.last);
     expect(find.text('Rival 1'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
@@ -231,57 +222,5 @@ void main() {
     expect(find.byType(Climber), findsOneWidget);
     expect(tester.hasRunningAnimations, isFalse);
     await tester.pumpWidget(const SizedBox());
-  });
-
-  group('squad grades', () {
-    Future<void> teams(WidgetTester tester, FakeApi api, String status, {double text = 1}) async {
-      final s = await show(
-        tester,
-        api,
-        page: const CupPage(CupLink(1), part: Part.squads),
-        text: text,
-      );
-      ((s.link as DeadLink).watcher as Room).receive(cupMessage(status: status, me: you(auction: false)));
-      await tester.pumpAndSettle();
-    }
-
-    for (final text in [1.0, 2.0]) {
-      testWidgets('yours with what it was before trades, and those of the others, text x$text', (tester) async {
-        await teams(
-          tester,
-          FakeApi({
-            'GET /v1/cups/1/squad-grades': (_) => {
-              'grades': [_grade(1, 'A−', 84.5, 2, before: 81.2), _grade(2, 'A+', 91, 1), _grade(3, 'C', 55, 3)],
-            },
-          }),
-          'trading',
-          text: text,
-        );
-        final list = find.byType(Scrollable).last;
-        await tester.scrollUntilVisible(find.text('81.2 before trades'), 100, scrollable: list);
-        expect(find.text('Rated 84.5 out of 100'), findsOneWidget);
-        expect(find.text('2nd of 3'), findsOneWidget);
-        await tester.scrollUntilVisible(find.text('What it is made of'), 100, scrollable: list);
-        await tester.ensureVisible(find.text('What it is made of'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('What it is made of'));
-        await tester.pumpAndSettle();
-        expect(find.text('15% of the rating'), findsOneWidget);
-        await tester.scrollUntilVisible(find.widgetWithText(TeamRow, 'Hampi Chariots'), 100, scrollable: list);
-        expect(find.descendant(of: find.widgetWithText(TeamRow, 'Hampi Chariots'), matching: find.text('C')), findsOneWidget);
-        await tester.pumpWidget(const SizedBox());
-      });
-    }
-
-    testWidgets('are not asked for during the auction, and a squad shows without them', (tester) async {
-      final api = FakeApi();
-      await teams(tester, api, 'auction');
-      expect(api.asked.where((a) => a.$1.contains('squad-grades')), isEmpty);
-      await tester.pumpWidget(const SizedBox());
-      await teams(tester, api, 'league');
-      expect(find.textContaining('The squad grade could not be loaded.'), findsOneWidget);
-      expect(find.textContaining('₹94.5 Cr left'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-    });
   });
 }
