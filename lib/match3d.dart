@@ -44,7 +44,7 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _room.film.addListener(_send);
+    _room.shown.addListener(_send);
     _channel.setMethodCallHandler(_said);
   }
 
@@ -136,7 +136,7 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
   }
 
   void _send() {
-    final film = _room.film.value;
+    final film = _room.shown.value;
     if (film == null || _texture == null || _covered) return;
     final now = _room.link.now, lasts = (film.event.at + film.event.takes - now) / 1000 + 1.5;
     _call('ball', {
@@ -151,7 +151,7 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _room.film.removeListener(_send);
+    _room.shown.removeListener(_send);
     _start?.cancel();
     _resize?.cancel();
     if (_texture != null) _call('close');
@@ -210,8 +210,6 @@ Float32List numbersOf(Film film, Game game, Session session) {
     fields = (name: fields.name, base: fields.trim, trim: fields.base, text: fields.text, cuff: fields.cuff);
   }
   List<double> colour(int c) => [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255];
-  // Play goes on into the evening, about four minutes an over; in quarters, as new light means a stadium painted anew
-  final hour = (((day?['start'] as num? ?? 19.5) + (b.over + (game.play?.cards.length ?? 1) * 20 - 20) * 4 / 60) * 4).round() / 4;
   final rope = day == null ? const <num>[] : game.edge;
   final numbers = [
     flag(session.players[b.batter]?.leftHanded ?? false),
@@ -230,7 +228,7 @@ Float32List numbersOf(Film film, Game game, Session session) {
     for (final key in const ['exitSpeed', 'exitElevation', 'carry', 'peak', 'endX', 'endY', 'end', 'dead']) t(key),
     (film.settles - film.runUp) / 1000 / film.pace,
     for (final c in [bats.base, bats.trim, fields.base, fields.trim]) ...colour(c),
-    hour.toDouble(),
+    game.hourIn(b.over),
     (sky?['cloud'] as num? ?? 0.2).toDouble(),
     flag(sky?['raining'] == true),
     at(_pitches, day?['pitch']),

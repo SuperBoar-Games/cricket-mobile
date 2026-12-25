@@ -7,12 +7,16 @@ import 'dart:math';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'figures.dart';
 import 'game.dart';
 import 'kit.dart';
+import 'live.dart';
 import 'match_room.dart';
 import 'oval.dart';
+import 'places.dart';
 import 'session.dart';
 import 'theme.dart';
+import 'turf.dart';
 
 /// A native 3D view of the same balls goes here. It gets the room and the flat view, which it shows until it can draw and
 /// whenever it cannot; no score, clock or choice waits for it.
@@ -28,341 +32,316 @@ class BallView extends StatefulWidget {
 
 class _BallViewState extends State<BallView> with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker((_) => _tick());
-  late final _ovals = [Oval(widget.room.game.edge, false), Oval(widget.room.game.edge, true)];
   final _now = ValueNotifier(0);
-  _Stage? _stage;
+  _Show? _show;
   bool _calm = false;
+  double _pixels = 1;
+
+  /// Painted once for a light and an end; the end changes with every over.
+  final _grounds = <Object, Outfield>{};
+  final _words = Words();
 
   MatchRoom get _room => widget.room;
 
   @override
   void initState() {
     super.initState();
-    _room.film.addListener(_take);
+    _room.shown.addListener(_take);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _calm = MediaQuery.disableAnimationsOf(context);
+    _pixels = MediaQuery.devicePixelRatioOf(context);
+    _words.scaler = MediaQuery.textScalerOf(context);
     _take();
   }
 
   void _take() {
-    final film = _room.film.value;
-    if (film == null) return;
-    final ball = film.event.ball!;
-    final last = _stage;
-    if (last?.film != film) {
-      _heard = film.seconds(_room.link.now);
-      _sounds = _soundsOf(film, _room.game.play?.side(1 - ball.batting)['keeper'], _room.game.own);
+    final film = _room.shown.value, last = _show, session = context.session;
+    final ball = film?.event.ball, now = _room.link.now;
+    if (last != null && last.film == film && last.played?.scene.calm == _calm) return;
+    final ground = _groundIn(ball?.over ?? 0), side = ball?.batting ?? 0, teams = _room.game.teams;
+    final String? keeper = _room.game.play?.side(1 - side)['keeper'];
+    final played = film == null || ball == null
+        ? null
+        : Played(
+            Scene(
+              ball,
+              starts: film.seconds(film.event.at),
+              settles: film.seconds(film.event.at + film.settles),
+              ends: film.seconds(film.event.at + film.event.takes),
+              wide: ground.whole,
+              keeper: keeper,
+              leftHanded: session.players[ball.batter]?.leftHanded ?? false,
+              spins: session.players[ball.bowler]?.spins ?? ball.track('speed') < 27,
+              calm: _calm,
+            ),
+          );
+    if (film != null && played != null && last?.film != film) {
+      _heard = film.seconds(now);
+      _sounds = _soundsOf(film, played, keeper, _room.game.own);
     }
+    int skin(String id) => [for (final t in teams) ?t.j['styles']?[id]?['look']?['skin'] as int?].firstOrNull ?? 4;
     setState(() {
-      _stage = _Stage(
+      _show = _Show(
+        ground,
+        Wardrobe(
+          jerseys[teams[side].jersey] ?? jerseys['rhinos']!,
+          jerseys[teams[1 - side].jersey] ?? jerseys['nomads']!,
+          ground.light,
+          skin,
+        ),
         film,
-        _ovals[ball.over % 2],
-        mirrored: context.session.players[ball.batter]?.leftHanded ?? false,
-        calm: _calm,
-        kit: jerseys[_room.game.teams[ball.batting].jersey] ?? jerseys['rhinos']!,
-        from: last?.film == film ? last!.from : last?.look(_room.link.now),
+        played,
       );
     });
     if (!_ticker.isActive) _ticker.start();
     _tick();
   }
 
+  Outfield _groundIn(int over) {
+    final game = _room.game, day = game.day, sky = day?['forecast'], conditions = game.play?.j['conditions'];
+    final num cloud = sky?['cloud'] ?? 0.2, worn = conditions?['wear'] ?? 0;
+    // In tenths, as new wear means a ground painted anew.
+    final hour = game.hourIn(over), rain = sky?['raining'] == true, far = over.isOdd, wear = (worn * 10).round() / 10;
+    final key = (hour, cloud, rain, far, wear);
+    final ground =
+        _grounds.remove(key) ??
+        Outfield(
+          game.edge,
+          Daylight(hour, cloud, rain, far: far),
+          far: far,
+          pitch: day?['pitch'] ?? 'flat',
+          soil: day?['soil'] ?? 'mixed',
+          wear: wear,
+        );
+    _grounds[key] = ground;
+    if (_grounds.length > 2) _grounds.remove(_grounds.keys.first)!.dispose();
+    return ground;
+  }
+
   void _tick() {
-    final now = _room.link.now, film = _room.film.value;
+    final now = _room.link.now, film = _show?.film, played = _show?.played;
     _now.value = now;
-    if (film == null) return _ticker.stop();
+    if (film == null || played == null) return _ticker.stop();
     final t = film.seconds(now);
     for (final (at, sound) in _sounds) {
       // What passed while the page was away is not played afterwards.
       if (at > _heard && at <= t && t - at < 0.3) context.session.play(sound);
     }
     _heard = t;
-    if (now > film.event.at + film.event.takes) _ticker.stop();
+    if (now > film.event.at + film.event.takes && (_calm || t > played.rests)) _ticker.stop();
   }
 
   /// How far into the ball its [_sounds] were played, in the seconds of the film.
   double _heard = 0;
   var _sounds = const <(double, String)>[];
 
-  static List<(double, String)> _soundsOf(Film film, Object? keeper, int? own) {
-    final b = film.event.ball!, hit = Film.hit(b), there = hit + max(0.15, b.track('end'));
-    final touched = b.contact == 'bat' || b.contact == 'edge', bowled = b.out?['how'] == 'bowled';
+  static List<(double, String)> _soundsOf(Film film, Played p, Object? keeper, int? own) {
+    final b = film.event.ball!, bowled = b.out?['how'] == 'bowled';
     return [
-      if (_Stage.bounce(b) case final at?) (at, 'pitch'),
-      if (touched)
-        (hit, b.contact == 'edge' ? 'bat3' : (b.shot == 'defend' ? 'bat2' : 'bat1'))
+      if (p.bounces > 0) (p.bounces, 'pitch'),
+      if (b.contact == 'bat' || b.contact == 'edge')
+        (p.meets, b.contact == 'edge' ? 'bat3' : (b.shot == 'defend' ? 'bat2' : 'bat1'))
       else if (b.contact == 'none' && !bowled && keeper != null && b.fielding['stopped'] == keeper)
-        (there, 'gloves'),
+        (p.stops, 'gloves'),
       // The crowd, once the ball is over the rope.
-      if (b.boundary > 0) (there, b.boundary == 6 ? 'six' : 'four'),
-      if (b.out != null)
-        // A review keeps every other wicket until its end.
-        (
-          bowled ? (b.contact == 'none' ? hit * 1.115 : hit + 0.12) : (film.settles - film.runUp) / 1000 / film.pace,
-          b.batting == own ? 'wicketAgainst' : 'wicket',
-        ),
+      if (b.boundary > 0) (p.stops, b.boundary == 6 ? 'six' : 'four'),
+      // A review keeps every other wicket until its end.
+      if (b.out != null) (bowled ? p.passes : p.scene.settles, b.batting == own ? 'wicketAgainst' : 'wicket'),
     ];
   }
 
   @override
   void dispose() {
-    _room.film.removeListener(_take);
+    _room.shown.removeListener(_take);
     _ticker.dispose();
     _now.dispose();
+    _words.clear();
+    for (final ground in _grounds.values) {
+      ground.dispose();
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final flat = Stack(
-      fit: StackFit.expand,
-      children: [
-        const RepaintBoundary(child: CustomPaint(painter: _Island())),
-        RepaintBoundary(child: CustomPaint(painter: _BallPainter(_stage, _ovals.first, _now))),
-      ],
+    final flat = RepaintBoundary(
+      child: CustomPaint(size: Size.infinite, painter: _BallPainter(_show!, _now, _pixels, _words, context.who)),
     );
     return scene3d != null && SessionScope.of(context).settings['match3d']! ? scene3d!(_room, flat) : flat;
   }
 }
 
-/// The island with the ground, a little flat because it is seen from the shore. The grass is a window that stays where it is
-/// while the view behind it moves.
-class _Island extends CustomPainter {
-  const _Island();
+/// One ball on its ground; without a film the ground lies empty before the first.
+class _Show {
+  _Show(this.ground, this.clothes, this.film, this.played);
+  final Outfield ground;
+  final Wardrobe clothes;
+  final Film? film;
+  final Played? played;
 
-  static const _flat = 150 / 184, _rim = 12.0, _side = 11.0, _shadow = 8.0;
+  late final _empty = Places(eye: (x: Oval.middle.dx, y: Oval.middle.dy, wide: ground.whole));
 
-  /// The grass in a box of [size].
-  static Rect grass(Size size) {
-    final wide = min(size.width - 2 * _side, (size.height - _shadow) / _flat);
-    final outer = Rect.fromCenter(center: size.center(const Offset(0, -_shadow / 2)), width: wide, height: wide * _flat);
+  /// Without movement one sees how it begins, and then how it ended, with the sign of the umpire.
+  double second(int now) {
+    final film = this.film!, scene = played!.scene;
+    if (!scene.calm) return film.seconds(now);
+    return now < film.event.at + film.settles ? scene.starts : scene.settles + 0.5;
+  }
+
+  Places places(int now) => played?.at(second(now)) ?? _empty;
+}
+
+/// The names on the ground, laid out once.
+@visibleForTesting
+class Words {
+  final _all = <(String, bool), TextPainter>{};
+  TextScaler _scaler = TextScaler.noScaling;
+  set scaler(TextScaler scaler) {
+    if (scaler != _scaler) clear();
+    _scaler = scaler;
+  }
+
+  double get scale => _scaler.scale(1);
+
+  void clear() {
+    for (final p in _all.values) {
+      p.dispose();
+    }
+    _all.clear();
+  }
+
+  /// The corner of a sign of [size] beside a place, so far [away] from it and whole inside the [oval].
+  static Offset beside(Rect oval, Offset at, Size size, double away) {
+    final a = oval.width / 2, b = oval.height / 2, middle = oval.center, half = size.width / 2;
+    if (half >= a) return middle - size.center(Offset.zero);
+    // Where the oval is narrow, nearer to its middle: it never covers what it speaks of while there is room on a side.
+    Offset? best;
+    for (final x in [at.dx + away, at.dx - away - size.width]) {
+      final edge = max((x - middle.dx).abs(), (x + size.width - middle.dx).abs());
+      final most = edge < a ? b * sqrt(1 - pow(edge / a, 2)) - size.height / 2 : -1.0;
+      if (most < 0) continue;
+      final y = at.dy.clamp(middle.dy - most, middle.dy + most);
+      if (best == null || (y - at.dy).abs() < (best.dy - at.dy).abs() - 1) best = Offset(x, y);
+    }
+    if (best != null) return best - Offset(0, size.height / 2);
+    // Too long for either side: above or below, towards the middle.
+    final beyond = size.height / 2 + away + 8, high = max(0.0, b * sqrt(1 - pow(half / a, 2)) - size.height / 2);
+    final y = (at.dy - middle.dy + (at.dy > middle.dy ? -beyond : beyond)).clamp(-high, high);
+    final reach = max(half, a * sqrt(max(0, 1 - pow((y.abs() + size.height / 2) / b, 2))));
+    return Offset((at.dx - half).clamp(middle.dx - reach, middle.dx + reach - size.width), middle.dy + y - size.height / 2);
+  }
+
+  /// On a dark sign beside a place, and whole [below] a height of the page. Tells where its lower edge is, also when not [seen].
+  /// With a [page] it stands away from the middle, over the edge of the ground, as long as the page has room there.
+  double paint(
+    Canvas canvas,
+    Rect oval,
+    Offset at,
+    String text,
+    double away, {
+    bool gold = false,
+    double below = double.negativeInfinity,
+    bool seen = true,
+    Rect? page,
+  }) {
+    if (text.isEmpty) return below;
+    if (_all.length > 20) clear();
+    final words = _all[(text, gold)] ??= TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontFamily: 'InstrumentSans',
+          fontSize: 12.5,
+          height: 1.2,
+          fontWeight: FontWeight.w600,
+          color: gold ? Shade.gold : Shade.cream,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: _scaler,
+    )..layout();
+    final size = Size(words.width + 14, words.height + 6), place = Offset(at.dx, max(at.dy, below + size.height / 2));
+    final outer = Offset(at.dx < oval.center.dx ? at.dx - away - size.width : at.dx + away, at.dy - size.height / 2);
+    final free = page != null && outer.dx >= page.left && outer.dx + size.width <= page.right;
+    final corner = free ? outer : beside(oval, place, size, away);
+    if (!seen) return corner.dy + size.height;
+    canvas.drawRRect(RRect.fromRectAndRadius(corner & size, const Radius.circular(6)), Paint()..color = Shade.dark);
+    words.paint(canvas, corner + const Offset(7, 3));
+    return corner.dy + size.height;
+  }
+}
+
+/// The island with everything on it. The grass is a window that stays where it is while the view behind it moves; only for a six
+/// that goes far out to sea all of the island becomes smaller.
+class _BallPainter extends CustomPainter {
+  _BallPainter(this.show, this.now, this.pixels, this.words, this.name) : super(repaint: now);
+  final _Show show;
+  final ValueNotifier<int> now;
+  final double pixels;
+  final Words words;
+  final String Function(String? id) name;
+
+  static const _rim = 12.0, _side = 11.0, _low = 8.0;
+
+  /// The grass in a box of [size]: in a low one it lies flatter, to be wider.
+  static Rect _grass(Size size) {
+    final most = size.width - 2 * _side,
+        high = size.height - _low,
+        flat = (high / most).clamp(min(0.72, high / 180), 150 / 184),
+        wide = min(most, high / flat);
+    final outer = Rect.fromCenter(center: size.center(const Offset(0, -_low / 2)), width: wide, height: wide * flat);
     return outer.deflate(_rim);
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final grass = _Island.grass(size), rim = grass.inflate(_rim);
-    canvas
-      ..drawOval(rim.shift(const Offset(0, _shadow)), Paint()..color = Turf.shadow)
-      ..drawOval(rim, Paint()..color = Turf.rim)
-      ..drawOval(grass, Paint()..color = Turf.grass);
-  }
-
-  @override
-  bool shouldRepaint(_Island old) => false;
-}
-
-/// Where the eye is: the metres in the middle of the view, and how close.
-typedef _Eye = ({Offset at, double zoom});
-
-/// A batter or a fielder: in the later stages of a season both teams may have the same player.
-typedef _Man = (bool bats, String id);
-typedef _Look = ({_Eye eye, Map<_Man, Offset> men});
-
-double _ease(double x) => Curves.easeInOutCubic.transform(x.clamp(0, 1));
-
-/// Where everyone and the ball are at any time of one ball.
-class _Stage {
-  _Stage(this.film, this.oval, {required this.mirrored, required this.calm, required Jersey kit, this.from}) {
-    final b = ball, base = Color(kit.base);
-    shirt = contrast(base, Turf.man) < 1.5 ? Color(kit.trim) : base;
-    bat = Offset(b.track('batX'), 1.2);
-    atBat = Film.hit(b);
-    end = b.end == Offset.zero ? const Offset(0, -14) : b.end;
-    atEnd = atBat + max(0.15, b.track('end'));
-    dead = max(atEnd, b.track('dead'));
-    final f = b.fielding;
-    hunter = b.out?['fielder'] ?? f['dropped'] ?? f['misfielded'] ?? f['stopped'];
-    if (hunter == null || !b.field.any((p) => p['player'] == hunter)) {
-      hunter = b.field.reduce((a, c) => (_place(a) - end).distance < (_place(c) - end).distance ? a : c)['player'];
-    }
-  }
-
-  final Film film;
-  final Oval oval;
-  final bool mirrored, calm;
-
-  /// The colour of the batters, never that of the fielders.
-  late final Color shirt;
-  final _Look? from;
-  late final Offset bat, end;
-  late final double atBat, atEnd, dead;
-  late String? hunter;
-
-  Ball get ball => film.event.ball!;
-  static const near = (at: Offset(0, 8), zoom: 2.1);
-
-  /// Seconds from the hand to the bounce, as timesOf of the 3D view: the pitch takes some of the speed, and a bounce at the bat
-  /// or the hand is none.
-  static double? bounce(Ball b) {
-    final y = b.track('bounceY'), before = 18.4 - y;
-    if (b.j['tracking']?['pitched'] != true || y <= 1.65 || y >= 17) return null;
-    return Film.hit(b) * before / (before + (y - 1.55) / 0.85);
-  }
-
-  /// All of the ground, with a little grass beyond the rope.
-  static _Eye all(Oval oval) => (at: Oval.middle, zoom: oval.reach / (oval.wide + 4));
-
-  static Offset _place(Map<String, dynamic> p) => Offset((p['x'] as num).toDouble(), (p['y'] as num).toDouble());
-
-  /// Seconds after the release; without movement, before it or after everything.
-  double time(int now) => calm ? (now < film.event.at + film.settles ? -0.01 : dead) : min(film.seconds(now), dead);
-
-  /// How much of the run-up and of the change from the ball before is over.
-  double _in(int now) => calm ? 1 : _ease((now - film.event.at) / max(1, film.runUp * 0.7));
-
-  _Eye eye(int now) {
-    final t = time(now), out = _ease((t - atBat) / 0.6);
-    final target = end.distance > 22 ? all(oval) : (at: Offset.lerp(near.at, end, 0.35)!, zoom: 1.7);
-    final start = from == null ? near : _mix(from!.eye, near, _in(now));
-    return t < atBat ? start : _mix(near, target, out);
-  }
-
-  static _Eye _mix(_Eye a, _Eye b, double t) => (at: Offset.lerp(a.at, b.at, t)!, zoom: a.zoom + (b.zoom - a.zoom) * t);
-
-  Offset ballAt(double t) {
-    final b = ball;
-    if (t <= 0) return const Offset(0.6, 18.4);
-    if (t < atBat) {
-      const hand = Offset(0.6, 18.4);
-      final turn = bounce(b), at = Offset(b.track('bounceX'), b.track('bounceY'));
-      if (turn == null) return Offset.lerp(hand, bat, t / atBat)!;
-      return t < turn ? Offset.lerp(hand, at, t / turn)! : Offset.lerp(at, bat, (t - turn) / (atBat - turn))!;
-    }
-    final u = ((t - atBat) / (atEnd - atBat)).clamp(0.0, 1.0);
-    if (u < 1) return Offset.lerp(bat, end, 1 - pow(1 - u, 1.5).toDouble())!;
-    if (b.boundary > 0 || b.out?['how'] == 'caught' || dead - atEnd < 0.4) return end;
-    final home = end.dy > 10 ? const Offset(0, pitchLength) : const Offset(0, 0);
-    return Offset.lerp(end, home, _ease((t - atEnd - 0.2) / (dead - atEnd - 0.2)))!;
-  }
-
-  /// Metres above the ground after the stroke.
-  double height(double t) {
-    final carry = ball.track('carry'), way = (ballAt(t) - bat).distance;
-    if (t < atBat || t > atEnd || carry < 4 || way > carry) return 0;
-    return 4 * ball.track('peak') * (way / carry) * (1 - way / carry);
-  }
-
-  Map<_Man, Offset> men(int now) {
-    final b = ball, t = time(now), into = _in(now);
-    final spots = <_Man, Offset>{};
-    for (final p in ball.field) {
-      final String id = p['player'];
-      var at = _place(p);
-      if (id == ball.bowler) {
-        at += Offset(0, t < 0 ? 13 * (-t * film.pace * 1000 / film.runUp).clamp(0, 1) : -3 * _ease(t / 0.8));
-      } else if (at.distance > 18) {
-        // They walk in with the bowler.
-        at *= 1 - 1.6 * _ease(into) / at.distance;
-      }
-      if (id == hunter && t > atBat) {
-        // After a boundary they were too late.
-        final reach = b.boundary > 0 ? 0.7 : 1.0;
-        at = Offset.lerp(at, end, reach * Curves.easeInOutSine.transform(((t - atBat) / (atEnd - atBat)).clamp(0, 1)))!;
-      }
-      spots[(false, id)] = at;
-    }
-    final run = ball.crossings * ((t - atBat - 0.15) / max(0.3, dead - atBat - 0.15)).clamp(0.0, 1.0);
-    final along = (run % 2) <= 1 ? run % 2 : 2 - run % 2;
-    spots[(true, ball.batter)] = Offset.lerp(const Offset(-0.9, 1), const Offset(-0.9, 19), along)!;
-    if (ball.nonStriker case final other?) spots[(true, other)] = Offset.lerp(const Offset(-2.2, 19), const Offset(-2.2, 1), along)!;
-    if (from == null || into >= 1) return spots;
-    return {for (final MapEntry(:key, :value) in spots.entries) key: Offset.lerp(from!.men[key] ?? value, value, into)!};
-  }
-
-  _Look look(int now) => (eye: eye(now), men: men(now));
-}
-
-/// Without a [stage] the ground lies empty before the first ball.
-class _BallPainter extends CustomPainter {
-  _BallPainter(this.stage, this.empty, this.now) : super(repaint: now);
-  final _Stage? stage;
-  final Oval empty;
-  final ValueNotifier<int> now;
-
-  /// Pixels for each metre above the ground.
-  static const _up = 1.6;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = stage, at = now.value, oval = s?.oval ?? empty, eye = s?.eye(at) ?? _Stage.all(empty);
-    final window = _Island.grass(size), square = Size.square(window.width), flat = window.height / window.width;
+    final window = _grass(size), ground = show.ground, clothes = show.clothes, film = show.film, played = show.played;
     if (window.isEmpty) return;
-    final middle = window.center, focus = oval.on(eye.at, square), b = s?.ball;
-
+    final places = show.places(now.value), view = Lens(window, places.eye), part = min(1.0, ground.whole / places.eye.wide);
+    final grass = Rect.fromCenter(center: window.center, width: window.width * part, height: window.height * part);
+    final rim = grass.inflate(_rim * part);
     canvas
+      ..drawOval(rim.shift(Offset(0, _low * part)), Paint()..color = Turf.shadow)
+      ..drawOval(rim, Paint()..color = Turf.rim)
       ..save()
-      ..clipRRect(RRect.fromRectXY(window, window.width / 2, window.height / 2))
-      ..save()
-      ..translate(middle.dx, middle.dy)
-      ..scale(eye.zoom, eye.zoom * flat)
-      ..translate(-focus.dx, -focus.dy);
-    final since = s == null ? 0.0 : (at - s.film.event.at - s.film.settles) / 1300;
-    oval.turf(
-      canvas,
-      square,
-      glow: b != null && b.boundary > 0 && since > 0 && since < 1 && !s!.calm ? sin(pi * sqrt(since)) : 0,
-      colour: b?.boundary == 6 ? Shade.gold : Shade.cream,
-    );
+      ..clipRRect(RRect.fromRectXY(grass, grass.width / 2, grass.height / 2));
+    ground.paint(canvas, view, pixels);
+    final touched = places.rope >= 0 ? played!.stop : null;
+    ground.paintLines(canvas, view, touched, places.rope);
+    paintPlay(canvas, view, places, clothes);
+    final review = places.review;
+    if (review != null) paintReview(canvas, view, review, clothes);
+    if (ground.light.rain) paintRain(canvas, grass, now.value % 100000 / 1000);
     canvas.restore();
-    if (s == null || b == null) return canvas.restore();
-
-    Offset on(Offset p) {
-      final from = (oval.on(s.mirrored ? Offset(-p.dx, p.dy) : p, square) - focus) * eye.zoom;
-      return middle + Offset(from.dx, from.dy * flat);
+    if (review != null && review.shows > 0.5) {
+      // From the stumps down, one below the other and clear of them. All have their places from the first on, so that none moves.
+      // On a small ground or in large text they would cover what they speak of, and go over its edge instead.
+      final small = grass.width < 230 * words.scale, room = small ? (Offset.zero & size).inflate(80) : grass;
+      var below = grass.top;
+      for (final mark in played!.found.reversed) {
+        final at = reviewed(view, mark.at), away = max(0.55 * view.metre, view.on(1.35, 0).dx - at.dx);
+        final seen = review.marks.any((m) => m.of == mark.of && m.shows > 0.5);
+        below = words.paint(canvas, room, at, mark.text, away, gold: mark.of == Finding.stumps, below: below, seen: seen) + 3;
+      }
+      return;
     }
 
-    final t = s.time(at), scale = (window.width / 344).clamp(0.7, 1.4) * (0.8 + eye.zoom * 0.2);
-    final fill = Paint(), edge = _line(Shade.cream, 2 * scale);
-    for (final MapEntry(key: (bats, _), :value) in s.men(at).entries) {
-      final p = on(value);
-      canvas
-        ..drawCircle(p, 6.5 * scale, fill..color = bats ? s.shirt : Turf.man)
-        ..drawCircle(p, 6.5 * scale, edge);
+    if (film == null || played == null) return;
+    final settled = now.value >= film.event.at + film.settles;
+    paintBall(canvas, view, places, clothes, out: settled && film.event.ball!.out != null);
+    final k = view.person;
+    if (places.six case final six?) {
+      words.paint(canvas, grass, view.on(six.at.dx, six.at.dy), '${six.metres} m', 0.5 * k, gold: true, page: Offset.zero & size);
     }
-    // The ball and its way may leave the ground.
-    canvas.restore();
-    if (t < 0) return;
-
-    final ball = s.ballAt(t), p = on(ball), high = Offset(0, s.height(t) * _up);
-    if (t > s.atBat && (b.contact == 'bat' || b.contact == 'edge')) {
-      final settled = s.film.settles <= at - s.film.event.at;
-      canvas.drawPath(_way(s, t, on), _line(settled && b.out != null ? Turf.ball : Shade.gold, 3.5 * scale));
-    } else if (t < s.atBat) {
-      canvas.drawLine(on(s.ballAt(max(0, t - 0.12))), p, _line(Shade.gold.withAlpha(150), 2.5 * scale));
-    }
-    if (high.dy > 0.5) canvas.drawCircle(p, 4 * scale, fill..color = Turf.shadow);
-    canvas
-      ..drawCircle(p - high, 5 * scale, fill..color = Turf.ball)
-      ..drawCircle(p - high, 5 * scale, edge);
+    if (places.word case (final id, _, final at)?) words.paint(canvas, grass, view.on(at.dx, at.dy, 1.2), name(id), 0.6 * k);
   }
-
-  /// The way of the ball after the stroke: an arc for as long as it was in the air, and then along the ground.
-  static Path _way(_Stage s, double t, Offset Function(Offset) on) {
-    final to = t < s.atEnd ? s.ballAt(t) : s.end, far = (to - s.bat).distance, carry = s.ball.track('carry');
-    final from = on(s.bat), way = Path()..moveTo(from.dx, from.dy);
-    if (carry >= 4 && far > 0) {
-      final down = on(s.bat + (to - s.bat) * (carry / far)), share = min(1.0, far / carry);
-      final top = (from + down) / 2 - Offset(0, 2 * s.ball.track('peak') * _up);
-      final turn = Offset.lerp(from, top, share)!, end = Offset.lerp(turn, Offset.lerp(top, down, share), share)!;
-      way.quadraticBezierTo(turn.dx, turn.dy, end.dx, end.dy);
-    }
-    if (carry < 4 || far > carry) way.lineTo(on(to).dx, on(to).dy);
-    return way;
-  }
-
-  static Paint _line(Color color, double width) => Paint()
-    ..color = color
-    ..strokeWidth = width
-    ..strokeCap = StrokeCap.round
-    ..style = PaintingStyle.stroke;
 
   @override
-  bool shouldRepaint(_BallPainter old) => old.stage != stage;
+  bool shouldRepaint(_BallPainter old) => old.show != show || old.pixels != pixels;
 }
 
 /// Where the balls went: one line for each that was hit.
@@ -416,7 +395,14 @@ class _Shots extends CustomPainter {
     for (final (to, colour) in lines) {
       final end = oval.on(to, size);
       canvas
-        ..drawLine(from, end, _BallPainter._line(colour.withAlpha(190), 1.8))
+        ..drawLine(
+          from,
+          end,
+          Paint()
+            ..color = colour.withAlpha(190)
+            ..strokeWidth = 1.8
+            ..strokeCap = StrokeCap.round,
+        )
         ..drawCircle(end, 3, Paint()..color = colour);
     }
   }

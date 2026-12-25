@@ -180,7 +180,12 @@ class _Clock extends CustomPainter {
         ..text = TextSpan(
           text: clockText(ms),
           style: big(
-            side * (second >= (face == Face.sunset ? 60 : 600) ? 0.28 : face == Face.disc && second < 60 ? 0.5 : 0.34),
+            side *
+                (second >= (face == Face.sunset ? 60 : 600)
+                    ? 0.28
+                    : face == Face.disc && second < 60
+                    ? 0.5
+                    : 0.34),
             color: hurry ? low : ink,
             height: 1,
           ),

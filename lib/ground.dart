@@ -309,7 +309,10 @@ class GroundPage extends StatelessWidget {
                 SandMore(
                   StripCard.nameOf(s),
                   name: 'strip $team ${s.id}',
-                  about: [if (largeText(context)) StripCard.stateOf(s), stripAbout(s)].join('. ').replaceFirst('condition ', 'condition\u00a0'),
+                  about: [
+                    if (largeText(context)) StripCard.stateOf(s),
+                    stripAbout(s),
+                  ].join('. ').replaceFirst('condition ', 'condition\u00a0'),
                   // As wide for every state, so that the arrows stand below each other.
                   end: largeText(context)
                       ? null

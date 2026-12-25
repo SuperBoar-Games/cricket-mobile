@@ -41,6 +41,7 @@ class Film {
 
 class MatchRoom extends ChangeNotifier implements Watcher {
   MatchRoom(this.api, this.link, this.id, {this.code, this.cup}) {
+    film.addListener(replay);
     link.watch(this);
   }
 
@@ -72,6 +73,21 @@ class MatchRoom extends ChangeNotifier implements Watcher {
   /// The ball in the air or the last one seen, and whether its outcome may be shown.
   final film = ValueNotifier<Film?>(null);
   bool settled = true;
+
+  /// The ball in the picture: [film], or an earlier one that is watched [again].
+  final shown = ValueNotifier<Film?>(null);
+  Film? again;
+  Timer? _ends;
+
+  /// Shows a ball once more from its start, and without one the match as it is. The next ball of the match ends it.
+  void replay([Event? e]) {
+    _ends?.cancel();
+    final before = again;
+    again = e == null ? null : Film(Event({...e.j, 'at': DateTime.fromMillisecondsSinceEpoch(link.now, isUtc: true).toIso8601String()}));
+    if (e != null) _ends = Timer(Duration(milliseconds: e.takes), replay);
+    shown.value = again ?? film.value;
+    if (again != before) notifyListeners();
+  }
 
   /// Whether the third umpire looks at the ball now. Not before it is dead: that it was reviewed would give the appeal away.
   bool checking = false;
@@ -388,8 +404,10 @@ class MatchRoom extends ChangeNotifier implements Watcher {
   void dispose() {
     _gone = true;
     _timer?.cancel();
+    _ends?.cancel();
     link.unwatch(this);
     film.dispose();
+    shown.dispose();
     moment.dispose();
     super.dispose();
   }

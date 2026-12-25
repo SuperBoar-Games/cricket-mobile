@@ -93,8 +93,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    Switch at(String title) =>
-        tester.widget(find.descendant(of: find.ancestor(of: find.text(title), matching: find.byType(GestureDetector)).first, matching: find.byType(Switch)));
+    Switch at(String title) => tester.widget(
+      find.descendant(
+        of: find.ancestor(of: find.text(title), matching: find.byType(GestureDetector)).first,
+        matching: find.byType(Switch),
+      ),
+    );
     expect(at('Matches and auctions').onChanged, isNotNull);
 
     await tester.tap(find.text('All sounds'));

@@ -617,9 +617,7 @@ class Swatch extends StatelessWidget {
         ),
         child: const SizedBox.square(dimension: 12),
       ),
-      Flexible(
-        child: Text(text, style: sandText.copyWith(fontSize: 13)),
-      ),
+      Flexible(child: Text(text, style: sandText.copyWith(fontSize: 13))),
     ],
   );
 }

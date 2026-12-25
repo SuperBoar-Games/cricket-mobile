@@ -36,6 +36,13 @@ extension type const Game(Json j) implements Object {
   /// The number of the side the person manages, or null for someone who only watches.
   int? get own => you?.side;
   String name(int side) => teams[side].name;
+
+  /// The hour of the day in an [over]: play goes on into the evening, about four minutes an over. In quarters, as new light means
+  /// a ground painted anew.
+  double hourIn(int over) {
+    final num start = day?['start'] ?? 19.5;
+    return ((start + (over + (play?.cards.length ?? 1) * 20 - 20) * 4 / 60) * 4).round() / 4;
+  }
 }
 
 extension type const Side(Json j) implements Object {

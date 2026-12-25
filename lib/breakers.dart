@@ -39,7 +39,9 @@ class _Wave {
       final at = Offset(field.left + field.width * chance(n), field.top + field.height * chance(n + 1));
       final high = (11 + 22 * deep(at.dy)) * size, wide = 2.3 * high;
       final (back, front) = (0.1 * wide + 15, 1.36 * wide + 15);
-      if (!clear(Rect.fromLTRB(at.dx - (left ? front : back), at.dy - high - 4, at.dx + (left ? back : front), at.dy + 0.3 * high))) continue;
+      if (!clear(Rect.fromLTRB(at.dx - (left ? front : back), at.dy - high - 4, at.dx + (left ? back : front), at.dy + 0.3 * high))) {
+        continue;
+      }
       spot = (at: at, high: high, wide: wide, left: left);
       return;
     }
@@ -127,7 +129,8 @@ abstract final class Breakers {
       if (at.title.height > 0) units(at.title).inflate(4),
       units(at.words).inflate(4),
       for (final row in {at.upper, at.lower})
-        for (var c = 0; c < at.columns; c++) Rect.fromCenter(center: Offset(side + 15 + step * (c + 0.5), row / k + 5), width: 60, height: 78),
+        for (var c = 0; c < at.columns; c++)
+          Rect.fromCenter(center: Offset(side + 15 + step * (c + 0.5), row / k + 5), width: 60, height: 78),
       Rect.fromLTRB(side + 20, friends - 50, side + 180, friends + 40),
     ];
   }

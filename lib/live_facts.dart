@@ -25,6 +25,9 @@ import 'widgets.dart';
 /// The last ball that everyone has seen to its end.
 Ball? lastBall(MatchRoom room) => room.events.lastWhere((e) => e.ball != null, orElse: () => const Event({})).ball;
 
+/// The ball that the words are about: the last one, or the one that is watched again.
+Ball? _told(MatchRoom room) => room.again?.event.ball ?? lastBall(room);
+
 /// A name and its value at the end of the row, or below the name when the letters are large.
 class _Named extends StatelessWidget {
   const _Named(this.name, this.value, {this.about, this.lead, this.strong = true, this.wide = false, required this.last});
@@ -65,23 +68,25 @@ class LiveFacts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final play = room.game.play!, you = room.game.you, last = lastBall(room);
+    final play = room.game.play!, you = room.game.you, last = _told(room);
     final now = [
       if (last != null) _LastBall(room, last),
       _Crease(room, play),
-      SandHead(phaseText(play), aside: Text(_overs(play))),
-      RowCard([_Pressure(play.now.pressure)]),
-      const SandHead('Reviews and timeouts'),
-      RowCard([
-        for (var side = 0; side < 2; side++)
-          _Named(
-            room.game.name(side),
-            count(_reviews(play, side), 'review'),
-            lead: Shirt(room.game.teams[side].jersey, null, size: 40),
-            about: _timeouts(play, side),
-            last: side == 1,
-          ),
-      ]),
+      if (play.result == null) ...[
+        SandHead(phaseText(play), aside: Text(_overs(play))),
+        RowCard([_Pressure(play.now.pressure)]),
+        const SandHead('Reviews and timeouts'),
+        RowCard([
+          for (var side = 0; side < 2; side++)
+            _Named(
+              room.game.name(side),
+              count(_reviews(play, side), 'review'),
+              lead: Shirt(room.game.teams[side].jersey, null, size: 40),
+              about: _timeouts(play, side),
+              last: side == 1,
+            ),
+        ]),
+      ],
     ];
     final own = [
       if (you?.team case final team?) _Tactics(room, play, team),
@@ -140,22 +145,22 @@ class LiveMore extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final b = lastBall(room);
+    final b = _told(room), last = room.film.value?.event, again = room.again != null;
+    void go(double Function(ScrollPosition page) to) {
+      final page = Scrollable.of(context).position;
+      page
+          .animateTo(to(page), duration: Motion.still ? const Duration(milliseconds: 1) : Motion.long, curve: Curves.easeInOutCubic)
+          .ignore();
+    }
+
     return OnSand(
       child: Padding(
-        padding: const EdgeInsets.only(top: 14),
+        padding: const EdgeInsets.only(top: 7),
         child: Shore(
           child: Semantics(
             header: true,
             child: InkWell(
-              onTap: () {
-                final page = Scrollable.of(context).position;
-                page.animateTo(
-                  min(page.maxScrollExtent, page.viewportDimension * 0.9),
-                  duration: Motion.still ? const Duration(milliseconds: 1) : Motion.long,
-                  curve: Curves.easeInOutCubic,
-                );
-              },
+              onTap: () => go((page) => min(page.maxScrollExtent, page.viewportDimension * 0.9)),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 44),
                 child: Padding(
@@ -165,6 +170,19 @@ class LiveMore extends StatelessWidget {
                       Expanded(
                         child: Text(b == null ? 'The match' : 'Ball ${b.over}.${b.number + 1}', style: big(20, color: Shade.dark)),
                       ),
+                      if (last != null && room.game.play?.result != null)
+                        Padding(
+                          // Clear of the shoreline, which is lowest here.
+                          padding: const EdgeInsets.fromLTRB(0, 10, 12, 6),
+                          child: FilledButton(
+                            style: secondOnSand,
+                            onPressed: () {
+                              room.replay(again ? null : last);
+                              if (!again) go((_) => 0);
+                            },
+                            child: Text(again ? 'Stop' : 'Watch again'),
+                          ),
+                        ),
                       const Icon(Icons.expand_more, color: Shade.dark),
                     ],
                   ),
@@ -256,7 +274,7 @@ class _Crease extends StatelessWidget {
           for (final id in [now.striker, now.nonStriker])
             if (id != null && id.isNotEmpty)
               if (context.session.players[id] case final p)
-                FigureLine(id, id == now.striker ? 'On strike' : 'Other end', [
+                FigureLine(id, play.result != null ? null : (id == now.striker ? 'On strike' : 'Other end'), [
                   if (own ? card.batter(id) : null case final b? when b.balls > 0 || b.runs > 0) ...[
                     '${b.runs}',
                     '${b.balls}',

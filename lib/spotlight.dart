@@ -228,11 +228,10 @@ class SpotlightState extends State<Spotlight> with TickerProviderStateMixin {
       ..drawRect(
         all,
         Paint()
-          ..shader = ui.Gradient.linear(
-            Offset(0, land.top + land.height * 0.55),
-            Offset(0, land.bottom),
-            const [Color(0xff2b1030), Color(0xff06202f)],
-          ),
+          ..shader = ui.Gradient.linear(Offset(0, land.top + land.height * 0.55), Offset(0, land.bottom), const [
+            Color(0xff2b1030),
+            Color(0xff06202f),
+          ]),
       );
     final light = Paint()..blendMode = BlendMode.dstOut;
     if (spot.$2 != null) {
@@ -405,10 +404,8 @@ class Aside extends StatelessWidget {
     return AnimatedBuilder(
       animation: spot._pulse,
       child: child,
-      builder: (_, child) => Opacity(
-        opacity: 1 - (spot._beams.where((b) => b.spot.$1 == Mode.glory).firstOrNull?.weight ?? 0).clamp(0, 1),
-        child: child,
-      ),
+      builder: (_, child) =>
+          Opacity(opacity: 1 - (spot._beams.where((b) => b.spot.$1 == Mode.glory).firstOrNull?.weight ?? 0).clamp(0, 1), child: child),
     );
   }
 }

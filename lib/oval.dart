@@ -170,24 +170,6 @@ class Oval {
     }
   }
 
-  /// Grass far beyond the rope, for a view that shows only a part of it. With [glow] the rope lights up in [colour], as after
-  /// a boundary.
-  void turf(Canvas canvas, Size size, {double glow = 0, Color colour = Shade.gold}) {
-    final (edge, turf) = _at(size);
-    canvas.drawPicture(turf);
-    if (glow <= 0) return;
-    for (final (width, alpha) in const [(14.0, 0.3), (7.0, 0.5), (3.0, 1.0)]) {
-      canvas.drawPath(
-        edge,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeJoin = StrokeJoin.round
-          ..strokeWidth = width
-          ..color = colour.withValues(alpha: alpha * glow),
-      );
-    }
-  }
-
   /// The whole ground with the sand around it.
   void paint(Canvas canvas, Size size) {
     final (edge, turf) = _at(size);

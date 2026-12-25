@@ -184,7 +184,11 @@ void main() {
         // The title is white on the sea, or dark on a sky that then has to be this bright for 4.5:1.
         expect(await bright(tester, tester.getRect(word(tapped))), greaterThan(tapped == 'Glory' ? 0.4 : 0.85), reason: tapped);
         // What the panel does not cover below Glory is where the light falls off.
-        expect(await bright(tester, tester.getRect(word(dark)).intersect(Offset.zero & size)), lessThan(tapped == 'Glory' ? 0.65 : 0.2), reason: dark);
+        expect(
+          await bright(tester, tester.getRect(word(dark)).intersect(Offset.zero & size)),
+          lessThan(tapped == 'Glory' ? 0.65 : 0.2),
+          reason: dark,
+        );
         expect(
           tester
               .state<ScrollableState>(find.descendant(of: find.byType(WorldMap), matching: find.byType(Scrollable)).first)

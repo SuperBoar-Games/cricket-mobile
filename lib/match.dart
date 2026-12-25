@@ -52,6 +52,9 @@ class _MatchPageState extends State<MatchPage> {
   /// The jersey of the squad chosen while the invitation is open.
   String? _squad;
 
+  /// Whoever saw the last ball stays on the ground until they ask for the report.
+  bool _stays = false;
+
   @override
   void initState() {
     super.initState();
@@ -60,7 +63,13 @@ class _MatchPageState extends State<MatchPage> {
   }
 
   void _ended() {
-    final winner = _room.moment.value?.part('result')?['winner'], own = _room.game.own;
+    final result = _room.moment.value?.part('result'), winner = result?['winner'], own = _room.game.own;
+    if (result == null) return;
+    // Behind another page or with the phone put away nobody saw it.
+    _stays =
+        mounted &&
+        TickerMode.valuesOf(context).enabled &&
+        const {null, AppLifecycleState.resumed, AppLifecycleState.inactive}.contains(WidgetsBinding.instance.lifecycleState);
     if (winner != null && own != null) _session.play(winner == own ? 'win' : 'loss');
   }
 
@@ -92,18 +101,37 @@ class _MatchPageState extends State<MatchPage> {
       });
       return switch (g.status) {
         'playing' => _play(g),
-        'finished' => _over(g),
+        'finished' => _stays && g.play != null ? _play(g) : _over(g),
         _ => _before(g),
       };
     },
   );
 
   Widget _over(Game g) => ScenePage.parts({
-    'Scorecard': CardTab(_room, scene: ResultScene(g), said: [_Offline(_room.link), Verdict(g, _awards), ?_best(g)]),
+    'Scorecard': CardTab(_room, scene: ResultScene(g), said: [_Offline(_room.link), Verdict(g, _awards), ?_back(), ?_best(g)]),
     'Analysis': ReportTab(_room, _awards),
     'Commentary': CommentaryTab(_room),
     'Shots': ShotsTab(_room),
   }, key: const ValueKey('over'));
+
+  /// Back to the ground and the last over.
+  Widget? _back() => _room.film.value == null
+      ? null
+      : Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Center(
+            child: FilledButton(
+              style: secondOnSand,
+              onPressed: () => setState(() => _stays = true),
+              child: const Text('Watch the last over'),
+            ),
+          ),
+        );
+
+  void _report() {
+    _room.replay();
+    setState(() => _stays = false);
+  }
 
   Widget? _best(Game g) {
     final cards = (g.play?.cards ?? const <Innings>[]).take(2).where((c) => c.deliveries > 0);
@@ -138,7 +166,16 @@ class _MatchPageState extends State<MatchPage> {
       child: ScenePage(
         title: g.name(batting),
         about: 'Against ${g.name(1 - batting)}',
-        bar: g.you == null || g.play == null ? null : Orders(_room),
+        bar: g.status == 'finished'
+            ? NightBar(
+                g.play?.result?.text(g) ?? 'The match is over',
+                '${g.play!.cards.last.score}, ${countOvers(g.play!.cards.last.balls)}',
+                button: 'Match report',
+                onTap: _report,
+              )
+            : g.you == null || g.play == null
+            ? null
+            : Orders(_room),
         foot: const ColoredBox(color: Shade.sand),
         body: Builder(builder: (context) => _live(context, g, parts)),
       ),
@@ -147,7 +184,9 @@ class _MatchPageState extends State<MatchPage> {
 
   /// The score and the names stay where they are, on the sky and at the edge of the sea, whatever is shown below them.
   Widget _live(BuildContext context, Game g, Map<String, Widget> parts) {
-    final top = MediaQuery.paddingOf(context).top, score = scoreHeight(context), carded = g.you != null && g.play != null;
+    final top = MediaQuery.paddingOf(context).top,
+        score = scoreHeight(context),
+        carded = g.status == 'finished' || g.you != null && g.play != null;
     final away = [
       for (final (i, on) in g.assistant.indexed)
         if (on && !(i == g.own && g.you!.may('back'))) g.name(i),

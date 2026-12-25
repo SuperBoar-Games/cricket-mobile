@@ -36,9 +36,8 @@ void main() {
     });
   });
 
-  Future<void> show(WidgetTester tester) => tester.pumpWidget(
-    MaterialApp(home: Match3d(MatchRoom(FakeApi(), DeadLink(), 7), const SizedBox.expand(key: Key('flat')))),
-  );
+  Future<void> show(WidgetTester tester) =>
+      tester.pumpWidget(MaterialApp(home: Match3d(MatchRoom(FakeApi(), DeadLink(), 7), const SizedBox.expand(key: Key('flat')))));
   List<String> calls() => [for (final a in asked) a.method];
 
   testWidgets('the flat view shows until the first picture is there', (tester) async {

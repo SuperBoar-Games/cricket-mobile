@@ -9,6 +9,7 @@ import 'package:cricket/api.dart';
 import 'package:cricket/ball_view.dart';
 import 'package:cricket/game.dart';
 import 'package:cricket/link.dart';
+import 'package:cricket/live.dart';
 import 'package:cricket/match.dart';
 import 'package:cricket/match_room.dart';
 import 'package:cricket/models.dart';
@@ -485,6 +486,48 @@ void main() {
       await expectLater(tester, meetsGuideline(textContrastGuideline), reason: name);
       await tester.pumpWidget(const SizedBox());
     }
+
+    // The exception: the balls of the last over are as high as a thumb needs, but share the width of their row, which has no
+    // room for six or more of them at 48. So they leave nothing of it between them, and all else on the page is wide enough.
+    for (final size in const [Size(360, 640), Size(390, 844)]) {
+      await show(tester, jsonDecode(jsonEncode(states['finished'])), size: size);
+      await tester.tap(find.text('Watch the last over'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      final found = find.bySemanticsLabel(RegExp('^Replay: ')), circles = find.descendant(of: found, matching: find.byType(BallDot));
+      final balls = [for (var i = 0; i < found.evaluate().length; i++) tester.getRect(found.at(i))]
+        ..sort((a, b) => a.left.compareTo(b.left));
+      expect(balls.length, greaterThan(3));
+      expect(balls.map((r) => r.height), everyElement(48));
+      // The first reaches to the words before it, the last over the empty places behind it, as far as they need.
+      final words = tester.getRect(find.textContaining(RegExp(r'^Over \d+$')).first);
+      expect(
+        (balls.first.width - 48).abs() < 0.01 || (balls.first.left - words.right).abs() < 0.01,
+        isTrue,
+        reason: '$size: ${balls.first}, $words',
+      );
+      expect(balls.last.width, closeTo(48, 0.01), reason: '$size');
+      for (var i = 1; i < balls.length; i++) {
+        expect(balls[i].left, closeTo(balls[i - 1].right, 0.01));
+      }
+      for (var i = 0; i < balls.length; i++) {
+        final circle = tester.getRect(circles.at(i)), of = balls.where((r) => r.contains(circle.center)).single;
+        expect(of.expandToInclude(circle), of, reason: 'the whole circle can be touched');
+      }
+      final least = balls.map((r) => r.width).reduce(min).floorToDouble();
+      expect(least, greaterThan(30));
+      await expectLater(
+        tester,
+        meetsGuideline(MinimumTapTargetGuideline(size: Size(least, 48), link: 'the balls of an over')),
+        reason: '$size',
+      );
+      for (final button in ['Watch again', 'Match report']) {
+        expect(tester.getSize(find.widgetWithText(FilledButton, button)).width, greaterThanOrEqualTo(48), reason: button);
+      }
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline), reason: '$size');
+      await expectLater(tester, meetsGuideline(textContrastGuideline), reason: '$size');
+      await tester.pumpWidget(const SizedBox());
+    }
     semantics.dispose();
   });
 
@@ -822,6 +865,17 @@ void main() {
     expect(more(layers.last), greaterThanOrEqualTo(5));
     expect(layers.take(layers.length - 1).map(more), everyElement(0));
     expect(more(page), 0);
+    // Once everybody stands still nothing is drawn any more.
+    for (var i = 0; i < 40; i++) {
+      now += 1000;
+      await tester.pump(const Duration(seconds: 1));
+    }
+    final rests = more(layers.last);
+    for (var i = 0; i < 5; i++) {
+      now += 16;
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(more(layers.last), rests);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -901,7 +955,7 @@ void main() {
       },
     });
     int? checking, out;
-    for (; now < starts + 14000; now += 25) {
+    for (; now < starts + 15000; now += 25) {
       await tester.pump(const Duration(milliseconds: 25));
       if (find.textContaining('third umpire').evaluate().isNotEmpty) checking ??= now - starts;
       if (find.textContaining('Out: ').evaluate().isNotEmpty) out ??= now - starts;
@@ -910,6 +964,219 @@ void main() {
     expect(checking, inInclusiveRange(2250, 2350));
     expect(out, greaterThanOrEqualTo(12500));
     await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final calm in [false, true]) {
+    testWidgets('of a wicket, a six and a review one text is in sight at a time${calm ? ', also without animations' : ''}', (tester) async {
+      if (calm) {
+        tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+      }
+      final next = _record().firstWhere((m) => m['ball'] != null && m['number'] > _at(null)['event']);
+      final Json was = next['ball'], before = {..._at(null), 'event': next['number'] - 1};
+      final starts = _ms(next['at']);
+      final band = find.byWidgetPredicate((w) => '${w.runtimeType}' == '_Band');
+      final parts = find.descendant(of: band, matching: find.byType(FadeTransition));
+      List<String> seen() => [
+        for (final e in parts.evaluate())
+          if ((e.widget as FadeTransition).opacity.value > 0)
+            tester.widget<Text>(find.descendant(of: find.byElementPredicate((x) => x == e), matching: find.byType(Text)).first).data!,
+      ];
+      const checks = 'The third umpire is checking';
+      for (final (kind, change, takes, said) in <(String, Json, int, List<Object>)>[
+        ('wicket', _outBy('caught', 'bat'), 6000, ['Wicket', startsWith('Out: ')]),
+        ('six', {'boundary': 6, 'contact': 'bat'}, 6000, ['Six', startsWith('Six, ')]),
+        (
+          'review',
+          {
+            ..._outBy('lbw', 'pad'),
+            'review': {'by': 0, 'asker': was['batter'], 'given': true, 'out': true, 'umpiresCall': false},
+          },
+          14000,
+          [checks, 'Wicket', startsWith('Out: ')],
+        ),
+      ]) {
+        // Whether the next ball waits, or comes while the big moment is still there.
+        for (final waits in [true, false]) {
+          var now = starts - 500;
+          final (room, _) = await show(tester, before, device: () => now);
+          final first = {
+            ...next,
+            'takes': takes,
+            'ball': <String, dynamic>{
+              ...was,
+              'review': null,
+              ...change,
+              'tracking': <String, dynamic>{...was['tracking'], 'speed': 24.0, 'end': 2.0, 'dead': 0},
+            },
+          };
+          final then = starts + takes + (waits ? 4000 : 0);
+          final second = {
+            ...first,
+            'number': next['number'] + 1,
+            'at': DateTime.fromMillisecondsSinceEpoch(then, isUtc: true).toIso8601String(),
+            'ball': <String, dynamic>{...was, 'review': null, 'bowler': was['batter'], 'batter': was['bowler']},
+          };
+          room
+            ..receive(first)
+            ..receive(second);
+          final texts = <String>[];
+          while (now < then + 1000) {
+            now += 10;
+            await tester.pump(const Duration(milliseconds: 10));
+            final all = seen();
+            expect(all.length, lessThan(2), reason: '$kind, ${now - starts} ms: $all');
+            if (all.isNotEmpty && all.single != texts.lastOrNull) texts.add(all.single);
+          }
+          final from = texts.indexWhere((t) => t.contains(' to '));
+          // Without a wait there may be no time left for the last of them.
+          final shown = waits || texts.length == from + said.length + 2 ? said : said.take(said.length - 1);
+          expect(texts.sublist(from), [contains(' to '), ...shown, contains(' to ')], reason: '$kind: $texts');
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
+    });
+  }
+
+  /// The page just before the last ball, and what comes of the match after that.
+  Future<(MatchRoom, void Function(int ms), List<Json>)> nearEnd(
+    WidgetTester tester, {
+    int slow = 6000,
+    Size size = const Size(390, 844),
+  }) async {
+    final all = _record(), ball = all.lastWhere((m) => m['type'] == 'event' && m['ball'] != null);
+    final before = all.lastWhere((m) => m['type'] == 'turn' && m['play'] != null && (m['event'] as int) < (ball['number'] as int));
+    final starts = _ms(ball['at']);
+    var now = starts - 500;
+    final (room, _) = await show(
+      tester,
+      {...all.first, ...before, 'type': 'match', 'endsAt': null, 'break': null, 'event': ball['number'] - 1},
+      size: size,
+      device: () => now,
+    );
+    String later(Object? time) => DateTime.fromMillisecondsSinceEpoch(_ms(time) + slow, isUtc: true).toIso8601String();
+    return (
+      room,
+      (int ms) => now += ms,
+      [
+        {...ball, 'takes': slow},
+        for (final m in all.skip(all.indexOf(ball) + 1)) {...m, if (m['at'] != null) 'at': later(m['at'])},
+      ],
+    );
+  }
+
+  testWidgets('whoever saw the last ball stays on the ground, watches it and others of the over again, and asks for the report', (
+    tester,
+  ) async {
+    final (room, wait, rest) = await nearEnd(tester);
+    Future<void> pass(int ms) async {
+      for (var i = 0; i < ms; i += 50) {
+        wait(50);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    final again = find.text('Watch again'), stop = find.text('Stop'), report = find.text('Match report');
+    rest.forEach(room.receive);
+    await pass(3000);
+    expect(again, findsNothing);
+    await pass(6000);
+    expect(room.game.status, 'finished');
+    expect(find.byType(BallView), findsOneWidget);
+    expect(find.text('Jhansi Rebels won by 3 wickets'), findsOneWidget);
+    final last = room.film.value!, events = room.events.length;
+
+    await tester.tap(again);
+    await pass(100);
+    expect(room.shown.value!.event.number, last.event.number);
+    expect(room.shown.value!.seconds(room.link.now), lessThan(0));
+    expect(again, findsNothing);
+    await tester.tap(stop);
+    await pass(100);
+    expect(room.shown.value, same(last));
+
+    // By itself it is over after the time of the ball.
+    await tester.tap(again);
+    await pass(5800);
+    expect(stop, findsOneWidget);
+    await pass(400);
+    expect(stop, findsNothing);
+    expect(again, findsOneWidget);
+    expect(room.shown.value, same(last));
+
+    final first = room.events.firstWhere((e) => e.ball?.over == last.event.ball!.over && e.innings == last.event.innings);
+    expect(first.number, isNot(last.event.number));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Replay: ')).first);
+    await pass(100);
+    expect(room.shown.value!.event.number, first.number);
+    expect(find.text('Ball ${first.ball!.over}.${first.ball!.number + 1}'), findsOneWidget);
+    expect(room.film.value, same(last));
+    expect(room.events, hasLength(events));
+
+    await tester.tap(report);
+    await pass(600);
+    expect(find.byType(BallView), findsNothing);
+    expect(room.again, isNull);
+    await tester.tap(find.text('Watch the last over'));
+    await pass(600);
+    expect(again, findsOneWidget);
+    expect(report, findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('whoever was not there at the last ball finds the report', (tester) async {
+    for (final away in ['late', 'put away', 'behind another page']) {
+      final (room, wait, rest) = await nearEnd(tester);
+      if (away == 'late') wait(60000);
+      if (away == 'put away') {
+        for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+      }
+      if (away == 'behind another page') {
+        Navigator.push(tester.element(find.byType(BallView)), MaterialPageRoute<void>(builder: (_) => const Scaffold())).ignore();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+      }
+      rest.forEach(room.receive);
+      for (var i = 0; i < 180; i++) {
+        wait(50);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      if (away == 'put away') {
+        for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+        await tester.pump();
+      }
+      expect(room.game.status, 'finished', reason: away);
+      expect(find.text('Match report', skipOffstage: false), findsNothing, reason: away);
+      expect(find.text('Analysis', skipOffstage: false), findsOneWidget, reason: away);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  test('the next ball of the match ends what is watched again', () {
+    final record = _record(),
+        balls = [
+          for (final m in record)
+            if (m['type'] == 'event') m,
+        ];
+    var now = _ms(balls[20]['at']) + 60000;
+    final room = MatchRoom(FakeApi(), DeadLink(device: () => now), 2)..receive(record.first);
+    room.receive({'type': 'events', 'match': 2, 'events': balls.take(20).toList()});
+    final last = room.film.value!;
+    room.replay(room.events.firstWhere((e) => e.ball != null));
+    expect(room.shown.value, isNot(same(last)));
+    expect(room.film.value, same(last));
+    final next = balls.skip(20).firstWhere((m) => m['ball'] != null);
+    now = _ms(next['at']) - 10;
+    room.receive({'type': 'events', 'match': 2, 'events': balls.sublist(20, balls.indexOf(next) + 1)});
+    expect(room.again, isNotNull);
+    now += 20;
+    room.receive({'type': 'events', 'match': 2, 'events': <Json>[]});
+    expect(room.again, isNull);
+    expect(room.shown.value!.event.number, next['number']);
+    room.dispose();
   });
 
   testWidgets('tactics are changed in a break and sent as the commands that changed', (tester) async {

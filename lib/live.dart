@@ -67,17 +67,22 @@ class LiveTab extends StatelessWidget {
                       constraints: const BoxConstraints(minHeight: 160),
                       child: Stack(
                         children: [
-                          Positioned.fill(top: 40, child: BallView(room)),
-                          if (play != null) Positioned(left: 12, right: 12, bottom: 0, child: _Now(play)),
-                          Positioned(left: 16, right: 16, top: 8, child: _Said(room)),
-                          Positioned(left: 16, right: 16, top: 4, child: IgnorePointer(child: _Splash(room))),
+                          Positioned.fill(top: 54, child: BallView(room)),
+                          if (play != null && play.result == null) Positioned(left: 12, right: 12, bottom: 0, child: _Now(play)),
+                          Positioned(
+                            left: 16,
+                            right: 16,
+                            top: 2,
+                            height: _Band.height,
+                            child: IgnorePointer(child: _Band(room)),
+                          ),
                         ],
                       ),
                     ),
                   ),
                   if (play != null) _Middle(room, play),
                   _Over(room),
-                  if (play != null) LiveMore(room) else const SizedBox(height: 8),
+                  if (play != null) LiveMore(room) else const SizedBox(height: 1),
                 ],
               ),
             ),
@@ -235,7 +240,7 @@ class _Said extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final e = room.film.value?.event, b = e?.ball, seen = room.settled && b != null;
+    final b = room.shown.value?.event.ball, seen = b != null && (room.settled || room.again != null);
     final text = b == null
         ? 'The players are coming out'
         : !seen
@@ -244,31 +249,22 @@ class _Said extends StatelessWidget {
         ? 'Out: ${outText(b, context.who)}'
         : _with(b.result, ballText(b, Oval(room.game.edge, b.over.isOdd), context.who));
     final out = seen && b.out != null;
-    return Semantics(
-      liveRegion: true,
-      child: AnimatedSwitcher(
-        duration: Motion.still ? Duration.zero : Motion.short,
-        child: Center(
-          key: ValueKey('${e?.number}${room.settled}${room.checking}'),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: out
-                  ? Tone.dangerFill
-                  : seen
-                  ? Shade.gold
-                  : Shade.dark,
-              borderRadius: const BorderRadius.all(Radius.circular(18)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  text,
-                  style: TextStyle(fontSize: 16, height: 1.25, fontWeight: FontWeight.w600, color: seen && !out ? Shade.dark : Shade.cream),
-                ),
-              ),
-            ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: out
+            ? Tone.dangerFill
+            : seen
+            ? Shade.gold
+            : Shade.dark,
+        borderRadius: const BorderRadius.all(Radius.circular(18)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            text,
+            style: TextStyle(fontSize: 16, height: 1.25, fontWeight: FontWeight.w600, color: seen && !out ? Shade.dark : Shade.cream),
           ),
         ),
       ),
@@ -286,50 +282,107 @@ class _Over extends StatelessWidget {
     final film = room.film.value?.event;
     final balls = [
       for (final e in room.events)
-        if (e.ball case final b? when e.innings == film?.innings && b.over == film?.ball?.over) (e.number, b),
+        if (e.ball case final b? when e.innings == film?.innings && b.over == film?.ball?.over) (e, b),
     ];
-    final legal = balls.where((b) => b.$2.legal).length;
+    final int all = balls.length + max(0, 6 - balls.where((b) => b.$2.legal).length);
+    Widget beside(Widget words) => Padding(
+      padding: const EdgeInsets.only(bottom: _thumb - 2 * _middle),
+      child: words,
+    );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
-        spacing: 10,
         children: [
-          Text('Over ${(film?.ball?.over ?? 0) + 1}', style: seaText),
+          beside(Text('Over ${(film?.ball?.over ?? 0) + 1}', style: seaText)),
           Expanded(
             child: SizedBox(
               // Also when wides make the balls smaller: the ground above fills what is left.
-              height: BallDot.size,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerRight,
-                child: Row(
-                  spacing: 7,
-                  children: [
-                    for (final (number, b) in balls)
-                      TweenAnimationBuilder(
-                        key: ValueKey(number),
-                        tween: Tween(begin: 0.0, end: 1.0),
-                        duration: Motion.still ? Duration.zero : Motion.long,
-                        curve: Curves.easeOutBack,
-                        builder: (_, t, child) => Transform.scale(scale: t, child: child),
-                        child: BallDot(b),
+              height: _thumb,
+              child: LayoutBuilder(
+                builder: (_, box) {
+                  // The words beside the balls are 10 away from them.
+                  final wide = box.maxWidth - 20, natural = all * _step - (_step - BallDot.size), part = min(1.0, wide / natural);
+                  final size = BallDot.size * part,
+                      step = _step * part,
+                      gap = (step - size) / 2,
+                      from = 10 + max(0.0, wide - natural * part);
+                  double left(int i) => from + i * step;
+                  Widget dot(int i, double edge, Widget ball) => Padding(
+                    padding: EdgeInsets.only(left: left(i) - edge, top: _middle - size / 2),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: SizedBox.square(
+                        dimension: size,
+                        child: FittedBox(child: ball),
                       ),
-                    for (var i = legal; i < 6; i++) const BallDot(null),
-                  ],
-                ),
+                    ),
+                  );
+                  // Neighbours share the gap between them. The first and the last reach further, where nothing else can be touched.
+                  (double, double) reach(int i) {
+                    var (start, end) = (left(i) - gap, left(i) + size + gap);
+                    if (i == balls.length - 1) end = min(box.maxWidth, max(end, start + _thumb));
+                    if (i == 0) start = max(0, min(start, end - _thumb));
+                    return (start, end);
+                  }
+
+                  return Stack(
+                    children: [
+                      for (var i = balls.length; i < all; i++) Positioned.fill(child: dot(i, 0, const BallDot(null))),
+                      for (final (i, (e, b)) in balls.indexed)
+                        if (reach(i) case (final start, final end))
+                          Positioned(
+                            key: ValueKey(e.number),
+                            left: start,
+                            width: end - start,
+                            top: 0,
+                            bottom: 0,
+                            child: _ball(e, b, (ball) => dot(i, start, ball)),
+                          ),
+                    ],
+                  );
+                },
               ),
             ),
           ),
-          Rolling('${balls.fold(0, (sum, b) => sum + b.$2.runs)}', big(20, color: Shade.cream)),
+          beside(Rolling('${balls.fold(0, (sum, b) => sum + b.$2.runs)}', big(20, color: Shade.cream))),
         ],
+      ),
+    );
+  }
+
+  /// What a thumb needs, which is more than the circles; how far their middle is from the top; and from one to the next.
+  static const _thumb = 48.0, _middle = 20.5, _step = BallDot.size + 7;
+
+  /// After the match it can be watched again.
+  Widget _ball(Event e, Ball b, Widget Function(Widget ball) place) {
+    final can = room.game.play?.result != null, on = room.again?.event.number == e.number, go = can ? () => room.replay(e) : null;
+    return Semantics(
+      button: can ? true : null,
+      selected: can ? on : null,
+      label: can ? 'Replay: ${b.result}' : null,
+      onTap: go,
+      excludeSemantics: can,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: go,
+        child: place(
+          TweenAnimationBuilder(
+            tween: Tween(begin: 0.0, end: 1.0),
+            duration: Motion.still ? Duration.zero : Motion.long,
+            curve: Curves.easeOutBack,
+            builder: (_, t, child) => Transform.scale(scale: t, child: child),
+            child: BallDot(b, on: on),
+          ),
+        ),
       ),
     );
   }
 }
 
 class BallDot extends StatelessWidget {
-  const BallDot(this.ball, {super.key});
+  const BallDot(this.ball, {super.key, this.on = false});
   final Ball? ball;
+  final bool on;
 
   static const size = 33.0;
 
@@ -355,6 +408,7 @@ class BallDot extends StatelessWidget {
           color: fill,
           shape: BoxShape.circle,
           border: b == null ? Border.all(color: Shade.onSea.withValues(alpha: 0.35), width: 1.5) : null,
+          boxShadow: on ? const [BoxShadow(color: Shade.cream, spreadRadius: 3)] : null,
         ),
         child: FittedBox(
           child: Text(b?.mark ?? '', style: big(17, color: ink)),
@@ -382,7 +436,7 @@ class _Middle extends StatelessWidget {
       if (id == null) return null;
       final b = own ? card.batter(id) : null, faced = b != null && (b.balls > 0 || b.runs > 0);
       final about = faced ? count(b.balls, 'ball') : 'Timing ${players[id]?.bat['timing'] ?? 'unknown'}';
-      return _Figure(id, faced ? '${b.runs}' : '', id == now.striker ? '$about, on strike' : about, end: end);
+      return _Figure(id, faced ? '${b.runs}' : '', id == now.striker && play.result == null ? '$about, on strike' : about, end: end);
     }
 
     final bowls = bowled != null && (bowled.balls > 0 || bowled.runs > 0), control = players[bowler]?.bowl?['control'];
@@ -392,8 +446,8 @@ class _Middle extends StatelessWidget {
       child: Column(
         children: [
           _Pair(batter(now.striker), batter(now.nonStriker, end: true)),
-          // Between two overs, and always on a small phone, a break needs the room for its choices.
-          if (room.game.stop == null || next != null && MediaQuery.sizeOf(context).height >= 700)
+          // Between two overs, and always on a small phone, a break needs the room for its choices, and the end for the result.
+          if (room.game.stop == null && play.result == null || next != null && MediaQuery.sizeOf(context).height >= 700)
             _Pair(
               bowler == null
                   ? null
@@ -483,18 +537,25 @@ class _Bowled extends CustomPainter {
   bool shouldRepaint(_Bowled old) => false;
 }
 
-/// A sign at the top edge of the ground for a wicket, a boundary or a milestone. The play below it stays in sight.
-class _Splash extends StatefulWidget {
-  const _Splash(this.room);
+/// The words at the top edge of the ground, with the play below them in sight. A wicket, a boundary or a milestone comes first,
+/// and then what happened. Each is gone before the next one comes, so that two never stand in the same place.
+class _Band extends StatefulWidget {
+  const _Band(this.room);
   final MatchRoom room;
 
+  static const height = 46.0;
+
   @override
-  State<_Splash> createState() => _SplashState();
+  State<_Band> createState() => _BandState();
 }
 
-class _SplashState extends State<_Splash> with SingleTickerProviderStateMixin {
-  late final _play = AnimationController(vsync: this, duration: _splash);
-  (String, String, Color)? _what;
+class _BandState extends State<_Band> with SingleTickerProviderStateMixin {
+  // A phone without animations would run through it at once.
+  late final _play = AnimationController(vsync: this, duration: _splash, animationBehavior: AnimationBehavior.preserve)
+    ..addStatusListener((status) {
+      if (status == AnimationStatus.completed) setState(() => _big = null);
+    });
+  (Event, (String, String, Color))? _big;
 
   @override
   void initState() {
@@ -505,7 +566,7 @@ class _SplashState extends State<_Splash> with SingleTickerProviderStateMixin {
   void _look() {
     final e = widget.room.moment.value, what = e == null ? null : _of(e);
     if (what == null) return;
-    setState(() => _what = what);
+    setState(() => _big = (e!, what));
     _play.forward(from: 0);
     context.session.buzz(e!.ball?.out != null ? HapticFeedback.heavyImpact : HapticFeedback.mediumImpact);
   }
@@ -535,23 +596,36 @@ class _SplashState extends State<_Splash> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final what = _what;
-    if (what == null) return const SizedBox();
+    final room = widget.room, now = room.shown.value?.event, seen = room.settled || room.again != null;
+    // The next ball ends the moment of the last one, and one that is watched again has none.
+    final big = seen && _big?.$1 == now ? _big : null;
+    return Semantics(
+      liveRegion: true,
+      child: AnimatedSwitcher(
+        duration: Motion.still ? Duration.zero : Motion.long,
+        switchInCurve: _half,
+        switchOutCurve: _half,
+        child: Center(
+          key: ValueKey(big == null ? '${now?.number}$seen${room.checking}' : big.$1.number),
+          child: big == null ? _Said(room) : _moment(big.$2),
+        ),
+      ),
+    );
+  }
+
+  /// One text goes in the first half of the time, the other comes in the second.
+  static const _half = Interval(0.5, 1);
+
+  Widget _moment((String, String, Color) what) {
     final (title, about, colour) = what;
     return AnimatedBuilder(
       animation: _play,
       builder: (context, child) {
-        final t = _play.value;
-        if (t == 0 || t == 1) return const SizedBox();
-        final into = Motion.still ? 1.0 : Curves.easeOutBack.transform((t / 0.22).clamp(0, 1)), out = ((t - 0.8) / 0.2).clamp(0.0, 1.0);
-        return Opacity(
-          opacity: (t / 0.1).clamp(0.0, 1.0) * (1 - out),
-          child: Transform.translate(offset: Offset(0, -16 * (1 - into)), child: child),
-        );
+        final into = Motion.still ? 1.0 : Curves.easeOutBack.transform((_play.value / 0.3).clamp(0, 1));
+        return Transform.translate(offset: Offset(0, -16 * (1 - into)), child: child);
       },
-      // As wide as the page and always as high: it covers what is [_Said] whole.
       child: Container(
-        height: 46,
+        height: _Band.height,
         alignment: Alignment.center,
         decoration: BoxDecoration(color: colour, borderRadius: BorderRadius.circular(23)),
         child: Padding(
