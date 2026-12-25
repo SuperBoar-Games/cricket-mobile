@@ -190,6 +190,9 @@ extension type const Event(Json j) implements Object {
   Json? part(String name) => j[name];
 }
 
+typedef Happened = ({double x, double y, double z, double seconds});
+typedef AtWicket = ({bool striker, double seconds});
+
 extension type const Ball(Json j) implements Object {
   /// From 0.
   int get over => j['over'];
@@ -222,6 +225,35 @@ extension type const Ball(Json j) implements Object {
   List<Json> get field => _list(j['field']);
   double track(String key) => ((j['tracking']?[key] ?? 0) as num).toDouble();
   Offset get end => Offset(track('endX'), track('endY'));
+
+  /// Where and when a catch was put down, and where and when it was let through on the ground, which may be after `end`. These and
+  /// the ones below are null in balls stored before the server sent them. Seconds count from the bat, like `end`.
+  Happened? get dropped => _happened(fielding['droppedAt']);
+  Happened? get misfielded => _happened(fielding['misfieldedAt']);
+
+  /// Whose wicket was broken for a run out, or missed by the throw. The ends are those of when the ball was bowled.
+  AtWicket? get broken => _atWicket(out?['brokenAt']);
+  AtWicket? get missed => _atWicket(fielding['missedRunOutAt']);
+
+  /// What a wide was judged by: `off` or `leg` with the line's x at the bat, or `over` with the height.
+  ({String by, double line})? get wideLine => switch (j['tracking']?['wide']) {
+    {'by': final String by, 'x': final num at} || {'by': final String by, 'z': final num at} => (by: by, line: at.toDouble()),
+    _ => null,
+  };
+
+  static Happened? _happened(Object? at) => switch (at) {
+    {'x': final num x, 'y': final num y, 'z': final num z, 'seconds': final num seconds} => (
+      x: x.toDouble(),
+      y: y.toDouble(),
+      z: z.toDouble(),
+      seconds: seconds.toDouble(),
+    ),
+    _ => null,
+  };
+  static AtWicket? _atWicket(Object? at) => switch (at) {
+    {'end': final String end, 'seconds': final num seconds} => (striker: end == 'striker', seconds: seconds.toDouble()),
+    _ => null,
+  };
 
   /// As the over's dots show it: "4", "W", "1wd".
   String get mark {

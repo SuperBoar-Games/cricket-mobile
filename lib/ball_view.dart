@@ -323,7 +323,7 @@ class _BallPainter extends CustomPainter {
       final small = grass.width < 230 * words.scale, room = small ? (Offset.zero & size).inflate(80) : grass;
       var below = grass.top;
       for (final mark in played!.found.reversed) {
-        final at = reviewed(view, mark.at), away = max(0.55 * view.metre, view.on(1.35, 0).dx - at.dx);
+        final at = reviewed(view, mark.at, mark.z), away = max(0.55 * view.metre, view.on(1.35, 0).dx - at.dx);
         final seen = review.marks.any((m) => m.of == mark.of && m.shows > 0.5);
         below = words.paint(canvas, room, at, mark.text, away, gold: mark.of == Finding.stumps, below: below, seen: seen) + 3;
       }

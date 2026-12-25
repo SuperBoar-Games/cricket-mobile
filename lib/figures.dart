@@ -59,6 +59,7 @@ class _Pose {
       Act.run => _run(t, p.pace, bat: p.role == Role.bat),
       Act.bowl || Act.throws => _bowl(t),
       Act.take => _take(t.clamp(0, 1), p.high),
+      Act.down => _kneel(t),
       Act.dive => _dive(t, p.high),
       Act.appeal => _sign(p, const (0.5, 0.26, 1.85), const (0.5, -0.26, 1.85)),
       Act.cheer => _sign(p, const (0.1, 0.42, 2.1), const (0.1, -0.42, 1.95)),
@@ -112,6 +113,14 @@ class _Pose {
       hands: ((0.1 + 0.36 * t, 0.3 - 0.23 * t, hand), (0.1 + 0.36 * t, -0.3 + 0.23 * t, hand)),
     );
   }
+
+  /// On one knee, a hand on the ground.
+  static _Pose _kneel(double t) => _Pose(
+    feet: (_mix(_still.feet.$1, (0.3, 0.2, 0), t), _mix(_still.feet.$2, (-0.5, -0.16, 0), t)),
+    hip: _mix(_still.hip, (-0.12, 0, 0.5), t),
+    chest: _mix(_still.chest, (0.22, 0, 0.98), t),
+    hands: (_mix(_still.hands.$1, (0.34, 0.24, 0.5), t), _mix(_still.hands.$2, (0.5, -0.3, 0.05), t)),
+  );
 
   static _Pose _dive(double t, double high) => _Pose(
     feet: (_mix((-0.1, 0.12, 0), (-1.0, 0.14, 0.12), t), _mix((0, -0.12, 0), (-0.95, -0.12, 0.08), t)),
@@ -295,7 +304,7 @@ void _seam(Canvas canvas, Offset at, double r, Wardrobe wear) => canvas
 Path _through(List<Offset> points) => Path()..addPolygon(points, false);
 
 /// Where something of a review is seen. The stumps are drawn wider than they are, so what is beside them has to be as far out.
-Offset reviewed(Lens view, Offset at) => view.on(at.dx * _stretch, at.dy);
+Offset reviewed(Lens view, Offset at, [double z = 0]) => view.on(at.dx * _stretch, at.dy, z);
 const _stretch = 0.13 * 1.9 / 0.1145;
 
 /// What the third umpire looks at: the lane between the wickets, the ball's way along it, and the marks without their words.
@@ -312,7 +321,21 @@ void paintReview(Canvas canvas, Lens view, Review review, Wardrobe wear) {
     Rect.fromPoints(put(const Offset(-half, 0)), put(const Offset(half, pitchLength))),
     Paint()..color = seen(Turf.shadow, 0.22),
   );
-  if (review.line case final x?) track([Offset(x, -0.6), Offset(x, 2.6)], 0.14, seen(Shade.gold));
+  // Gold alone is hard to see on the pitch.
+  const edge = Color(0xff1f2530);
+  if (review.line case final x?) {
+    for (final (width, colour) in [(0.26, edge), (0.14, Shade.gold)]) {
+      track([Offset(x, -0.6), Offset(x, 2.6)], width, seen(colour));
+    }
+  }
+  if (review.height case final z?) {
+    final gate = [
+      for (final (x, up) in [(-0.6, 0.0), (-0.6, z), (0.6, z), (0.6, 0.0)]) reviewed(view, Offset(x, Review.crease), up),
+    ];
+    for (final (width, colour) in [(0.26, edge), (0.14, Shade.gold)]) {
+      canvas.drawPath(_through(gate), _line(seen(colour), width * m));
+    }
+  }
   for (final (points, colour) in [(review.on, Shade.gold), (review.way, Turf.ball)]) {
     track(points, 0.26, seen(Shade.cream, 0.9));
     track(points, 0.16, seen(colour));
@@ -322,9 +345,10 @@ void paintReview(Canvas canvas, Lens view, Review review, Wardrobe wear) {
     ..drawCircle(ball, 0.17 * m, Paint()..color = seen(wear.ball))
     ..drawCircle(ball, 0.17 * m, _line(seen(Shade.cream), max(1, 0.068 * m)));
   for (final mark in review.marks) {
-    final at = put(mark.at);
+    final at = reviewed(view, mark.at, mark.z);
+    if (mark.z > 0) canvas.drawLine(put(mark.at), at, _line(seen(Shade.cream, 0.9 * mark.shows), 0.07 * m));
     canvas
-      ..drawCircle(at, 0.25 * m, Paint()..color = seen(const Color(0xff1f2530), mark.shows))
+      ..drawCircle(at, 0.25 * m, Paint()..color = seen(edge, mark.shows))
       ..drawCircle(at, 0.18 * m, Paint()..color = seen(mark.against ? Turf.ball : Shade.cream, mark.shows));
   }
 }

@@ -61,9 +61,10 @@ void main() {
             spot(r.way[16]),
             [for (final at in r.on) spot(at)],
             [
-              for (final m in r.marks) [m.of.name, m.text, m.against, m.shows, ...spot(m.at)],
+              for (final m in r.marks) [m.of.name, m.text, m.against, m.shows, ...spot(m.at), m.z],
             ],
             r.line,
+            r.height,
           ],
         }, want['review']);
         same('wickets', [p.wickets.$1, p.wickets.$2], want['wickets']);

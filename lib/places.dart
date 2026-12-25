@@ -35,6 +35,9 @@ enum Act {
   leave,
   take,
   throws,
+
+  /// On one knee.
+  down,
   dive,
   appeal,
   cheer,
@@ -128,11 +131,11 @@ class Places {
 enum Finding { pitched, hit, stumps, edge, wide }
 
 /// One finding of the third umpire; [against] speaks for the bowler.
-typedef Mark = ({Finding of, Offset at, String text, bool against, double shows});
+typedef Mark = ({Finding of, Offset at, String text, bool against, double shows, double z});
 
 /// What the third umpire sees, all of it on the ground: the ball's way, and what counts of it one after the other.
 class Review {
-  const Review({required this.shows, required this.ball, required this.way, required this.on, required this.marks, this.line});
+  const Review({required this.shows, required this.ball, required this.way, required this.on, required this.marks, this.line, this.height});
 
   /// How much of it is there instead of the people, from 0 to 1.
   final double shows;
@@ -142,8 +145,12 @@ class Review {
   /// The way to the stumps it would have gone on from the pad.
   final List<Offset> on;
 
-  /// Where a ball outside off becomes wide. Outside leg it is the batter's pads, which the server does not send.
-  final double? line;
+  /// Where a ball becomes wide on the side it went, or the height above which it does. A ball stored without them has only the
+  /// line outside off.
+  final double? line, height;
+
+  /// How far in front of the stumps that is judged.
+  static const crease = _contact;
   final List<Mark> marks;
 }
 
@@ -177,7 +184,7 @@ const _g = 9.81, _middle = Offset(0, 9), _close = (x: 0.0, y: 9.0, wide: 30.0);
 /// For a review: where the ball pitches, the pad and the stumps, with room for the words on the right.
 const _wicket = (x: 2.4, y: 4.6, wide: 15.0);
 
-/// The engine's `wideGuidelineMm`.
+/// The engine's `wideGuidelineMm`, for balls that do not say their line.
 const _wide = 0.889;
 
 /// Where bat and ball meet, and the lines the batters run between.
@@ -185,6 +192,12 @@ const _contact = 1.55, _home = 1.0, _away = pitchLength - 1, _hand = 2.15;
 
 /// Round the grass of the whole ground is this much of sand, then the sea.
 const sand = 3.5, _fastest = 7.0, _never = double.infinity;
+
+/// Of a ball: its middle is no lower.
+const _radius = 0.036;
+
+/// For someone who was there, as the server says.
+const _quickest = 8;
 
 double _mix(double a, double b, double u) => a + (b - a) * u;
 Offset _between(Offset a, Offset b, double u) => Offset(_mix(a.dx, b.dx, u), _mix(a.dy, b.dy, u));
@@ -246,9 +259,11 @@ class _Way {
 
   /// Runs there as fast as people do and waits, and is there at [by] however fast that is.
   void run(Offset to, double starts, double by, [double pace = _fastest]) {
-    final from = max(starts, _free);
-    go(to, from, min(by, from + 0.4 + _far(last, to) / pace), 0.15, 0.1);
+    go(to, starts, min(by, there(to, starts, pace)), 0.15, 0.1);
   }
+
+  /// When someone who runs there arrives.
+  double there(Offset to, double starts, [double pace = _fastest]) => max(starts, _free) + 0.4 + _far(last, to) / pace;
 
   /// Walks there without a hurry.
   void walk(Offset to, double starts, [double pace = 1.6]) {
@@ -284,14 +299,28 @@ class _Player {
 /// A six comes down at least so many metres beyond the rope, as one that falls on it looks like a four or a catch.
 const _clears = 6;
 
+/// How a ball goes off: metres to its first bounce, the highest it gets, and metres a second.
+typedef _Off = ({double carry, double peak, double speed, bool caught, int boundary});
+
+/// Someone put a catch down or let the ball through: from there it goes on elsewhere.
+typedef _Slip = ({String id, Did did, double at, At spot});
+
+/// Off someone's hands: it falls, and rolls out to where it was stopped or over the rope; a six is parried over that.
+_Off _parried(At from, Offset to, double takes, int boundary) {
+  if (boundary == 6) return (carry: 0, peak: from.z + 1.2, speed: 0, caught: false, boundary: boundary);
+  final reach = _far(_ground(from), to), falls = sqrt(2 * from.z / _g);
+  final carry = min(0.5 * reach, (boundary == 4 ? 1.2 : 1.5) * reach * falls / takes);
+  return (carry: carry, peak: from.z, speed: 0, caught: false, boundary: boundary);
+}
+
 /// The ball's way from the bat: through the air to its first bounce, then hopping and rolling to where it was stopped.
 class _Hit {
-  _Hit(this.from, this.to, this.takes, Ball ball) {
-    final said = ball.track('carry'), top = max(ball.track('peak'), from.z), speed = ball.track('exitSpeed');
+  _Hit(this.from, this.to, this.takes, _Off off) {
+    final said = off.carry, top = max(off.peak, from.z), speed = off.speed;
     _reach = _far(_ground(from), to);
-    _carry = ball.boundary == 6
+    _carry = off.boundary == 6
         ? max(said, _reach + _clears)
-        : ball.out?['how'] == 'caught'
+        : off.caught
         ? max(said, _reach)
         : min(said, 0.97 * _reach);
     _arch = (2 * top - from.z + 2 * sqrt(top * (top - from.z))) / 4;
@@ -398,28 +427,88 @@ class Played {
     _bounce = (x: side * b.track('bounceX'), y: bounceY, z: 0.04);
     _stumps = (x: side * b.track('stumpX'), y: 0, z: max(0.05, b.track('stumpZ')));
     final end = _end = Offset(side * b.track('endX'), b.track('endY'));
-    _hit = _Hit(_missed ? _stumps : _bat, end, stops - (_missed ? passes : meets), b);
+    final caught = how == 'caught';
+    final _Off own = (carry: b.track('carry'), peak: b.track('peak'), speed: b.track('exitSpeed'), caught: caught, boundary: boundary);
+    var from = _missed ? _stumps : _bat;
+    _off = _missed ? passes : meets;
+
+    // ---- Whom it slipped, and its ways from one to the next
+
+    final all = <_Slip>[
+      for (final (did, String? id, m) in [
+        (Did.dropped, fielding['dropped'], b.dropped),
+        (Did.misfielded, fielding['misfielded'], b.misfielded),
+      ])
+        if (id != null && m != null) (id: id, did: did, at: meets + m.seconds, spot: (x: side * m.x, y: m.y, z: m.z)),
+    ];
+    final slips = _slips = [
+      for (final s in all)
+        if (s.at < stops) s,
+    ];
+    for (final (i, s) in slips.indexed) {
+      final start = from, takes = max(0.05, s.at - _off), flies = s.did == Did.dropped || (_missed && i == 0 && takes < 1.2);
+      final _Off off = i > 0
+          ? _parried(start, _ground(s.spot), takes, 0)
+          : (carry: own.carry, peak: own.peak, speed: own.speed, caught: false, boundary: 0);
+      final rolls = _Hit(start, _ground(s.spot), takes, off);
+      At at(double since) => flies ? _flown(start, s.spot, _part(since / takes), takes) : rolls.at(min(since, takes), 0);
+      _ways.add((from: _off, at: at));
+      from = (x: s.spot.x, y: s.spot.y, z: max(_radius, at(takes).z));
+      _off = s.at;
+    }
+    final left = slips.isEmpty ? stops - _off : max(0.05, stops - _off);
+    _hit = _Hit(from, end, left, slips.isEmpty ? own : _parried(from, end, left, boundary));
+    if (slips.isNotEmpty) {
+      final start = from;
+      _ways.add((from: _off, at: (since) => caught ? _flown(start, _up(end, 1.4), _part(since / left), left) : _hit.at(since, boundary)));
+    }
 
     // ---- Who goes for it, and where it is thrown
 
-    ({String id, Offset at})? nearest(Offset to) => field.isEmpty ? null : field.reduce((a, c) => _far(a.at, to) <= _far(c.at, to) ? a : c);
-    final String? named = out?['fielder'] ?? fielding['stopped'], lapsed = fielding['dropped'] ?? fielding['misfielded'];
-    final chased = nearest(end)?.id;
+    final String? named = out?['fielder'] ?? fielding['stopped'];
+    final String? lapsed = all.isEmpty ? fielding['dropped'] ?? fielding['misfielded'] : null;
+    final free = field.where((p) => !slips.any((s) => s.id == p.id));
+    final chased = free.isEmpty ? null : free.reduce((a, c) => _far(a.at, end) <= _far(c.at, end) ? a : c).id;
     final hunts = _bowled ? null : (boundary > 0 ? lapsed : named) ?? chased;
+    final broke = b.broken, past = boundary > 0 || broke != null ? null : b.missed;
+    final astray = _astray = boundary > 0 || broke != null
+        ? null
+        : all.where((s) => s.at >= stops && !(past != null && meets + past.seconds > s.at)).firstOrNull;
+    // Thrown past a wicket it went on nearly straight.
+    double detour(_Slip s, double y) => _far(end, Offset(0, y)) + _far(Offset(0, y), _ground(s.spot));
+    final aimed = (broke ?? past)?.striker ?? (astray == null ? null : detour(astray, 0) < detour(astray, pitchLength));
     int count(String kind) => b.j[kind] as int? ?? 0;
     final int completed = b.bat + count('byes') + count('legByes') + max(0, count('wides') - 1);
     final laps = runOut ? completed + 1 : b.crossings;
     // On an odd run the striker makes for the bowler's end.
-    final strikers = runOut ? (out?['batter'] == b.batter) != laps.isOdd : b.crossings.isOdd || end.dy < pitchLength / 2;
+    final guessed = runOut ? (out?['batter'] == b.batter) != laps.isOdd : b.crossings.isOdd || end.dy < pitchLength / 2;
+    final strikers = aimed ?? guessed;
     final target = _target = Offset(0, strikers ? 0 : pitchLength);
     final usual = strikers ? scene.keeper : b.bowler, alone = hunts == usual && _far(end, target) < 8;
     final flies = (_far(end, target) / 26).clamp(0.3, 2.4), direct = fielding['direct'] == true;
     // Without a run out only when it is there before the ball is dead: else whoever has it keeps it.
     final urgent = runOut || direct || fielding['missedRunOut'] != null;
     final inTime = b.crossings > 0 && dead >= stops + 0.4 + (alone ? _far(end, target) / _fastest : flies);
-    final needed = boundary == 0 && how != 'caught' && !_bowled && (urgent || inTime);
-    final back = _back = needed ? max(dead, stops + 0.5) : _never;
+    final needed = boundary == 0 && !caught && !_bowled && (urgent || inTime);
+    var back = needed ? max(dead, stops + 0.5) : _never;
     _throws = needed ? back - min(flies, back - stops - 0.2) : _never;
+    if (aimed != null) {
+      var comes = 0.0;
+      if (broke != null) {
+        comes = meets + broke.seconds - (direct ? 0 : 0.12);
+      } else if (past != null) {
+        comes = meets + past.seconds;
+      } else if (astray != null) {
+        final there = _far(end, target), on = _far(target, _ground(astray.spot));
+        comes = _mix(stops + 0.3, astray.at, there / max(0.1, there + on));
+      }
+      back = max(stops + 0.15, comes);
+      _throws = max(stops + 0.05, back - flies);
+    }
+    _back = back;
+    _wild = fielding['missedRunOut'] != null || astray != null;
+    // With time left the batters run on, and someone has to fetch it.
+    _rolls = past != null && astray == null ? (2.5 * (dead - back)).clamp(3, 20) : 3;
 
     // ---- The wickets
 
@@ -427,13 +516,14 @@ class Played {
     if (_bowled) broken = (passes, _never);
     if (how == 'hit wicket') broken = (meets + 0.15, _never);
     if (how == 'stumped') broken = (stops + 0.4, _never);
-    if (runOut || direct) {
+    // Of a direct hit after a throw that missed nobody says where it was.
+    if (runOut || (direct && aimed == null)) {
       final falls = back + (direct ? 0 : 0.12);
       broken = strikers ? (falls, broken.$2) : (broken.$1, falls);
     }
     _broken = broken;
     final breaks = min(broken.$1, broken.$2);
-    quiet = [stops, dead, if (back.isFinite) back, if (breaks.isFinite) breaks].reduce(max);
+    quiet = [stops, dead, if (back.isFinite) back, if (breaks.isFinite) breaks, ?astray?.at].reduce(max);
 
     // ---- The fielders
 
@@ -464,6 +554,24 @@ class Played {
         player.does(Act.ready, -0.3, reacts);
       }
 
+      void lets(_Slip s, double starts) {
+        final to = _ground(s.spot), most = max(0.0, _quickest * (s.at - starts));
+        way.run(_along(way.last, to, (_far(way.last, to) - 0.4).clamp(0, most)), starts, s.at);
+        player.does(Act.take, s.at - 0.3, s.at + 0.1, s.spot.z.clamp(0.1, 2));
+        _lapses.add((id: s.id, did: s.did, at: s.at));
+      }
+
+      final slipped = slips.where((s) => s.id == p.id);
+      for (final s in slipped) {
+        lets(s, role == Role.keep && _missed ? meets * 0.4 : reacts);
+        reacts = s.at + 0.3;
+      }
+      // Not to where it was stopped before it was turned aside.
+      final turned = slips.lastOrNull;
+      if (turned != null && p.id == hunts) {
+        reacts = min(max(reacts, stops - 0.45 - _far(way.last, end) / _fastest), max(reacts, turned.at + 0.2));
+      }
+
       if (p.id == hunts) {
         _hunter = player;
         // Too late for a boundary, however fast; and a six goes over someone who looks after it, not into the hands.
@@ -478,8 +586,9 @@ class Played {
         } else if (!lost || role == Role.field) {
           // Beside the ball, so that it is in front of the hands.
           final beside = _along(end, way.last, min(0.5, _far(end, way.last)));
-          way.run(beside, role == Role.keep && _missed ? meets * 0.4 : reacts, stops - 0.05);
-          player.does(Act.take, stops - 0.3, stops, how == 'caught' ? 1.4 : _hit.at(stops - meets, 0).z.clamp(0.1, 1.2));
+          way.run(beside, role == Role.keep && _missed && turned == null ? meets * 0.4 : reacts, stops - 0.05);
+          final z = (turned == null ? _hit.at(stops - meets, 0) : _ballAt(stops)).z;
+          player.does(Act.take, stops - 0.3, stops, caught ? 1.4 : z.clamp(0.1, 1.2));
         }
         if (how == 'stumped') {
           way.go(Offset(0.25 * way.last.dx.sign, -0.75), stops, stops + 0.4, 0.15, 0.1);
@@ -487,32 +596,66 @@ class Played {
         }
       } else if (p.id == lapsed) {
         final at = _nearestTo(way.last, reacts + 0.2), ball = _ballAt(at), to = _ground(ball);
-        _lapse = (id: p.id, at: at);
+        _lapses.add((id: p.id, did: fielding['dropped'] == p.id ? Did.dropped : Did.misfielded, at: at));
         way.run(_along(way.last, to, max(0, min(_far(way.last, to) - 0.4, _fastest * (at - reacts)))), reacts, at);
         player.does(Act.take, at - 0.3, at + 0.1, ball.z.clamp(0.1, 2));
-      } else if (!_missed && role == Role.field) {
+      } else if (!_missed && role == Role.field && slipped.isEmpty) {
         final near = _far(way.last, end);
         way.run(_along(way.last, end, near < 32 ? min(6, 0.3 * near) : 1.8), reacts + 0.15, stops + 1.2, 4);
       }
+      if (astray != null && p.id == astray.id) lets(astray, max(way.last == p.at ? reacts : stops, _throws));
       _players.add(player);
     }
+    _lapses.sort((a, c) => a.at.compareTo(c.at));
 
     // ---- Whoever waits for the throw
 
+    final waits = _along(target, end, -0.7);
     if (back.isFinite) {
-      final hunter = _hunter, others = _players.where((p) => p != hunter);
-      _taker = alone
-          ? hunter
-          : hunts != usual
-          ? _players.where((p) => p.id == usual).firstOrNull
-          : others.isEmpty
-          ? null
-          : others.reduce((a, c) => _far(a.way.home, target) <= _far(c.way.home, target) ? a : c);
-      final taker = _taker;
-      taker?.way.run(_along(target, end, -0.7), taker == hunter ? stops + 0.1 : meets + 0.3, back - 0.1);
+      final near = _players.where((p) => p != _hunter).toList()
+        ..sort((a, c) => _far(a.way.home, target).compareTo(_far(c.way.home, target)));
+      _taker = alone ? _hunter : near.where((p) => hunts == usual || p.id == usual).firstOrNull;
+      bool slipped(_Player? p) => _lapses.any((s) => s.id == p?.id);
+      if (!alone && slipped(_taker)) {
+        // Someone else, and bowler and keeper leave their places only when nobody can be there in time.
+        final others = near.where((p) => !slipped(p));
+        _taker =
+            others.where((p) => p.role == Role.field && p.way.there(waits, meets + 0.3) <= back - 0.1).firstOrNull ??
+            others.where((p) => p.role != Role.field).firstOrNull ??
+            _taker;
+      }
+    }
+
+    // ---- Whom it slipped goes after it a few steps and down on a knee, until someone else has it
+
+    for (final (i, s) in _lapses.indexed) {
+      final p = _players.where((p) => p.id == s.id).firstOrNull;
+      if (p == null || p == _hunter || p == _taker) continue;
+      final last = p.way.last, before = s.at < stops, until = before ? stops : quiet;
+      final next = before ? _ground(_ballAt(min(stops, i + 1 < _lapses.length ? _lapses[i + 1].at : stops))) : last;
+      final most = (3.5 * (until - s.at - 0.7)).clamp(0.0, 2.5), goal = _along(last, next, (_far(last, next) - 1.2).clamp(0, most));
+      final starts = s.at + 0.3, steps = _far(last, goal) > 0.3;
+      final downs = steps ? p.way.there(goal, starts, 3.5) : s.at + 0.6;
+      if (steps) {
+        p.way.run(goal, starts, until, 3.5);
+      } else {
+        p.does(Act.take, s.at + 0.15, downs, 0.1);
+      }
+      if (until - downs > 0.6) p.does(Act.down, downs, until + 0.15);
+    }
+
+    if (back.isFinite) {
+      final hunter = _hunter, taker = _taker, others = _players.where((p) => p != hunter);
+      taker?.way.run(waits, taker == hunter ? stops + 0.1 : meets + 0.3, back - 0.1);
       if (taker != hunter) {
         hunter?.does(Act.throws, _throws - 0.25, _throws + 0.35);
         taker?.does(Act.take, back - 0.35, back, 0.9);
+      }
+      if (_rolls > 3 && hunter != null) {
+        final lies = _along(target, hunter.way.at(_throws), -_rolls), rest = others.where((p) => p != taker);
+        final fetcher = _fetcher = rest.isEmpty ? null : rest.reduce((a, c) => _far(a.way.last, lies) <= _far(c.way.last, lies) ? a : c);
+        fetcher?.way.run(_along(lies, fetcher.way.last, 0.5), back + 0.2, dead - 0.05);
+        fetcher?.does(Act.take, dead - 0.3, dead, 0.1);
       }
     }
 
@@ -530,7 +673,16 @@ class Played {
       for (var n = 1; n <= laps; n++) {
         final late = runOut && n == laps && out?['batter'] == p.id;
         final from = leaves + (last - leaves) * (n - 1) / laps, by = late ? breaks + 0.3 : leaves + (last - leaves) * n / laps;
-        p.way.go(Offset(x, n.isOdd == first ? _away : _home), from, by, n == 1 ? 0.2 : 0.1, n == laps ? 0.12 : 0.1);
+        final down = n.isOdd == first;
+        // Out at the wicket this lap began at: sent back, and too late.
+        if (late && broke?.striker == down) {
+          final half = (from + breaks) / 2, near = down ? _home : _away, there = down ? _away : _home;
+          p.way
+            ..go(Offset(x, _mix(near, there, min(0.35, 5 * (half - from) / (_away - _home)))), from, half, 0.2, 0.3)
+            ..go(Offset(x, near), half, by, 0.3, 0.1);
+          continue;
+        }
+        p.way.go(Offset(x, down ? _away : _home), from, by, n == 1 ? 0.2 : 0.1, n == laps ? 0.12 : 0.1);
       }
       if (laps == 0 && !first) p.way.walk(Offset(-2.3 * lane, _away), stops + 0.3, 2);
     }
@@ -602,13 +754,30 @@ class Played {
   late final int _side;
   late final At _from, _bat, _bounce, _stumps;
   late final Offset _end, _target;
+
+  /// The ball's last way, and when it set off on it.
   late final _Hit _hit;
+  late double _off;
+
+  /// Its ways one after the other, when it slipped someone before it was stopped.
+  final _ways = <({double from, At Function(double since) at})>[];
+  late final List<_Slip> _slips;
+
+  /// The throw that slipped someone after that.
+  late final _Slip? _astray;
+  final _lapses = <({String id, Did did, double at})>[];
+
+  /// The throw missed, and rolls so many metres on.
+  late final bool _wild;
+  late final double _rolls;
   late final bool _missed, _bowled;
-  late final double _throws, _back;
+  late double _throws;
+  late final double _back;
   late final (double, double) _broken;
   final _players = <_Player>[];
-  _Player? _hunter, _taker;
-  ({String id, double at})? _lapse;
+
+  /// The last one fetches a throw that missed.
+  _Player? _hunter, _taker, _fetcher;
 
   /// The moment after [from] in which the hit ball is nearest to someone.
   double _nearestTo(Offset who, double from) {
@@ -639,6 +808,10 @@ class Played {
       final u = 1 - exp(-2 * (t - passes));
       return (x: _stumps.x + 0.5 * _side * u, y: -2.6 * u, z: max(0, 0.4 - 1.6 * (t - passes)));
     }
+    if (_ways.isNotEmpty) {
+      final way = _ways.where((w) => t >= w.from).lastOrNull;
+      return way == null ? _flown(_bat, _stumps, (t - meets) / (passes - meets), passes - meets) : way.at(t - way.from);
+    }
     if (_missed) {
       // Before the stumps when the keeper takes it there.
       final behind = _end.dy < 0;
@@ -655,16 +828,23 @@ class Played {
   (At?, String?) _ball(double t) {
     final b = scene.ball, hunter = _hunter, taker = _taker, direct = b.fielding['direct'] == true;
     if (t < 0) return (_up(_players.where((p) => p.id == b.bowler).firstOrNull?.way.at(t) ?? _ground(_from), _hand), b.bowler);
-    if (_sinks && t > meets + _hit.lands) return (null, null);
+    if (_sinks && t > _off + _hit.lands) return (null, null);
     final loose = b.boundary > 0 || (b.contact == 'pad' && b.j['appeal'] != null && hunter?.role != Role.field);
     if (t <= stops || loose || hunter == null) return (_ballAt(t), null);
     (At, String) has(_Player p) => (_up(p.way.at(t), 1.1), p.id);
     if (t < _throws || taker == hunter) return has(hunter);
     final from = _up(hunter.way.at(_throws), 1.8), takes = _back - _throws;
     if (t < _back) return (_flown(from, _up(_target, direct ? 0.5 : 0.9), (t - _throws) / takes, takes), null);
-    if (!direct && taker != null && b.fielding['missedRunOut'] == null) return has(taker);
+    if (!direct && taker != null && !_wild) return has(taker);
+    if (_fetcher case final fetcher? when t >= b.track('dead')) return has(fetcher);
+    final z = max(0.0, 0.4 - 1.5 * (t - _back));
+    if (_astray case (:final at, :final spot, id: _, did: _)) {
+      final to = _ground(spot);
+      if (t < at) return (_up(_between(_target, to, (t - _back) / (at - _back)), z), null);
+      return (_up(_along(to, _target, -3 * (1 - exp(-2 * (t - at)))), z), null);
+    }
     // Past the stumps or off them, and rolling out.
-    return (_up(_along(_target, _ground(from), -3 * (1 - exp(-2 * (t - _back)))), max(0, 0.4 - 1.5 * (t - _back))), null);
+    return (_up(_along(_target, _ground(from), -_rolls * (1 - exp(-6 / _rolls * (t - _back)))), z), null);
   }
 
   // ---- The people
@@ -682,6 +862,9 @@ class Played {
         : _towards(at, _middle);
     Someone does(Act act, double turn, double part) =>
         Someone(p.id, p.role, at.dx, at.dy, turn: turn, act: act, part: part, pace: pace, left: p.left, high: now?.high ?? 0);
+    if (now?.act == Act.down) {
+      return does(Act.down, ball == null ? looks : _towards(at, _ground(ball)), _part(min(t - now!.from, now.to - t) / 0.35));
+    }
     if (now != null) {
       final turn = strokes.contains(now.act)
           ? p.faces ?? 0
@@ -720,8 +903,9 @@ class Played {
 
     final v = _part((u - 0.1) / 0.38), w = lbw ? _part((u - 0.56) / 0.18) : 0.0;
     final stumps = Offset(_side * b.track('stumpX'), 0), now = w > 0 ? _between(met, stumps, w) : at(v);
+    final height = asked == 'wide' && b.wideLine?.by == 'over' ? b.wideLine?.line : null;
     Mark mark(Finding of, Offset at, double from, _Judged found) =>
-        (of: of, at: at, text: found.$1, against: found.$2, shows: _part((u - from) / 0.03));
+        (of: of, at: at, text: found.$1, against: found.$2, shows: _part((u - from) / 0.03), z: height == null ? 0 : b.track('batZ'));
     final List<Mark> marks;
     if (lbw) {
       final (pitched, hit, would) = _judged(b);
@@ -742,7 +926,12 @@ class Played {
       on: [
         if (w > 0) ...[met, now],
       ],
-      line: asked == 'wide' && b.track('padX') > 0 ? _side * _wide : null,
+      line: switch (asked == 'wide' ? b.wideLine : null) {
+        (by: 'over', line: _) => null,
+        (by: _, :final line) => _side * line,
+        null => asked == 'wide' && b.track('padX') > 0 ? _side * _wide : null,
+      },
+      height: height,
       marks: marks.where((m) => m.shows > 0).toList(),
     );
   }
@@ -760,8 +949,15 @@ class Played {
     if (t < meets + 0.05) return _move(whole, _close, (t - starts) / (-starts).clamp(0.1, 0.7));
     // As far as the ball needs, with room round it. Half way it is highest, and what is high is seen further up.
     final six = scene.ball.boundary == 6, last = six ? _hit.lies : _end, high = last.dy / 2 - 0.7 * scene.ball.track('peak') - 3;
-    final top = [-6.0, last.dy - 7, high].reduce(min), low = max(pitchLength + 3, last.dy + 6);
-    final left = min(-7.0, last.dx - 7), right = max(7.0, last.dx + 7);
+    final all = [
+      last,
+      for (final s in _slips) _ground(s.spot),
+      if (_astray case final s?) _ground(s.spot),
+      ?_fetcher?.way.at(scene.ball.track('dead')),
+    ];
+    final top = [-6.0, high, for (final p in all) p.dy - 7].reduce(min);
+    final low = [pitchLength + 3, for (final p in all) p.dy + 6].reduce(max);
+    final left = [-7.0, for (final p in all) p.dx - 7].reduce(min), right = [7.0, for (final p in all) p.dx + 7].reduce(max);
     // The view is an oval, which has no corners.
     final needs = 1.2 * max(low - top, right - left);
     final after = _bowled || needs <= _close.wide + 6
@@ -777,9 +973,9 @@ class Played {
 
   (String, Did, Offset)? _word(double t) {
     final b = scene.ball, hunter = _hunter;
-    if (_lapse case final lapse? when t > lapse.at && t < stops) {
-      final at = _players.where((p) => p.id == lapse.id).first.way.at(t);
-      return (lapse.id, b.fielding['dropped'] == lapse.id ? Did.dropped : Did.misfielded, at);
+    final lapse = _lapses.where((s) => t > s.at).lastOrNull;
+    if (lapse != null && (t < stops || (_told(t) && lapse.at >= stops))) {
+      return (lapse.id, lapse.did, _players.where((p) => p.id == lapse.id).first.way.at(t));
     }
     if (!_told(t) || hunter == null || t < stops || b.boundary > 0 || !hunter.acts.any((a) => a.act == Act.take)) return null;
     return (hunter.id, Did.took, hunter.way.at(t));
@@ -787,7 +983,7 @@ class Played {
 
   Places at(double t) {
     final (ball, held) = _ball(t);
-    final b = scene.ball, landed = meets + _hit.lands;
+    final b = scene.ball, landed = _off + _hit.lands;
     final over = b.boundary == 6
         ? landed
         : b.boundary > 0
