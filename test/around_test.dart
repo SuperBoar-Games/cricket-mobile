@@ -45,6 +45,19 @@ Json _ground() => {
 };
 
 void main() {
+  test('reusing a team leaves overs open for missing bowlers and the wicketkeeper', () {
+    final sheet = Sheet11.of(
+      {
+        'xi': ['bowler', 'injured', 'keeper'],
+        'leaders': {'keeper': 'keeper'},
+        'bowlers': ['bowler', 'injured', 'bench', 'keeper', 'bowler'],
+      },
+      ['bowler', 'bench', 'keeper'],
+    );
+    expect(sheet.j['xi'], ['bowler', 'keeper']);
+    expect(sheet.bowlers.take(5), ['bowler', '', '', '', 'bowler']);
+  });
+
   Future<void> show(WidgetTester tester, Session s, Widget page) async {
     tester.view
       ..physicalSize = const Size(390, 844) * 2
