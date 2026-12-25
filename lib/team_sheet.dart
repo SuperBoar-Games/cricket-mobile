@@ -26,13 +26,16 @@ extension type Sheet11(Json j) {
   /// A copy that holds only [players], with every part there.
   factory Sheet11.of(Json from, List<String> players) {
     final Json j = jsonDecode(jsonEncode(from));
-    j['xi'] = [...(j['xi'] as List? ?? []).where(players.contains)];
+    final xi = [...(j['xi'] as List? ?? []).where(players.contains)];
+    j['xi'] = xi;
     final Json leaders = j['leaders'] ??= <String, dynamic>{};
     for (final who in ['captain', 'vice', 'keeper']) {
-      if (!(j['xi'] as List).contains(leaders[who])) leaders[who] = '';
+      if (!xi.contains(leaders[who])) leaders[who] = '';
     }
     final List bowlers = j['bowlers'] ?? [];
-    j['bowlers'] = [for (var i = 0; i < overs; i++) i < bowlers.length && players.contains(bowlers[i]) ? bowlers[i] : ''];
+    j['bowlers'] = [
+      for (var i = 0; i < overs; i++) i < bowlers.length && xi.contains(bowlers[i]) && bowlers[i] != leaders['keeper'] ? bowlers[i] : '',
+    ];
     j['impact'] = [...(j['impact'] as List? ?? []).where(players.contains)];
     if (!players.contains(j['substitute'])) j['substitute'] = '';
     j['training'] = [...(j['training'] as List? ?? []).where((t) => players.contains(t['player']))];
