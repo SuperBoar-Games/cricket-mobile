@@ -4,7 +4,7 @@
 set -euo pipefail
 
 : "${API:?the address of the server}" "${RELEASES:?owner/name of the public repository with the releases}"
-name=${1:?a version name, such as 0.2.0} folder=$(realpath -m "${2:?a folder for the file}")
+name=${1:?a version name, such as 0.0.1} folder=$(realpath -m "${2:?a folder for the file}")
 [[ $name =~ ^[A-Za-z0-9.-]+$ ]] || { echo "The name may have letters, digits, dots and dashes only." >&2; exit 1; }
 cd "$(dirname "$0")/.."
 

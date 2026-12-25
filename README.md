@@ -33,6 +33,8 @@ Flutter, Android and iPhone from one code. It shows pages only: every rule, pric
 | `sheet.dart`, `sections.dart` | sheets and the parts of a page, both follow the finger |
 | `motion.dart`, `stumps.dart` | the springs and everything that moves with them, pulling to refresh; the stumps, bails and ball it draws |
 
+The 3D view is built by `scene/app/build.sh` of cricket-match3d, which puts `libmatch3d.so` and its files under `android/app/src/main`. They are kept in this repository, so that a release needs nothing else, and `match3d.pin` names the commit they are from.
+
 A new section of a cup (schedule, trades, match) is a value of `Part` in `cup.dart` and a page that takes the `Room`.
 
 `tool/art.ts` and `tool/assets.py` make `assets/`, the launcher icon and `lib/kit.dart` from the folder of the web pages. `tool/map.py` makes `assets/map/`, the islands from the same art and the crowns from `tool/crown.png` and `tool/crown_open.png`.
@@ -55,7 +57,7 @@ A build with `--dart-define=RELEASES=owner/name` updates itself from the release
 
 `tool/release.sh` builds the file, `.github/workflows/app.yml` publishes it:
 
-- Stable: push a tag `v0.2.0`. The text of an annotated tag (`git tag -a`) becomes the notes in the app.
+- Stable: push a tag `v0.0.1`, then `v0.0.2` and so on until the game is open to everyone, which is `v1.0.0`. The text of an annotated tag (`git tag -a`) becomes the notes in the app.
 - Nightly: every night when something changed on `main`, with the commit titles as notes. The newest 14 are kept.
 
 The file's name, `cricket-NAME-CODE-arm64.apk`, tells the app the version. `CODE` is Android's version code, the minutes since 1970, so a later build is always the newer one. The app only takes files for which GitHub gives a SHA-256.
