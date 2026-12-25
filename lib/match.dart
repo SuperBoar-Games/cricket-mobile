@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'compare.dart';
 import 'countdown.dart';
+import 'cup.dart' show pitches;
 import 'friendly.dart';
 import 'game.dart';
 import 'ground.dart';
@@ -24,6 +25,7 @@ import 'sections.dart';
 import 'session.dart';
 import 'team_sheet.dart';
 import 'theme.dart';
+import 'versus.dart' show BestOfBoth, Played;
 import 'widgets.dart';
 
 class MatchPage extends StatefulWidget {
@@ -46,6 +48,9 @@ class _MatchPageState extends State<MatchPage> {
   /// The players of a cup may come later than the match.
   late final _news = Listenable.merge([_room, _session]);
   late final _awards = awardsOf(_room, () => mounted);
+
+  /// The jersey of the squad chosen while the invitation is open.
+  String? _squad;
 
   @override
   void initState() {
@@ -76,7 +81,7 @@ class _MatchPageState extends State<MatchPage> {
       );
       if (_room.error case final error? when _room.gone) return only(Blank.broken(error));
       if (_room.error case final error? when !_room.loaded) return only(Blank(error, retry: () => _session.link.catchUp(_room)));
-      if (!_room.loaded) return only(const Blank.loading());
+      if (!_room.loaded) return only(const Loading('Loading the match', [Pale.table], scene: Meeting.height));
       final g = _room.game, known = _session.players;
       if (g.cup case final cup? when widget.code == null && known.isNotEmpty && !g.teams.every((t) => t.squad.every(known.containsKey))) {
         _session.meet(cup).ignore();
@@ -94,11 +99,28 @@ class _MatchPageState extends State<MatchPage> {
   );
 
   Widget _over(Game g) => ScenePage.parts({
-    'Scorecard': CardTab(_room, scene: ResultScene(g), said: [_Offline(_room.link), Verdict(g, _awards)]),
+    'Scorecard': CardTab(_room, scene: ResultScene(g), said: [_Offline(_room.link), Verdict(g, _awards), ?_best(g)]),
     'Analysis': ReportTab(_room, _awards),
     'Commentary': CommentaryTab(_room),
     'Shots': ShotsTab(_room),
   }, key: const ValueKey('over'));
+
+  Widget? _best(Game g) {
+    final cards = (g.play?.cards ?? const <Innings>[]).take(2).where((c) => c.deliveries > 0);
+    if (cards.isEmpty) return null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: BestOfBoth(
+        'Best of both sides',
+        [
+          for (final t in g.teams) (team: Team({'name': t.name}), jersey: t.jersey),
+        ],
+        [
+          for (final side in [0, 1]) Played.bestOf(cards, side),
+        ],
+      ),
+    );
+  }
 
   // ---------- While it is played ----------
 
@@ -206,7 +228,7 @@ class _MatchPageState extends State<MatchPage> {
         refresh: null,
         high: Meeting.height - 20,
         scene: (_, _) => Meeting(
-          [for (final t in g.teams) (t.jersey, t.computer)],
+          [for (final (i, t) in g.teams.indexed) (i == g.own ? _squad ?? t.jersey : t.jersey, t.computer)],
           clock: g.endsAt == null
               ? null
               : Countdown(
@@ -238,22 +260,24 @@ class _MatchPageState extends State<MatchPage> {
                 'invited' => _invited(g),
                 'toss' => _toss(g),
                 'teams' => _teams(g),
-                _ => [
-                  Nothing(
-                    'This match was closed',
-                    g.reason,
-                    button: g.cup == null ? 'New quick match' : null,
-                    go: () => Navigator.pushReplacement(context, Turn<void>((_) => const QuickPage())),
-                  ),
-                ],
+                _ => const <Widget>[],
               },
             ),
           ),
           if (g.day case final day? when const {'invited', 'toss', 'teams'}.contains(g.status)) ...[
             MatchFacts(g),
-            Outlook(day['forecast'], Ground({'shape': day['ground']})),
+            SandPart(skyText(day['forecast']), [
+              MatchGround(Ground({'name': 'The ground', 'shape': day['ground'], 'strips': const <Json>[]}), day['forecast'], const []),
+            ]),
           ],
           if (may('withdraw') && g.status != 'invited') ...[const SizedBox(height: 18), Go('Cancel match', _leave, primary: false)],
+          if (!const {'invited', 'toss', 'teams'}.contains(g.status))
+            Nothing(
+              'This match was closed',
+              g.reason,
+              button: g.cup == null ? 'New quick match' : null,
+              go: () => Navigator.pushReplacement(context, Turn<void>((_) => const QuickPage())),
+            ),
         ],
       ),
     );
@@ -282,7 +306,12 @@ class _MatchPageState extends State<MatchPage> {
         : Night(
             floats: true,
             padding: const EdgeInsets.all(12),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [Abreast(buttons)]),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [if (g.status == 'toss') const FootWords('Bat or bowl?', 'Without an answer your plan decides.'), Abreast(buttons)],
+            ),
           );
   }
 
@@ -315,27 +344,46 @@ class _MatchPageState extends State<MatchPage> {
           Go('Play this match', () => _session.api.call('POST', '/v1/cups/$cup/fixtures/${g.fixture}/match')),
         ];
       }
+      if (own == 0) {
+        return [
+          _Say('$who is here', 'They accepted your invitation.'),
+          Go('Start match', () => _session.api.call('POST', '/v1/matches/${_room.id}/accept', body: const {})),
+          Go('Withdraw invitation', _leave, primary: false),
+        ];
+      }
       return [
-        _Say('$who invited you', 'Choose the team you manage.'),
-        Fetch('/v1/matches/squads', (_, answer, _) => _Accept(_room, g, (answer['squads'] as List).cast())),
+        _Say('$who invited you', 'Choose the team you manage. You can change who plays after the toss.'),
+        Fetch(
+          '/v1/matches/squads',
+          loading: const Loading.part('Loading the teams', [Pale.cards]),
+          (_, answer, _) => _Accept(_room, g, (answer['squads'] as List).cast(), (jersey) => setState(() => _squad = jersey)),
+        ),
         Go('Decline', _leave, primary: false),
       ];
     }
     return [
-      _Say('Waiting for $who', 'They were told. The match begins when they join.'),
+      Nothing('Waiting for $who', 'They were told. The match begins when they join.'),
       if (g.you?.may('withdraw') ?? false) Go('Withdraw invitation', _leave, primary: false),
     ];
+  }
+
+  /// What rain took before the first ball.
+  static String _late(Game g) {
+    final num seconds = g.day?['delay']?['seconds'] ?? 0, overs = g.day?['delay']?['overs'] ?? 20;
+    if (seconds == 0) return '';
+    return 'Rain has delayed the start by ${count((seconds / 60).round(), 'minute')}. '
+        '${overs < 20 ? 'Each side now has $overs overs.' : 'No overs are lost.'} ';
   }
 
   List<Widget> _toss(Game g) {
     final winner = g.tossWinner, mine = winner != null && winner == g.own;
     return [
       if (winner == null)
-        const _Say('The toss', 'The coin is in the air.')
+        _Say('The toss', '${_late(g)}The coin is in the air.')
       else
         _Say(
           mine ? 'You won the toss' : '${g.name(winner)} won the toss',
-          mine ? 'Bat or bowl? Without an answer your plan decides.' : 'They choose to bat or to bowl.',
+          _late(g) + (mine ? pitches[g.day?['pitch']]?.$2 ?? '' : 'They choose to bat or to bowl.'),
         ),
     ];
   }
@@ -344,7 +392,7 @@ class _MatchPageState extends State<MatchPage> {
     final you = g.you, winner = g.tossWinner;
     final chose = winner == null
         ? null
-        : '${winner == g.own ? 'You' : g.name(winner)} won the toss and ${g.tossChoice == 'bat' ? 'bat' : 'bowl'}.';
+        : '${winner == g.own ? 'You' : g.name(winner)} won the toss and chose to ${g.tossChoice == 'bat' ? 'bat' : 'bowl'}.';
     final eleven = ((you?.sheet?['xi'] as List?) ?? const []).cast<String>();
     return [
       _Say(
@@ -353,7 +401,7 @@ class _MatchPageState extends State<MatchPage> {
             : you.may('sheet')
             ? 'Check your team'
             : 'Waiting for ${g.name(1 - you.side)}',
-        chose ?? '',
+        _late(g) + (chose ?? ''),
       ),
       if (you?.may('sheet') ?? false)
         FilledButton(style: secondOnSand, onPressed: () => _change(g, you!), child: const Text('Change team')),
@@ -487,10 +535,13 @@ class _Eleven extends StatelessWidget {
 }
 
 class _Accept extends StatefulWidget {
-  const _Accept(this.room, this.game, this.squads);
+  const _Accept(this.room, this.game, this.squads, this.wear);
   final MatchRoom room;
   final Game game;
   final List<Json> squads;
+
+  /// Shows the shirt of the squad that is chosen.
+  final void Function(String jersey) wear;
 
   @override
   State<_Accept> createState() => _AcceptState();
@@ -504,17 +555,34 @@ class _AcceptState extends State<_Accept> {
   ];
   late String _own = _free.first['id'];
 
+  /// Whoever agreed before has a team in it already.
+  bool get _again => widget.game.teams[widget.game.own!].squad.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_again) WidgetsBinding.instance.addPostFrameCallback((_) => _wear());
+  }
+
+  void _wear() {
+    if (mounted) widget.wear(_free.firstWhere((s) => s['id'] == _own)['jersey']);
+  }
+
   @override
   Widget build(BuildContext context) {
-    // Whoever agreed before has a team in it already.
-    final again = widget.game.teams[widget.game.own!].squad.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
-        if (!again) SquadPick('You manage', _free, _own, (id) => setState(() => _own = id)),
+        if (!_again) ...[
+          Text('You manage ${_free.firstWhere((s) => s['id'] == _own)['name']}', style: big(20)),
+          SquadShirts(_free, _own, (id) {
+            setState(() => _own = id);
+            _wear();
+          }),
+        ],
         Go('Accept and start', () async {
-          await widget.room.api.call('POST', '/v1/matches/${widget.room.id}/accept', body: {if (!again) 'squad': _own});
+          await widget.room.api.call('POST', '/v1/matches/${widget.room.id}/accept', body: {if (!_again) 'squad': _own});
         }),
       ],
     );

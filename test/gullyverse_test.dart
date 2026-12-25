@@ -1,6 +1,7 @@
 /// The Gullyverse in its states, on the smallest phone and with very large text, and what a tap asks the server.
 library;
 
+import 'package:cricket/chronicle.dart';
 import 'package:cricket/cup.dart';
 import 'package:cricket/cups.dart';
 import 'package:cricket/franchise.dart';
@@ -377,6 +378,11 @@ void main() {
       }
       await show(tester, _api(won), KeepPage(verse), text: text);
       expect(find.text('1 of 2 players stay'), findsOneWidget);
+      final keep = find.bySemanticsLabel(RegExp('^Keep Arlo Fenwick, ₹9 Cr, New contract, Misses 2 matches'));
+      await tester.scrollUntilVisible(keep, 200, scrollable: find.byType(Scrollable).last);
+      await tap(tester, keep);
+      expect(find.text('2 of 2 players stay'), findsOneWidget);
+      expect(find.text('₹88 Cr left'), findsOneWidget);
       await show(tester, _api(won), FranchisePage(World(_world), (_) async {}, own: Career(won).franchise), text: text);
       for (final step in ['Club', 'Colours']) {
         await tap(tester, find.widgetWithText(Tab, step));
@@ -459,7 +465,8 @@ void main() {
     await show(tester, api, const GullyversePage());
     await tap(tester, find.text('Choose who stays'));
     expect(find.text('₹97 Cr left'), findsOneWidget);
-    await tester.tap(find.byType(Checkbox).last);
+    // The dearer player comes first.
+    await tester.tap(find.text('Arlo Fenwick'));
     await tester.pumpAndSettle();
     expect(find.text('₹88 Cr left'), findsOneWidget);
     await tester.tap(find.text('Start now'));
@@ -696,6 +703,67 @@ void main() {
     await tap(tester, find.text('Show older'));
     expect(find.text('Event number 7.'), findsOneWidget);
     expect(find.text('Show older'), findsNothing);
+  });
+
+  testWidgets('the chronicle tells a match, and the end of a tournament, in one stop each', (tester) async {
+    Json event(int id, String kind, String detail, {int? fixture, int? cup = 2}) => {
+      'id': id,
+      'cup': cup,
+      'fixture': fixture,
+      'kind': kind,
+      'detail': detail,
+      'at': '2026-12-08T10:00:00Z',
+    };
+    final api = _api(won, {
+      'GET /v1/gullyverse/chronicle': (_) => {
+        'events': [
+          event(9, 'cupCompleted', 'Division 4 Group 1: 6 wins in 7 matches · Champion.'),
+          event(8, 'divisionWon', 'Won Division 4, Group 1.'),
+          event(7, 'training', 'Milo Thornbury completed a training session.', fixture: 31),
+          event(6, 'training', 'Arlo Fenwick completed a training session.', fixture: 31),
+          event(5, 'matchPlayed', 'Lions · Lions won by 2 wickets', fixture: 31),
+          event(4, 'matchPlayed', 'Tigers · Wanderers won by 9 runs', fixture: 30),
+        ],
+        'matches': [
+          {
+            'id': 31,
+            'cup': {'id': 2, 'name': 'Division 4 Group 1'},
+            'stage': 'league',
+            'round': 7,
+            'startsAt': null,
+            'team': {'name': 'Wanderers', 'jersey': 'mantas', 'emblem': 'Tiger'},
+            'against': 'Lions',
+            'rival': {'jersey': 'stags', 'emblem': 'Lion'},
+            'home': true,
+            'match': 12,
+            'result': {
+              'text': 'Lions won by 2 wickets',
+              'outcome': 'lost',
+              'scorecard': true,
+              'score': {
+                'you': {'runs': 184, 'wickets': 10, 'balls': 111, 'allOut': true},
+                'them': {'runs': 185, 'wickets': 8, 'balls': 120, 'allOut': false},
+              },
+            },
+          },
+        ],
+        'more': false,
+      },
+    });
+    int? opened;
+    await show(
+      tester,
+      api,
+      ChroniclePage(verse: (world: World(_world), career: Career(won), act: (_, _, [_]) async => Career(won), open: (cup) => opened = cup)),
+    );
+    expect(find.text('185/8'), findsOneWidget);
+    expect(find.text('At home against Lions'), findsOneWidget);
+    expect(find.text('Milo Thornbury and Arlo Fenwick trained'), findsOneWidget);
+    // An older server does not send the match itself.
+    expect(find.text('Tigers: Wanderers won by 9 runs'), findsOneWidget);
+    expect(find.text('Division 4 Group 1: 6 wins in 7 matches, champion.'), findsOneWidget);
+    await tap(tester, find.text('Won Division 4, Group 1'));
+    expect(opened, 2);
   });
 
   testWidgets('one skill is trained, with what the server says it brings', (tester) async {

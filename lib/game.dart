@@ -11,6 +11,7 @@ DateTime? _time(Object? value) => value == null ? null : DateTime.parse(value as
 
 /// Overs as they are said: 13 balls are "2.1".
 String oversText(int balls) => balls % 6 == 0 ? '${balls ~/ 6}' : '${balls ~/ 6}.${balls % 6}';
+String countOvers(int balls) => '${oversText(balls)} ${balls == 6 ? 'over' : 'overs'}';
 
 extension type const Game(Json j) implements Object {
   int get turn => j['turn'];

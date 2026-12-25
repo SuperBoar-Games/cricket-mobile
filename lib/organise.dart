@@ -22,7 +22,7 @@ class OrganisePage extends StatelessWidget {
     body: ListenableBuilder(
       listenable: room,
       builder: (context, _) {
-        if (!room.loaded) return const Beach(child: Blank.loading());
+        if (!room.loaded) return const Beach(child: Loading('Loading the cup', [Pale.cards]));
         return SandList('organise ${room.id}', [
           if (room.you.can('resetCode')) ..._code(context),
           if (room.cup.status == 'open') _auction(context),
@@ -159,6 +159,7 @@ class OrganisePage extends StatelessWidget {
       title: 'Cancel ${room.cup.name}?',
       body: 'All teams, players and matches of this cup are over for everyone. It cannot be undone.',
       yes: 'Cancel the cup',
+      no: 'Keep the cup',
       danger: true,
     );
     if (!sure) return;
@@ -325,32 +326,33 @@ class TakeOverPage extends StatelessWidget {
   Widget build(BuildContext context) => ScenePage(
     title: 'Take over a team',
     actions: const [],
-    body: Fetch('/v1/cups/$cup/takeover?${Uri(queryParameters: {'code': code}).query}', around: (blank) => Beach(child: blank), (
-      context,
-      answer,
-      _,
-    ) {
-      final Json team = answer['team'];
-      return Footed(
-        foot: Go('Take over the team', () async {
-          await context.session.api.call('POST', '/v1/cups/$cup/takeover', body: {'code': code});
-          if (context.mounted) {
-            await Navigator.pushReplacement(context, MaterialPageRoute<void>(builder: (_) => CupPage(CupLink(cup))));
-          }
-        }),
-        child: Coast(
-          'takeover',
-          refresh: null,
-          scene: bay(
-            200,
-            Align(alignment: Alignment.bottomCenter, child: Shirt(team['jersey'], team['emblem'], size: 180)),
-            sun: const Offset(70, 40),
+    body: Fetch(
+      '/v1/cups/$cup/takeover?${Uri(queryParameters: {'code': code}).query}',
+      loading: const Loading('Loading the team', [Pale.list], scene: 200),
+      around: (blank) => Beach(child: blank),
+      (context, answer, _) {
+        final Json team = answer['team'];
+        return Footed(
+          foot: Go('Take over the team', () async {
+            await context.session.api.call('POST', '/v1/cups/$cup/takeover', body: {'code': code});
+            if (context.mounted) {
+              await Navigator.pushReplacement(context, MaterialPageRoute<void>(builder: (_) => CupPage(CupLink(cup))));
+            }
+          }),
+          child: Coast(
+            'takeover',
+            refresh: null,
+            scene: bay(
+              200,
+              Align(alignment: Alignment.bottomCenter, child: Shirt(team['jersey'], team['emblem'], size: 180)),
+              sun: const Offset(70, 40),
+            ),
+            sand: [
+              SandPart(team['name'], [SandRow(answer['cupName'], about: 'You take over the team with its players and money.', last: true)]),
+            ],
           ),
-          sand: [
-            SandPart(team['name'], [SandRow(answer['cupName'], about: 'You take over the team with its players and money.', last: true)]),
-          ],
-        ),
-      );
-    }),
+        );
+      },
+    ),
   );
 }

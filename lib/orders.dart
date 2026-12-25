@@ -173,7 +173,7 @@ class Orders extends StatelessWidget {
                       ? 'Waiting for ${g.name(1 - you.side)}'
                       : (you.team?.ids('decide').isNotEmpty ?? false)
                       ? 'Or your captain chooses'
-                      : 'Make your changes',
+                      : 'Make changes',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: seaText.copyWith(height: 1.25),

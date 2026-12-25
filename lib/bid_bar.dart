@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -97,12 +98,29 @@ class _AuctionBarState extends State<AuctionBar> {
     VoidCallback? act(String action, String path) => open && you.can(action) && !room.busy.contains(action)
         ? () => attempt(context, () => room.act(action, 'POST', 'auction/$path', {'player': lot.player, 'round': lot.round}))
         : null;
+    final sale = _telling == null ? null : _sold(context);
+    final title = bold.copyWith(fontSize: 16, height: 1.25, color: Shade.cream);
+    final line = seaText.copyWith(fontSize: 13, height: 1.25), told = line.copyWith(height: 1.07);
+    // Room for the title and two lines, as a sale has them, at any size of the letters.
+    final top = max(48.0, OneLine.highOf(context, title) + 2 * OneLine.highOf(context, told));
+    final figure = player != null
+        ? Roll(
+            lot.price ?? player.basePrice,
+            shortMoney,
+            // The next player starts at their own price instead of counting down from the last one's.
+            key: ValueKey((lot.player, lot.round)),
+            style: big(26, color: Shade.cream),
+          )
+        : nominating && you.can('nominate')
+        ? Text('${chosen.length} of ${you.nominateMost}', style: big(26, color: Shade.cream))
+        : const SizedBox();
+    if (own == null) return _watched(lot, said.title, sale, said.line, figure, top + _gap + _foot);
     return Column(
       mainAxisSize: MainAxisSize.min,
-      spacing: 6,
+      spacing: _gap,
       children: [
         SizedBox(
-          height: 48,
+          height: top,
           child: Row(
             children: [
               Countdown.lot(lot, link: room.link, size: 48, face: Face.disc, onSecond: (s) => _second(s, lot)),
@@ -115,8 +133,12 @@ class _AuctionBarState extends State<AuctionBar> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _Fading(said.title, bold.copyWith(fontSize: 16, height: 1.25, color: Shade.cream)),
-                      _Fading(_telling == null ? said.line : _sold(context), seaText.copyWith(fontSize: 13, height: 1.25)),
+                      _Fading(said.title, title),
+                      // The title keeps its place whether one line follows or two.
+                      SizedBox(
+                        height: 2 * OneLine.highOf(context, told),
+                        child: sale == null ? _Fading(said.line, line) : _Fading(sale, told, lines: 2),
+                      ),
                     ],
                   ),
                 ),
@@ -126,28 +148,14 @@ class _AuctionBarState extends State<AuctionBar> {
                 key: const ValueKey('price'),
                 width: 86,
                 height: 48,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: player != null
-                      ? Roll(
-                          lot.price ?? player.basePrice,
-                          shortMoney,
-                          // The next player starts at their own price instead of counting down from the last one's.
-                          key: ValueKey((lot.player, lot.round)),
-                          style: big(26, color: Shade.cream),
-                        )
-                      : nominating && you.can('nominate')
-                      ? Text('${chosen.length} of ${you.nominateMost}', style: big(26, color: Shade.cream))
-                      : const SizedBox(),
-                ),
+                child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: figure),
               ),
               const SizedBox(width: 4),
             ],
           ),
         ),
         SizedBox(
-          height: 50,
+          height: _foot,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 6,
@@ -158,7 +166,7 @@ class _AuctionBarState extends State<AuctionBar> {
                   said.main,
                   // The room writes each change into the lot it already has.
                   seen: () => Lot({...lot.j}),
-                  leads: own != null && bidding && lot.leader == own.id,
+                  leads: bidding && lot.leader == own.id,
                   act: nominating
                       ? you.can('nominate') && chosen.length >= you.nominateLeast && !room.busy.contains('nominate')
                             ? (_) =>
@@ -186,6 +194,65 @@ class _AuctionBarState extends State<AuctionBar> {
     );
   }
 
+  /// The space between the two rows of the bar, and the height of the lower one.
+  static const _gap = 6.0, _foot = 50.0;
+
+  /// The bar of who has no team here: as [high], with who leads in place of the buttons.
+  Widget _watched(Lot lot, String title, String? sale, String line, Widget figure, double high) {
+    final leader = lot.phase == 'bidding' ? _room.cup.team(lot.leader) : null;
+    final now = _room.link.offline
+        ? 'Reconnecting'
+        : sale ??
+              (leader != null
+                  ? '${lot.paused ? 'Paused, led' : 'Led'} by\n${leader.name}'
+                  : lot.paused
+                  ? 'Paused\n$line'
+                  : line);
+    final style = seaText.copyWith(fontSize: 14, height: 1.25);
+    return SizedBox(
+      height: high,
+      child: Row(
+        spacing: 12,
+        children: [
+          Countdown.lot(lot, link: _room.link, size: 72, face: Face.disc, onSecond: (s) => _second(s, lot)),
+          Expanded(
+            child: Semantics(
+              container: true,
+              liveRegion: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    spacing: 10,
+                    children: [
+                      Expanded(child: _Fading(title, big(24, color: Shade.cream), lines: 1)),
+                      SizedBox(
+                        key: const ValueKey('price'),
+                        width: 92,
+                        height: 36,
+                        child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: figure),
+                      ),
+                    ],
+                  ),
+                  Expanded(
+                    child: Row(
+                      spacing: 10,
+                      children: [
+                        if (leader != null && sale == null) Shirt(leader.jersey, leader.emblem, size: 46),
+                        Expanded(child: _Fading(now, style, lines: now.contains('\n') ? 2 : 1)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(),
+        ],
+      ),
+    );
+  }
+
   /// A price that moved while the bid was on its way is in sight already, so nothing is said about it.
   void _bid(Lot seen) => attempt(context, () async {
     try {
@@ -198,8 +265,7 @@ class _AuctionBarState extends State<AuctionBar> {
   String _sold(BuildContext context) {
     final last = _room.cup.results.first, buyer = _room.cup.team(last.team);
     final name = context.session.players[last.player]?.name ?? '';
-    // The name of a team can be long, so it comes last.
-    return buyer == null ? '$name unsold' : '$name, ${shortMoney(last.price ?? 0)} to ${buyer.id == _room.you.team ? 'you' : buyer.name}';
+    return buyer == null ? '$name\nunsold' : '$name, ${shortMoney(last.price ?? 0)}\nto ${buyer.id == _room.you.team ? 'you' : buyer.name}';
   }
 
   ({String title, String line, String main}) _words(BuildContext context, Lot lot) {
@@ -244,8 +310,6 @@ class _AuctionBarState extends State<AuctionBar> {
           ? 'Reconnecting'
           : lot.paused
           ? 'Paused'
-          : own == null
-          ? 'Watching'
           : _room.busy.contains('bid')
           ? 'Bidding'
           : leads
@@ -268,18 +332,43 @@ bool opens(Room room) => room.cup.auction?.phase == 'break' && room.cup.auction!
 String? whyNoBid(Room room, Lot lot) =>
     room.own == null || lot.paused || lot.leader == room.you.team || lot.passed.contains(room.you.team) ? null : room.you.why('bid');
 
+/// Words in as many [lines] as they have, always as high: what is too long gets smaller letters instead of another line.
+class OneLine extends StatelessWidget {
+  const OneLine(this.text, this.style, {super.key, this.lines = 1});
+  final String text;
+
+  /// With its size and height.
+  final TextStyle style;
+  final int lines;
+
+  static double highOf(BuildContext context, TextStyle style) => MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: highOf(context, style) * lines,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(text, semanticsLabel: text.replaceAll('\n', ' '), style: style),
+    ),
+  );
+}
+
 /// Words that change at their place with a short fade, which is not read out.
 class _Fading extends StatelessWidget {
-  const _Fading(this.text, this.style, {this.fits = false});
+  const _Fading(this.text, this.style, {this.fits = false, this.lines});
   final String text;
   final TextStyle style;
 
   /// In the middle, and smaller when there is too little room, instead of cut at the end.
   final bool fits;
 
+  /// As in [OneLine].
+  final int? lines;
+
   @override
   Widget build(BuildContext context) => Semantics(
-    label: text,
+    label: text.replaceAll('\n', ' '),
     excludeSemantics: true,
     child: AnimatedSwitcher(
       duration: Motion.still ? Duration.zero : Motion.short,
@@ -291,6 +380,8 @@ class _Fading extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 child: Text(text, style: style),
               )
+            : lines != null
+            ? OneLine(text, style, lines: lines!)
             : Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
       ),
     ),

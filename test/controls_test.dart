@@ -142,6 +142,7 @@ void main() {
     await tester.pumpAndSettle();
     Future<void> press(String answer) async {
       await tester.ensureVisible(find.text('Sign out everywhere'));
+      await tester.pump();
       await tester.tap(find.text('Sign out everywhere'));
       await tester.pumpAndSettle();
       expect(find.text('This device is signed out too.'), findsOneWidget);

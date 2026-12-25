@@ -11,9 +11,11 @@ import 'frame.dart';
 import 'kit.dart';
 import 'kit_picker.dart';
 import 'models.dart';
+import 'pages.dart' show OwnSeason;
 import 'room.dart';
 import 'scene.dart';
 import 'session.dart';
+import 'theme.dart' show bold;
 import 'widgets.dart';
 
 /// The page of a team in a cup.
@@ -52,25 +54,88 @@ class KeptTeam extends StatelessWidget {
   const KeptTeam({super.key});
 
   @override
+  Widget build(BuildContext context) => Fetch(
+    '/v1/team',
+    version: Visit.of(context),
+    loading: const Loading('Loading your team', [Pale.list]),
+    around: (blank) => Beach(child: blank),
+    (context, answer, again) {
+      final Json? team = answer['team'];
+      return _Form(
+        // The same team asked for again keeps what is typed.
+        key: ValueKey(jsonEncode(team)),
+        head: SandHead('My team', aside: team == null ? const Text('It plays in every season') : null),
+        foot: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_Trophies(team?['trophies'] ?? 0), const OwnSeason()]),
+        own: team == null ? null : Team(team),
+        kit: () => (jersey: 'mantas', backup: 'outlaws', emblem: someEmblem()),
+        both: true,
+        button: 'Save team',
+        save: (team) async {
+          await context.session.api.call('PUT', '/v1/team', body: team);
+          if (!context.mounted) return;
+          say(context, 'Team saved');
+          await again();
+        },
+      );
+    },
+  );
+}
+
+/// What the person has won: the seasons with this team, and every Gully Cup.
+class _Trophies extends StatelessWidget {
+  const _Trophies(this.seasons);
+  final int seasons;
+
+  /// One row of the shelf.
+  static const _most = 4;
+
+  @override
   Widget build(BuildContext context) =>
-      Fetch('/v1/team', version: Visit.of(context), around: (blank) => Beach(child: blank), (context, answer, again) {
-        final Json? team = answer['team'];
-        return _Form(
-          // The same team asked for again keeps what is typed.
-          key: ValueKey(jsonEncode(team)),
-          head: SandHead('My team', aside: Text(team == null ? 'It plays in every season' : count(team['trophies'], 'trophy', 'trophies'))),
-          own: team == null ? null : Team(team),
-          kit: () => (jersey: 'mantas', backup: 'outlaws', emblem: someEmblem()),
-          both: true,
-          button: 'Save team',
-          save: (team) async {
-            await context.session.api.call('PUT', '/v1/team', body: team);
-            if (!context.mounted) return;
-            say(context, 'Team saved');
-            await again();
-          },
-        );
+      Fetch('/v1/records', version: Visit.of(context), instead: (context, _) => _shelf(context, const []), (context, answer, _) {
+        final name = context.session.user?.name;
+        return _shelf(context, [
+          for (final c in (answer['champions'] as List).cast<Json>())
+            if (name != null && c['manager'] == name) (c['name'], c['team']),
+        ]);
       });
+
+  Widget _shelf(BuildContext context, List<(String, String)> cups) {
+    final all = [if (seasons > 0) (count(seasons, 'season'), 'With this team'), ...cups], won = all.isNotEmpty;
+    final shown = won ? all.take(_most).toList() : const [('None yet', 'Win a Gully Cup or a season')];
+    Widget cup(double wide) => Opacity(
+      opacity: won ? 1 : 0.4,
+      child: CustomPaint(size: Size(wide, wide * 104 / 160), painter: const Trophy()),
+    );
+    return SandPart('Trophies', aside: all.length > _most ? Text('${seasons + cups.length}') : null, [
+      if (largeText(context))
+        for (final (title, about) in shown) SandRow(title, about: about, lead: cup(56), last: title == shown.last.$1)
+      else
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (title, about) in shown)
+              Expanded(
+                child: Column(
+                  children: [
+                    cup(82),
+                    // The board goes through from one to the next.
+                    const SizedBox(
+                      width: double.infinity,
+                      height: 6,
+                      child: ColoredBox(color: Color(0xffb9743c)),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                      child: Text(title, textAlign: TextAlign.center, style: bold.copyWith(fontSize: 14, height: 1.3)),
+                    ),
+                    Text(about, textAlign: TextAlign.center, style: sandText.copyWith(fontSize: 13, height: 1.3)),
+                  ],
+                ),
+              ),
+          ],
+        ),
+    ]);
+  }
 }
 
 class _Form extends StatefulWidget {
@@ -81,6 +146,7 @@ class _Form extends StatefulWidget {
     required this.button,
     required this.save,
     this.head,
+    this.foot,
     this.worn = const {},
     this.both = false,
   });
@@ -90,7 +156,9 @@ class _Form extends StatefulWidget {
   final Kit Function() kit;
   final String button;
   final Future<void> Function(Json team) save;
-  final Widget? head;
+
+  /// Above and below what there is to choose.
+  final Widget? head, foot;
 
   /// As in [KitPicker].
   final Set<String> worn;
@@ -193,6 +261,11 @@ class _FormState extends State<_Form> {
               ),
             ),
             KitPicker(_kit, (kit) => setState(() => _kit = kit), worn: widget.worn, both: widget.both),
+            if (widget.foot != null)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                sliver: SliverToBoxAdapter(child: widget.foot),
+              ),
           ],
         ),
       ),
@@ -207,15 +280,18 @@ class ClimatePick extends StatelessWidget {
   final void Function(int?) pick;
   final String none;
 
+  static const _label = 'Climate at home';
+
   @override
-  Widget build(BuildContext context) => Fetch('/v1/climates', (context, answer, _) {
-    final all = (answer['climates'] as List).cast<Json>();
-    return Pick<int?>(
-      climate,
-      {if (climate == null) null: none, for (final c in all) c['id'] as int: c['label']},
-      pick,
-      label: 'Climate at home',
-      notes: {for (final c in all) c['id'] as int: '${c['note']} ${((c['wetDays'] as num) * 100).round()}% rainy days.'},
-    );
-  });
+  Widget build(BuildContext context) =>
+      Fetch('/v1/climates', loading: const Pick<int?>(null, {null: 'Loading the climates'}, null, label: _label), (context, answer, _) {
+        final all = (answer['climates'] as List).cast<Json>();
+        return Pick<int?>(
+          climate,
+          {if (climate == null) null: none, for (final c in all) c['id'] as int: c['label']},
+          pick,
+          label: _label,
+          notes: {for (final c in all) c['id'] as int: '${c['note']} ${((c['wetDays'] as num) * 100).round()}% rainy days.'},
+        );
+      });
 }

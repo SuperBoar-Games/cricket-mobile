@@ -1,5 +1,5 @@
-/// The controls that a theme alone cannot give the game's look: the arrow, the tick, the list that drops from a field, and
-/// what turns while a page loads. The others are dressed in theme.dart.
+/// The controls that a theme alone cannot give the game's look: the arrow, the tick, and the list that drops from a field.
+/// The others are dressed in theme.dart.
 library;
 
 import 'dart:math';
@@ -7,7 +7,6 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import 'motion.dart';
-import 'stumps.dart';
 import 'theme.dart';
 
 /// Points down beside what can be opened, and turns up when it is [open].
@@ -69,20 +68,6 @@ class Tick extends StatelessWidget {
       scale: 24 / Checkbox.width,
       child: Checkbox(value: on, onChanged: change == null ? null : (_) => change!(), semanticLabel: label),
     ),
-  );
-}
-
-/// A ball in the ring that turns while something loads.
-class Loading extends StatelessWidget {
-  const Loading({super.key});
-
-  @override
-  Widget build(BuildContext context) => const Stack(
-    alignment: Alignment.center,
-    children: [
-      SizedBox.square(dimension: 48, child: CircularProgressIndicator(semanticsLabel: 'Loading')),
-      CustomPaint(size: Size.square(26), painter: LeatherBall()),
-    ],
   );
 }
 

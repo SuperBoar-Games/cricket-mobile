@@ -11,6 +11,7 @@ import 'package:cricket/my_matches.dart';
 import 'package:cricket/scene.dart';
 import 'package:cricket/session.dart';
 import 'package:cricket/theme.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -146,6 +147,34 @@ void main() {
       expect(find.text('Set up your team'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
+
+    for (final text in [1.0, 2.0]) {
+      testWidgets('all five pitches stand whole in one row, text x$text', (tester) async {
+        final semantics = tester.ensureSemantics();
+        tester.platformDispatcher.textScaleFactorTestValue = text;
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        await show(tester, api, const QuickPage(), size: const Size(360, 640));
+        final cards = find.bySemanticsLabel(RegExp('^Pitch: '));
+        expect(cards, findsNWidgets(5));
+        await tester.ensureVisible(cards.first);
+        await tester.pumpAndSettle();
+        final at = [for (var i = 0; i < 5; i++) tester.getRect(cards.at(i))];
+        expect({for (final r in at) (r.top, r.height)}, hasLength(1));
+        expect(at.first.left, greaterThanOrEqualTo(0));
+        expect(at.last.right, lessThanOrEqualTo(360));
+        for (var i = 1; i < 5; i++) {
+          expect(at[i].left, greaterThan(at[i - 1].right));
+        }
+        final name = tester.renderObject<RenderParagraph>(find.text('Crumbling'));
+        expect(name.size.height, lessThan(20), reason: 'the word is not broken');
+        await tester.tap(cards.last);
+        await tester.pumpAndSettle();
+        await start(tester, 'Start match');
+        expect(sent()['pitch'], 'dry');
+        await tester.pumpWidget(const SizedBox());
+        semantics.dispose();
+      });
+    }
 
     testWidgets('is sent without a sheet when nothing was changed', (tester) async {
       await show(tester, api, const QuickPage());

@@ -202,7 +202,7 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
           title: room.loaded ? room.cup.name : 'Gully Cup',
           body: Beach(
             child: room.error == null
-                ? const Blank.loading()
+                ? Loading('Opening the cup', const [Pale.list], scene: 160 * unitOf(MediaQuery.sizeOf(context).width))
                 : Blank.failed(room.error!, gone: room.gone, again: () => _session.link.catchUp(room)),
           ),
         );
@@ -391,6 +391,7 @@ class _Register extends StatelessWidget {
                         title: 'Leave ${cup.name}?',
                         body: '${own.name} leaves the cup, and the place is free again.',
                         yes: 'Leave',
+                        no: 'Stay',
                         danger: true,
                       );
                       if (sure) await room.act('leave', 'DELETE', 'team');

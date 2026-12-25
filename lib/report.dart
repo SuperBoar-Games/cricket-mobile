@@ -41,7 +41,7 @@ Future<Json?> awardsOf(MatchRoom room, bool Function() here) => _ask(
 );
 
 /// The side that is team [id] of the cup: a player can be in both squads, so the player alone does not tell it.
-Side? _team(Game game, int? id) => id == null ? null : game.teams.where((t) => t.id == id).firstOrNull;
+Side? teamOf(Game game, int? id) => id == null ? null : game.teams.where((t) => t.id == id).firstOrNull;
 
 /// Both sides at the shore with what they scored, the winner in front.
 class ResultScene extends StatelessWidget {
@@ -57,7 +57,7 @@ class ResultScene extends StatelessWidget {
       for (var i = cards.length; i < 2; i++) (cards.isEmpty ? i : 1 - cards.first.batting, null),
     ];
     Widget side(int batting, Innings? card, bool end) {
-      final overs = card == null ? 'did not bat' : '${oversText(card.balls)} overs', all = card?.allOut ?? false;
+      final overs = card == null ? 'did not bat' : countOvers(card.balls), all = card?.allOut ?? false;
       return Column(
         crossAxisAlignment: end ? CrossAxisAlignment.end : CrossAxisAlignment.start,
         children: [
@@ -124,7 +124,9 @@ class Verdict extends StatelessWidget {
             builder: (context, got) {
               final won = got.data?['awards'], best = context.session.players[won?['playerOfTheMatch']];
               return Text(
-                best == null ? '' : 'Player of the match: ${[best.name, ?_team(game, won['teams']?['playerOfTheMatch'])?.name].join(', ')}',
+                best == null
+                    ? ''
+                    : 'Player of the match: ${[best.name, ?teamOf(game, won['teams']?['playerOfTheMatch'])?.name].join(', ')}',
                 textAlign: TextAlign.center,
                 style: sandText.copyWith(fontSize: 15),
               );
@@ -188,7 +190,7 @@ class _ReportTabState extends State<ReportTab> with AutomaticKeepAliveClientMixi
           if (_analysis case final found?)
             Analysis(widget.room.game, found)
           else if (!_asked)
-            const Padding(padding: EdgeInsets.only(top: 12), child: Blank.loading())
+            const Padding(padding: EdgeInsets.only(top: 12), child: Loading.part('Loading the analysis', [Pale.cards]))
           else
             Padding(
               padding: const EdgeInsets.only(top: 20),
@@ -274,7 +276,7 @@ class _Awards extends StatelessWidget {
     final points = ((answer['points'] as List?) ?? const []).cast<Json>();
     final won = [
       for (final MapEntry(:key, :value) in _titles.entries)
-        if (context.session.players[awards[key]] case final p?) (value, p, _team(game, awards['teams']?[key])),
+        if (context.session.players[awards[key]] case final p?) (value, p, teamOf(game, awards['teams']?[key])),
     ];
     // A player can be in both squads, so the team decides whose line it is.
     bool of(Side? side, int team) => side == null || game.teams[team].id == side.id;
@@ -315,7 +317,7 @@ class _Awards extends StatelessWidget {
         if (points.isNotEmpty)
           FigureTable('Player points', PointsRow.columns, [
             for (final row in points.take(11))
-              if ((context.session.players[row['player']], _team(game, row['team'])) case (final p?, final side))
+              if ((context.session.players[row['player']], teamOf(game, row['team'])) case (final p?, final side))
                 PointsRow(p.name, row, shirt: shirt(side), team: side?.name ?? '', onTap: () => showPlayer(context, p)),
           ]),
       ],

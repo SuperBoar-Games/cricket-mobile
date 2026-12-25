@@ -107,21 +107,25 @@ const Columns _short = [('Played', 52), ('Points', 50)];
 
 /// The table in short: how many each team has played, and the points.
 class ShortTable extends StatelessWidget {
-  const ShortTable(this.room, {super.key});
+  const ShortTable(this.room, {super.key, this.leads = true});
   final Room room;
+
+  /// Whether a row opens the team.
+  final bool leads;
 
   @override
   Widget build(BuildContext context) =>
-      FigureTable('Table', _short, [for (final (i, s) in room.cup.table.indexed) PlaceRow(room, i + 1, s)]);
+      FigureTable('Table', _short, [for (final (i, s) in room.cup.table.indexed) PlaceRow(room, i + 1, s, leads: leads)]);
 }
 
 /// A team in the table, your own on a dark ground.
 class PlaceRow extends StatelessWidget {
-  const PlaceRow(this.room, this.place, this.standing, {super.key, this.columns = _short, this.ink});
+  const PlaceRow(this.room, this.place, this.standing, {super.key, this.columns = _short, this.ink, this.leads = true});
   final Room room;
   final int place;
   final Standing standing;
   final Columns columns;
+  final bool leads;
 
   /// Of the place, for what it leads to.
   final Color? ink;
@@ -154,7 +158,7 @@ class PlaceRow extends StatelessWidget {
       ],
       main: columns.length - 1,
       own: own,
-      onTap: () => showSquad(context, room, s.team),
+      onTap: leads ? () => showSquad(context, room, s.team) : null,
       lead: Ranked(place, Shirt(team.jersey, null, size: 36), ink: own ? Shade.cream : ink ?? Shade.dark),
       mark: word == null ? null : Tag(word, color: own ? Shade.gold : Shade.dark2, ink: own ? Shade.dark : Shade.cream),
       beside: whole && s.form.isNotEmpty ? LastResults(s.form.length > 5 ? s.form.sublist(s.form.length - 5) : s.form) : null,

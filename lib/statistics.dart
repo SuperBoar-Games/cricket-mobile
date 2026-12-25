@@ -1,4 +1,4 @@
-/// Leaderboards, records, awards and champions: of the whole game from the menu, and of one cup.
+/// Leaderboards, records, awards and champions: of the whole game from the menu, of one cup, and of a season.
 library;
 
 import 'dart:math';
@@ -21,7 +21,14 @@ class StatisticsPage extends StatelessWidget {
   const StatisticsPage({super.key});
 
   @override
-  Widget build(BuildContext context) => _Statistics('/v1/statistics', version: Visit.of(context), more: const {'Champions': _Champions()});
+  Widget build(BuildContext context) => _Statistics(
+    '/v1/statistics',
+    version: Visit.of(context),
+    eleven: 'Best eleven',
+    over: true,
+    playoffs: true,
+    more: const {'Titles': _Champions()},
+  );
 }
 
 class CupStatistics extends StatelessWidget {
@@ -31,7 +38,29 @@ class CupStatistics extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([room, room.news]),
-    builder: (_, _) => _Statistics('/v1/cups/${room.id}/statistics', version: room.news.value, cup: room.cup),
+    builder: (_, _) => _Statistics(
+      '/v1/cups/${room.id}/statistics',
+      version: room.news.value,
+      cup: room.cup,
+      eleven: 'Team of the tournament',
+      over: room.cup.status == 'finished',
+      playoffs: room.cup.fixtures.any((f) => stages.containsKey(f.stage)),
+    ),
+  );
+}
+
+/// Those of a [season] as `/v1/season` tells of it, over all its groups.
+class SeasonStatistics extends StatelessWidget {
+  const SeasonStatistics(this.season, {super.key});
+  final Json season;
+
+  @override
+  Widget build(BuildContext context) => _Statistics(
+    '/v1/seasons/${season['id']}/statistics',
+    title: 'Season ${season['number']} statistics',
+    eleven: 'Team of the season',
+    over: season['status'] == 'done',
+    playoffs: season['playoffs'] != null,
   );
 }
 
@@ -73,50 +102,106 @@ class _Champions extends StatelessWidget {
   const _Champions();
 
   @override
-  Widget build(BuildContext context) =>
-      Fetch('/v1/records', version: Visit.of(context), around: (blank) => Beach(child: blank), (context, answer, again) {
-        final champions = (answer['champions'] as List).cast<Json>(), managers = (answer['managers'] as List).cast<Json>();
-        return SandList('champions', refresh: again, [
-          if (champions.isEmpty && managers.isEmpty) const Nothing('No champions yet', null, trophy: true),
-          if (champions.isNotEmpty) ...[
-            const SandHead('Latest champions'),
-            SandCard([
-              for (final c in champions)
-                SandRow(
-                  c['team'],
-                  about: 'Won ${c['name']}\n${c['manager'] == null ? 'Computer team' : 'Managed by ${c['manager']}'}',
-                  lead: Shirt(c['jersey'], c['emblem'], size: 64),
-                  last: c == champions.last,
-                  onTap: () => open<void>(context, CupPage(CupLink(c['cup']))),
-                ),
-            ]),
-          ],
-          if (managers.isNotEmpty)
-            FigureTable('Best managers', _managed, [
-              for (final m in managers)
-                FigureRow(
-                  m['name'],
-                  _managed,
-                  [
-                    for (final key in const ['cups', 'finals', 'fairPlayAwards', 'played', 'won', 'titles']) '${m[key] ?? ''}',
-                  ],
-                  main: _managed.length - 1,
-                  about: '',
-                ),
-            ]),
-        ]);
-      });
+  Widget build(BuildContext context) => Fetch(
+    '/v1/records',
+    version: Visit.of(context),
+    loading: Podium.loading(context, 'Loading the champions', Pale.list),
+    around: (blank) => Beach(child: blank),
+    (context, answer, again) {
+      final champions = (answer['champions'] as List).cast<Json>(), managers = (answer['managers'] as List).cast<Json>();
+      if (champions.isEmpty && managers.isEmpty) {
+        return SandList('champions', refresh: again, const [Nothing('No champions yet', null, trophy: true)]);
+      }
+      final rocks = champions.isNotEmpty && !largeText(context), title = champions.length > 1 ? 'Latest champions' : 'Champions';
+      String by(Json c) => c['manager'] == null ? 'Computer team' : 'Managed by ${c['manager']}';
+      void go(Json c) => open<void>(context, CupPage(CupLink(c['cup']))).ignore();
+      final parts = [
+        // The first three have all there is to say about them on the rocks.
+        if (rocks ? champions.length > 3 : champions.isNotEmpty) ...[
+          SandHead(rocks ? 'Champions' : title),
+          RowCard([
+            for (final c in champions)
+              SandRow(
+                c['team'],
+                about: 'Won ${c['name']}\n${by(c)}',
+                lead: Shirt(c['jersey'], c['emblem'], size: 40),
+                last: c == champions.last,
+                onTap: () => go(c),
+              ),
+          ]),
+        ],
+        if (managers.isNotEmpty)
+          FigureTable('Best managers', _managed, [
+            for (final m in managers)
+              FigureRow(
+                m['name'],
+                _managed,
+                [
+                  for (final key in const ['cups', 'finals', 'fairPlayAwards', 'played', 'won', 'titles']) '${m[key] ?? ''}',
+                ],
+                main: _managed.length - 1,
+                about: '',
+                own: m['id'] == context.session.user?.id,
+              ),
+          ]),
+      ];
+      return Coast(
+        'champions',
+        refresh: again,
+        high: rocks ? 12 + Podium.high(context) : double.infinity,
+        scene: (context, room) => rocks
+            ? Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Podium('champions', title: title, [
+                  for (final (i, c) in champions.take(3).indexed)
+                    Best(
+                      rank: i + 1,
+                      shirt: (size) => Shirt(c['jersey'], c['emblem'], size: size),
+                      name: c['team'],
+                      about: [
+                        c['name'],
+                        by(c),
+                        if (champions.length == 1)
+                          if (c['slogan'] case final String slogan when slogan.isNotEmpty) '“$slogan”',
+                      ].join('\n'),
+                      label: '${c['team']} won ${c['name']}, ${by(c).toLowerCase()}',
+                      onTap: () => go(c),
+                    ),
+                ], room.width),
+              )
+            : const SizedBox(height: 18),
+        sand: parts,
+      );
+    },
+  );
 
   static const Columns _managed = [('Cups', 44), ('Finals', 50), ('Fair play', 62), ('Matches', 61), ('Won', 42), ('Titles', 48)];
 }
 
 class _Statistics extends StatefulWidget {
-  const _Statistics(this.path, {this.version = 0, this.cup, this.more = const {}});
-  final String path;
+  const _Statistics(
+    this.path, {
+    this.title = 'Statistics',
+    this.version = 0,
+    required this.eleven,
+    required this.over,
+    required this.playoffs,
+    this.cup,
+    this.more = const {},
+  });
+  final String path, title;
   final int version;
 
-  /// Null for the whole game.
+  /// What its best eleven is called.
+  final String eleven;
+
+  /// Nothing more is played, and there have been [playoffs].
+  final bool over, playoffs;
+
+  /// Null for the whole game and for a season.
   final Cup? cup;
+
+  /// Sections that only the whole game has.
   final Map<String, Widget> more;
 
   @override
@@ -133,10 +218,10 @@ class _StatisticsState extends State<_Statistics> {
     for (final MapEntry(key: group, value: name) in _groups.entries) name: part(group),
     'Records': part(null),
     ...widget.more,
-  }, title: 'Statistics');
+  }, title: widget.title);
 
   /// Which matches count, at the same place in every section and also while they are on their way.
-  Widget? get _pick => widget.cup?.fixtures.any((f) => stages.containsKey(f.stage)) ?? true
+  Widget? get _pick => widget.playoffs
       ? Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: Align(
@@ -155,11 +240,12 @@ class _StatisticsState extends State<_Statistics> {
   Widget build(BuildContext context) => Fetch(
     '${widget.path}$_stage',
     version: widget.version,
-    around: (blank) => _page((_) => _calm(_pick, blank)),
+    loading: Podium.loading(context, 'Loading the figures', Pale.table),
+    around: (blank) => _page((group) => group == null && blank is Loading ? _Records.loading(widget, _pick) : _calm(_pick, blank)),
     (context, answer, again) {
       final sent = _Sent(context, answer);
       return _page((group) {
-        if (group == null) return _Records(widget.path, _stage, sent, cup: widget.cup, pick: _pick, again: again);
+        if (group == null) return _Records(widget, _stage, sent, pick: _pick, again: again);
         final own = [
           for (final b in sent.list('boards'))
             if (b['group'] == group && (b['entries'] as List).isNotEmpty) b,
@@ -173,14 +259,7 @@ class _StatisticsState extends State<_Statistics> {
 }
 
 /// A section without tables: [pick] where it also stands above them, and [body] on the sand.
-Widget _calm(Widget? pick, Widget body) => OpenSky(
-  child: Column(
-    children: [
-      ?pick,
-      Expanded(child: Strand(child: body)),
-    ],
-  ),
-);
+Widget _calm(Widget? pick, Widget body) => Beach(above: pick, child: body);
 
 Widget _nothing(Future<void> Function() again) => Pull(again, child: const EmptyList(Nothing('No figures yet', null)));
 
@@ -298,10 +377,9 @@ class _Boards extends StatelessWidget {
   Widget build(BuildContext context) {
     // Large words have no room on the rocks.
     final rocks = !largeText(context), first = boards.first, players = sent.list('players');
-    Best best(Json e) => (
+    Best best(Json e) => Best(
       rank: e['rank'],
-      jersey: sent.jersey(e['team']),
-      emblem: sent.emblem(e['team']),
+      shirt: (size) => Shirt(sent.jersey(e['team']), sent.emblem(e['team']), size: size),
       figure: e['text'],
       name: sent.name(e['player']),
       label: [sent.name(e['player']), sent.team(e['team']), e['text'], if (e['support'] != '') e['support']].join(', '),
@@ -376,7 +454,11 @@ class _WholePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ScenePage(
     title: title,
-    body: Fetch(path, around: (blank) => Beach(child: blank), (context, answer, again) {
+    body: Fetch(path, loading: const Loading('Loading the table', [Pale.table]), around: (blank) => Beach(child: blank), (
+      context,
+      answer,
+      again,
+    ) {
       final (needs, columns, rows) = this.rows(context, _Sent(context, answer));
       if (rows.isEmpty) return Beach(child: _nothing(again));
       return Beach(
@@ -431,19 +513,43 @@ List<Widget> _matches(BuildContext context, _Sent sent, Cup cup, {int? most}) {
 
 /// The best eleven under the sky, then fair play, the awards and the records.
 class _Records extends StatelessWidget {
-  const _Records(this.path, this.stage, this.sent, {required this.cup, required this.pick, required this.again});
-  final String path, stage;
+  const _Records(this.of, this.stage, this.sent, {required this.pick, required this.again});
+  final _Statistics of;
+  final String stage;
   final _Sent sent;
-  final Cup? cup;
   final Widget? pick;
   final Future<void> Function() again;
 
   static const Columns _fair = [('Matches', 61), ('Incidents', 70), ('Points lost', 78), ('Average', 62)], _won = [('Awards', 56)];
   static const _latest = 5;
 
+  static Widget loading(_Statistics of, Widget? pick) => Coast(
+    '${of.path} records',
+    refresh: null,
+    high: 320,
+    scene: (_, _) => Column(
+      children: [
+        ?pick,
+        // On a small phone the eleven fill the page, so the words are on them.
+        Late(
+          (_, beat) => Stack(
+            alignment: Alignment.topCenter,
+            children: [
+              _Eleven(of.eleven, List.filled(11, ''), null, over: of.over),
+              Positioned(top: 184, child: LoadingWords('Loading the records', beat)),
+            ],
+          ),
+        ),
+      ],
+    ),
+    sand: const [
+      Loading.part('', [Pale.table]),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
-    final cup = this.cup, name = '$path records', over = cup == null || cup.status == 'finished';
+    final cup = of.cup, name = '${of.path} records';
     final fair = sent.list('fairPlay'), own = sent.list('records'), teams = sent.list('teamRecords'), all = sent.list('matchAwards');
     final awards = <String, List<Json>>{}, won = <int, List<String>>{};
     for (final a in sent.list('awards')) {
@@ -490,7 +596,7 @@ class _Records extends StatelessWidget {
       if (own.isNotEmpty) FigureTable('Records', const [_figure], [for (final r in own) _record(context, r)]),
       if (teams.isNotEmpty) FigureTable('Team records', const [_figure], [for (final r in teams) _record(context, r)]),
       // While matches are played the awards change hands, and across all cups teams come and go.
-      if (cup != null && over && winners.isNotEmpty)
+      if (of.more.isEmpty && of.over && winners.isNotEmpty)
         FigureTable('Awards by team', _won, [
           for (final MapEntry(key: team, value: titles) in winners)
             FigureRow(sent.team(team), _won, ['${titles.length}'], about: titles.join(', '), lines: 12, lead: sent.shirt(team)),
@@ -500,7 +606,10 @@ class _Records extends StatelessWidget {
         if (all.length > _latest)
           _All(
             count(all.length, 'match', 'matches'),
-            () => open<void>(context, _WholePage('$path$stage', 'Awards of each match', (c, s) => (null, const [], _matches(c, s, cup)))),
+            () => open<void>(
+              context,
+              _WholePage('${of.path}$stage', 'Awards of each match', (c, s) => (null, const [], _matches(c, s, cup))),
+            ),
           ),
       ],
     ];
@@ -512,7 +621,7 @@ class _Records extends StatelessWidget {
       scene: (_, _) => Column(
         children: [
           ?pick,
-          if (best.isEmpty) const SizedBox(height: 18) else _Eleven(best, sent, over: over),
+          if (best.isEmpty) const SizedBox(height: 18) else _Eleven(of.eleven, best, sent, over: of.over),
         ],
       ),
       sand: rows.take(3).toList(),
@@ -555,14 +664,17 @@ class _Records extends StatelessWidget {
 
 /// The best eleven in their shirts, in three rows.
 class _Eleven extends StatelessWidget {
-  const _Eleven(this.ids, this.sent, {required this.over});
+  const _Eleven(this.title, this.ids, this.sent, {required this.over});
+  final String title;
   final List<String> ids;
-  final _Sent sent;
+
+  /// Null while it is on its way. Then the shirts are pale.
+  final _Sent? sent;
   final bool over;
 
   @override
   Widget build(BuildContext context) {
-    final teams = {for (final p in sent.list('players').reversed) p['player']: p['team'] as int};
+    final sent = this.sent, teams = {for (final p in sent?.list('players').reversed ?? const <Json>[]) p['player']: p['team'] as int};
     final large = largeText(context), row = large ? 3 : 4;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
@@ -571,7 +683,7 @@ class _Eleven extends StatelessWidget {
           Semantics(
             header: true,
             child: Text(
-              'Team of the tournament',
+              title,
               textAlign: TextAlign.center,
               style: big(25, color: Shade.dark),
             ),
@@ -586,7 +698,10 @@ class _Eleven extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     for (final id in ids.skip(i).take(row))
-                      SizedBox(width: min(box.maxWidth / row, 150), child: _one(context, id, teams[id])),
+                      SizedBox(
+                        width: min(box.maxWidth / row, 150),
+                        child: sent == null ? _nobody(context) : _one(context, sent, id, teams[id]),
+                      ),
                   ],
                 ),
               ),
@@ -596,7 +711,42 @@ class _Eleven extends StatelessWidget {
     );
   }
 
-  Widget _one(BuildContext context, String id, int? team) => MergeSemantics(
+  static const _name = TextStyle(fontSize: 13, height: 1.2, fontWeight: FontWeight.w600, color: Shade.dark);
+
+  /// A longer word would break inside a third of a phone.
+  static TextScaler _scale(BuildContext context) => MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6);
+
+  static Widget _nobody(BuildContext context) => ExcludeSemantics(
+    child: Column(
+      spacing: 4,
+      children: [
+        const CustomPaint(size: Size(68 * 272 / 310, 68), painter: _PaleShirt()),
+        _lines(
+          context,
+          const Padding(
+            padding: EdgeInsets.only(top: 5),
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: paleInk, borderRadius: BorderRadius.all(Radius.circular(5))),
+              child: SizedBox(width: 58, height: 9),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// Every name has the room of two lines, so that the sand is where it was before the names came.
+  static Widget _lines(BuildContext context, Widget name) => Stack(
+    alignment: Alignment.topCenter,
+    children: [
+      ExcludeSemantics(
+        child: Text('\n', textScaler: _scale(context), style: _name),
+      ),
+      name,
+    ],
+  );
+
+  Widget _one(BuildContext context, _Sent sent, String id, int? team) => MergeSemantics(
     child: Semantics(
       button: true,
       child: Give(
@@ -607,13 +757,15 @@ class _Eleven extends StatelessWidget {
             children: [
               Shirt(sent.jersey(team), sent.emblem(team), size: 68),
               const SizedBox(height: 4),
-              Text(
-                sent.name(id),
-                textAlign: TextAlign.center,
-                // A longer word would break inside a third of a phone.
-                textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6),
-                semanticsLabel: '${sent.name(id)}, ${sent.team(team)}',
-                style: const TextStyle(fontSize: 13, height: 1.2, fontWeight: FontWeight.w600, color: Shade.dark),
+              _lines(
+                context,
+                Text(
+                  sent.name(id),
+                  textAlign: TextAlign.center,
+                  textScaler: _scale(context),
+                  semanticsLabel: '${sent.name(id)}, ${sent.team(team)}',
+                  style: _name,
+                ),
               ),
             ],
           ),
@@ -623,10 +775,40 @@ class _Eleven extends StatelessWidget {
   );
 }
 
+class _PaleShirt extends CustomPainter {
+  const _PaleShirt();
+
+  @override
+  void paint(Canvas canvas, Size size) => paleShirt(canvas, Offset.zero, size.height);
+
+  @override
+  bool shouldRepaint(_PaleShirt old) => false;
+}
+
 // ---------- The rocks ----------
 
-/// Somebody who may stand on a rock. [label] is what a screen reader says of them after their rank.
-typedef Best = ({int rank, String jersey, String? emblem, String figure, String name, String label, VoidCallback? onTap});
+/// Somebody who may stand on a rock, with a [figure] or only with their [name] and what there is to say [about] them. [label]
+/// is what a screen reader says of them, after their rank where a figure gives them one.
+class Best {
+  const Best({
+    required this.rank,
+    this.ranked = true,
+    required this.shirt,
+    this.figure,
+    required this.name,
+    this.about,
+    required this.label,
+    this.onTap,
+  });
+  final int rank;
+
+  /// The three compare with each other, so the [rank] is read out too.
+  final bool ranked;
+  final Widget Function(double size) shirt;
+  final String? figure, about;
+  final String name, label;
+  final VoidCallback? onTap;
+}
 
 /// The best three with their shirts on rocks as high as their ranks, so that a tie stands level. Fewer leave no empty rock.
 class Podium extends StatelessWidget {
@@ -642,14 +824,23 @@ class Podium extends StatelessWidget {
   /// The foot of the rocks, and the top of the one for each rank.
   static const _foot = 306.0, _tops = {1: 142.0, 2: 188.0, 3: 204.0};
 
+  /// The middles of three rocks from the first to the third, and how wide they are.
+  static const _three = [(195.0, 130.0), (74.0, 122.0), (318.0, 118.0)];
+
+  /// How wide a shirt is on the rock of the first, and on the others.
+  static double _shirt(int rank) => rank == 1 ? 104 : 86;
+
+  /// Of a page that begins with it, [above] pixels below the bar. Large words have no room on the rocks.
+  static Loading loading(BuildContext context, String says, Pale shape, {double above = 12}) =>
+      largeText(context) ? Loading(says, [shape]) : Loading(says, [shape], scene: above + high(context), drawn: const PaleRocks());
+
   @override
   Widget build(BuildContext context) {
     final u = unitOf(wide), best = all.take(3).toList();
-    // Their middles from the first to the third, and how wide the rocks are.
     final places = switch (best.length) {
       1 => const [(195.0, 140.0)],
       2 => const [(126.0, 130.0), (264.0, 130.0)],
-      _ => const [(195.0, 130.0), (74.0, 122.0), (318.0, 118.0)],
+      _ => _three,
     };
     final rocks = [for (final (i, e) in best.indexed) (x: places[i].$1, top: _tops[e.rank] ?? 204, wide: places[i].$2)];
     return SizedBox(
@@ -699,7 +890,7 @@ class Podium extends StatelessWidget {
   }
 
   Widget _rock(Best one, ({double x, double top, double wide}) rock, double u) {
-    final first = one.rank == 1, shirt = (first ? 104 : 86) * u, words = rock.wide * 0.86 * u;
+    final first = one.rank == 1, shirt = _shirt(one.rank) * u, words = rock.wide * 0.86 * u;
     return Stack(
       children: [
         Positioned(
@@ -714,7 +905,7 @@ class Podium extends StatelessWidget {
           height: _foot * u - (rock.top * u - shirt * 0.97),
           child: Semantics(
             button: one.onTap != null,
-            label: 'Rank ${one.rank}, ${one.label}',
+            label: [if (one.figure != null && one.ranked) 'Rank ${one.rank}', one.label].join(', '),
             excludeSemantics: true,
             onTap: one.onTap,
             child: GestureDetector(
@@ -723,13 +914,11 @@ class Podium extends StatelessWidget {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Positioned(
-                    left: (words - shirt) / 2,
-                    top: 0,
-                    child: Shirt(one.jersey, one.emblem, size: shirt * 310 / 272),
-                  ),
+                  Positioned(left: (words - shirt) / 2, top: 0, child: one.shirt(shirt * 310 / 272)),
                   Positioned.fill(
                     top: shirt * 0.97 + 17 * u,
+                    // The wave runs over the foot of the rocks.
+                    bottom: 12 * u,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.topCenter,
@@ -737,15 +926,23 @@ class Podium extends StatelessWidget {
                         width: words,
                         child: Column(
                           children: [
-                            FittedBox(
-                              child: Text(one.figure, style: big(first ? 40 : 33, color: Shade.cream, height: 1)),
-                            ),
-                            const SizedBox(height: 2),
+                            if (one.figure case final figure?) ...[
+                              FittedBox(
+                                child: Text(figure, style: big(first ? 40 : 33, color: Shade.cream, height: 1)),
+                              ),
+                              const SizedBox(height: 2),
+                            ],
                             Text(
                               one.name,
                               textAlign: TextAlign.center,
                               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Shade.cream, height: 1.2),
                             ),
+                            if (one.about case final about?)
+                              Text(
+                                about,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 13, color: Shade.cream, height: 1.25),
+                              ),
                           ],
                         ),
                       ),
@@ -759,6 +956,38 @@ class Podium extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The rocks of a [Podium] that is on its way, on the lower edge of the box: pale, with pale shirts.
+class PaleRocks extends CustomPainter {
+  const PaleRocks();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final u = unitOf(size.width), high = Podium._foot * u;
+    canvas
+      ..save()
+      ..translate(0, size.height - high)
+      ..save();
+    const _Behind(195).paint(canvas, Size(size.width, high));
+    canvas
+      ..restore()
+      ..translate((size.width - 390 * u) / 2, 0)
+      ..scale(u);
+    for (final (i, (x, wide)) in Podium._three.indexed.toList().reversed) {
+      final top = Podium._tops[i + 1]!, shirt = Podium._shirt(i + 1), box = Rect.fromLTRB(x - wide / 2, top, x + wide / 2, Podium._foot);
+      canvas
+        ..saveLayer(box.inflate(8), Paint()..color = const Color(0x66000000))
+        ..translate(box.left, top);
+      const _Rock().paint(canvas, box.size);
+      canvas.restore();
+      paleShirt(canvas, Offset(x - shirt / 2, top - shirt * 0.97), shirt * 310 / 272);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(PaleRocks old) => false;
 }
 
 /// The sun behind the best one, and the hills.

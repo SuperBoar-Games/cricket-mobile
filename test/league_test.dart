@@ -150,7 +150,7 @@ Json _preparation({Json? draft, List<String> can = const ['saveTeam', 'chooseStr
       {
         'team': id,
         'morale': {'rating': 70, 'text': 'Stable'},
-        'lifts': ['Home crowd'],
+        'lifts': ['Home crowd', 'Knockout experience'],
         'players': [
           for (final p in id == 1 ? pool.keys : ['r1', 'r2'])
             {
@@ -354,6 +354,30 @@ void main() {
       }
     }
 
+    testWidgets('cancelling a cup asks first, and the other answer keeps it', (tester) async {
+      const path = 'POST /v1/cups/1/cancel';
+      final api = FakeApi({
+        path: (_) => {'version': 1},
+      });
+      Iterable<Object> sent() => api.asked.where((a) => a.$1 == path);
+      final s = session(api), r = room(s, _message('league', me: manage));
+      await show(tester, s, OrganisePage(r), 1);
+      final dialog = find.byType(AlertDialog);
+      for (final answer in ['Keep the cup', 'Cancel the cup']) {
+        await down(tester);
+        await tester.tap(find.text('Cancel the cup'));
+        await tester.pumpAndSettle();
+        expect(find.descendant(of: dialog, matching: find.text('Cancel')), findsNothing);
+        expect(sent(), isEmpty);
+        await tester.tap(find.descendant(of: dialog, matching: find.text(answer)));
+        await tester.pumpAndSettle();
+        expect(dialog, findsNothing);
+      }
+      expect(sent(), hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+      r.dispose();
+    });
+
     testWidgets('people are chosen from the list, and typed where the server gives none', (tester) async {
       final invited = <String>[];
       final api = FakeApi({
@@ -454,10 +478,19 @@ void main() {
 
     for (final text in [1.0, 2.0]) {
       testWidgets('watch link, text x$text', (tester) async {
+        var runs = 81;
         final s = session(
           FakeApi({
             'GET /v1/watch/players?cup=1&code=abc': (_) => {'players': <Object>[]},
             'GET /v1/watch/links/abc': (_) => {'cup': 1, 'name': 'Granite Cup 1', 'status': 'league', 'matches': <Object>[]},
+            'GET /v1/watch/matches/12?code=abc': (_) => {
+              'status': 'playing',
+              'play': {
+                'cards': [
+                  {'batting': 1, 'runs': runs, 'wickets': 3, 'balls': 58},
+                ],
+              },
+            },
           }),
         );
         final link = DeadLink();
@@ -483,13 +516,60 @@ void main() {
         );
         (link.watcher as Room).receive(message);
         await show(tester, s, WatchPage('abc', link: link), text);
-        expect(find.text('Watch the match', skipOffstage: false), findsOneWidget);
+        final watch = find.text('Watch the match', skipOffstage: false);
+        expect(watch, findsOneWidget);
+        for (final said in ['To bat', '81/3', '9.4 overs']) {
+          expect(find.text(said, skipOffstage: false), findsOneWidget, reason: said);
+        }
+        final before = tester.getRect(watch);
+        runs = 85;
+        await tester.pump(const Duration(seconds: 11));
+        await tester.pumpAndSettle();
+        expect(find.text('85/3', skipOffstage: false), findsOneWidget);
+        expect(tester.getRect(watch), before, reason: 'a new score moves nothing');
         await down(tester);
         // The one that has not begun cannot be watched.
         expect(find.byType(MatchRow, skipOffstage: false), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       });
     }
+
+    testWidgets('a watch link shows the latest result and the table while nothing is played', (tester) async {
+      final s = session(
+        FakeApi({
+          'GET /v1/watch/players?cup=1&code=abc': (_) => {'players': <Object>[]},
+          'GET /v1/watch/links/abc': (_) => {'cup': 1, 'name': 'Granite Cup 1', 'status': 'league', 'matches': <Object>[]},
+        }),
+      );
+      final link = DeadLink();
+      await tester.pumpWidget(
+        SessionScope(
+          session: s,
+          child: MaterialApp(
+            theme: theme,
+            home: WatchPage('abc', link: link),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      Json message(List<Json> fixtures) => _message('league', me: you(auction: false)..['team'] = null, fixtures: fixtures);
+      (link.watcher as Room).receive(message([_fixture(1)]));
+      await tester.pumpAndSettle();
+      expect(find.text('No match has started yet'), findsOneWidget);
+      (link.watcher as Room).receive(
+        message([
+          {..._fixture(1, result: _won, at: DateTime(2026, 12, 20, 19, 30)), 'match': 11},
+        ]),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Won by 23 runs', skipOffstage: false), findsOneWidget);
+      expect(find.text('163/7', skipOffstage: false), findsOneWidget);
+      expect(find.text('See the match', skipOffstage: false), findsOneWidget);
+      await down(tester);
+      expect(find.text('Table'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets('only what may come another time offers another try', (tester) async {
       Future<void> says(String title, {required bool again}) async {
@@ -535,8 +615,88 @@ void main() {
       final s = session(FakeApi({'GET /v1/cups/1/fixtures/2': (_) => answer})), r = room(s, _message('league'));
       await show(tester, s, FixturePage(r, 2), 1);
       expect(find.textContaining('it is played with the saved teams'), findsOneWidget);
+      await down(tester);
+      expect(find.text('Home crowd, knockout experience', skipOffstage: false), findsWidgets);
       await tester.pumpWidget(const SizedBox());
       r.dispose();
+    });
+
+    for (final text in [1.0, 2.0]) {
+      testWidgets('a finished match names the best of both sides and tells how it was won, text x$text', (tester) async {
+        final answer = _preparation();
+        answer['fixture'] = _fixture(2, at: DateTime(2026, 12, 20, 19, 30), result: _won)..['match'] = 7;
+        Json bat(String id, int runs, int balls, {String? how}) => {'player': id, 'runs': runs, 'balls': balls, 'how': how};
+        Json bowl(String id, int wickets, int runs) => {'player': id, 'runs': runs, 'balls': 24, 'wickets': wickets};
+        Json innings(int batting, int runs) => {
+          'batting': batting,
+          'overs': [
+            for (var o = 0; o < 20; o++)
+              {'over': o, 'bowler': 'p1', 'runs': 7, 'wickets': 0, 'score': runs * (o + 1) ~/ 20, 'down': 0, 'balls': 6 * o + 6},
+          ],
+          'falls': <Json>[],
+          'phases': [
+            for (var p = 0; p < 3; p++) {'phase': p, 'runs': 50, 'wickets': p, 'rate': 7.5 + p + batting},
+          ],
+        };
+        final s = session(
+          FakeApi({
+            'GET /v1/cups/1/fixtures/2': (_) => answer,
+            'GET /v1/matches/7/report': (_) => {
+              'cards': [
+                {
+                  'batting': 1,
+                  'bat': [bat('r1', 20, 9)],
+                  'bowl': [bowl('p1', 2, 30), bowl('p4', 2, 21)],
+                },
+                {
+                  'batting': 0,
+                  'bat': [bat('p3', 61, 40, how: 'bowled'), bat('p4', 61, 38)],
+                  'bowl': [bowl('r1', 3, 26)],
+                },
+              ],
+            },
+            'GET /v1/matches/7/analysis': (_) => {
+              'innings': [innings(1, 163), innings(0, 140)],
+              'story': {
+                'result': {'winner': 1},
+                'decider': null,
+                'turning': null,
+              },
+            },
+            'GET /v1/cups/1/fixtures/2/statistics': (_) => {
+              'awards': {
+                'playerOfTheMatch': 'p4',
+                'teams': {'playerOfTheMatch': 1},
+              },
+            },
+          }),
+        )..players = {...pool, 'r1': Player(player('r1', name: 'Corvin Ashdale'))};
+        final r = room(s, _message('league'));
+        await show(tester, s, FixturePage(r, 2), text);
+        for (final figure in ['61* off 38', '2/21 in 4', '20* off 9', '3/26 in 4']) {
+          expect(find.text(figure, findRichText: true, skipOffstage: false), findsOneWidget);
+        }
+        expect(find.text('Player of the match', skipOffstage: false), findsOneWidget);
+        expect(find.text('How it was won', skipOffstage: false), findsOneWidget);
+        await down(tester);
+        await tester.pumpWidget(const SizedBox());
+        r.dispose();
+      });
+    }
+
+    testWidgets('a match tells its hour at the ground, whatever the managers agreed on', (tester) async {
+      for (final (slot, words) in [
+        ('day', 'Day match, 3:30\u00a0PM at the ground'),
+        ('night', 'Night match, 7:30\u00a0PM at the ground'),
+      ]) {
+        final answer = _preparation();
+        answer['fixture'] = {...answer['fixture'] as Json, 'slot': slot};
+        final s = session(FakeApi({'GET /v1/cups/1/fixtures/2': (_) => answer})), r = room(s, _message('league'));
+        await show(tester, s, FixturePage(r, 2), 1);
+        expect(find.textContaining(words), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        r.dispose();
+      }
     });
 
     testWidgets('an hour in UTC is told in the time of the phone', (tester) async {

@@ -18,8 +18,10 @@ import 'motion.dart';
 import 'players.dart';
 import 'room.dart';
 import 'scene.dart';
+import 'sections.dart' show Segments;
 import 'session.dart';
 import 'table.dart' show LastResults;
+import 'team_report.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -435,23 +437,44 @@ class _Means extends StatelessWidget {
 
 // ---------- One team ----------
 
-class _TeamPage extends StatelessWidget {
+class _TeamPage extends StatefulWidget {
   const _TeamPage(this.room, this.team, this.grades, {required this.flies});
   final Room room;
   final Team team;
   final Grades grades;
   final bool flies;
 
+  @override
+  State<_TeamPage> createState() => _TeamPageState();
+}
+
+enum _Part { squad, matches, ratings, fitness }
+
+class _TeamPageState extends State<_TeamPage> {
   /// So much sky is above the sand; the line reaches over it.
   static const _sky = 104.0;
 
+  var _chosen = _Part.squad;
+
+  Room get room => widget.room;
+  Team get team => widget.team;
+
   @override
   Widget build(BuildContext context) {
-    final cup = room.cup, groups = groupsOf(_boughtBy(context, team), Player.kinds, (r) => r.$1.kind);
-    final played = [
+    final cup = room.cup, grades = widget.grades;
+    final groups = groupsOf(_boughtBy(context, team), Player.kinds, (r) => r.$1.kind);
+    final season = const {'league', 'playoffs', 'finished'}.contains(cup.status);
+    final matches = [
       for (final f in cup.fixtures)
-        if (f.result != null && f.has(team.id)) f,
-    ].reversed.take(3);
+        if (f.has(team.id)) f,
+    ];
+    final parts = [
+      _Part.squad,
+      if (season && matches.isNotEmpty) _Part.matches,
+      if (cup.status != 'auction' && team.squad.isNotEmpty) _Part.ratings,
+      if (season) _Part.fitness,
+    ];
+    final part = parts.contains(_chosen) ? _chosen : _Part.squad;
     return Coast(
       'squad ${team.id}',
       refresh: room.ask,
@@ -467,33 +490,57 @@ class _TeamPage extends StatelessWidget {
         _line(context),
         ..._stand(context),
         const SizedBox(height: 14),
-        SandCard([_Means(cup, team, named: true), const SizedBox(height: 14), _facts(context)]),
-        if (team.id == room.you.team && room.you.can('finishBuying')) ...[const SizedBox(height: 14), _finish(context, room)],
-        if (grades.of[team.id] case final grade?)
-          GradeCard(grade, grades.of.length)
-        else if (grades.error case final error?) ...[
-          const SandHead('Squad grade'),
-          Notice('The squad grade could not be loaded. $error', warn: true),
-        ],
-        if (played.isNotEmpty) SandPart('Latest matches', [for (final f in played) MatchRow(room, f, of: team.id, last: f == played.last)]),
-        SandPart('Home ground', [
+        SandCard([
+          _Means(cup, team, named: true),
+          const SizedBox(height: 14),
+          _facts(context),
+          const SizedBox(height: 6),
+          const CustomPaint(size: Size.fromHeight(2), painter: SandRule()),
           SandRow(
             team.ground,
-            about: pitches[team.pitch]!.$1,
+            about: 'Home ground, ${pitches[team.pitch]!.$1.toLowerCase()}',
             lead: const Icon(Icons.stadium_outlined),
             onTap: () => open<void>(context, GroundPage(room, team.id)),
             last: true,
           ),
         ]),
-        if (groups.isEmpty)
+        if (team.id == room.you.team && room.you.can('finishBuying')) ...[const SizedBox(height: 14), _finish(context, room)],
+        if (parts.length > 1) ...[
+          const SizedBox(height: 16),
+          Segments(
+            [for (final p in parts) p.name[0].toUpperCase() + p.name.substring(1)],
+            {parts.indexOf(part)},
+            (i) => setState(() => _chosen = parts[i]),
+          ),
+        ],
+        if (part == _Part.squad && groups.isEmpty)
           SandPart('Players', [
             Text(cup.status == 'auction' ? 'This team has not bought a player yet.' : 'This team has no players.', style: sandText),
           ]),
       ],
-      rest: [
-        for (final (name, group) in groups)
-          FigureTable(name, priced, count: group.length, [for (final (player, price) in group) PlayerRow.price(player, price)]),
-      ],
+      rest: switch (part) {
+        _Part.squad => [
+          for (final (name, group) in groups)
+            FigureTable(name, priced, count: group.length, [for (final (player, price) in group) PlayerRow.price(player, price)]),
+        ],
+        _Part.matches => [
+          for (final (title, list) in [
+            ('Latest matches', [...matches.reversed.where((f) => f.result != null)]),
+            ('Next matches', [...matches.where((f) => f.result == null)]),
+          ])
+            if (list.isNotEmpty) SandPart(title, [for (final f in list) MatchRow(room, f, of: team.id, last: f == list.last)]),
+        ],
+        _Part.ratings => [
+          if (grades.of[team.id] case final grade?)
+            GradeCard(grade, grades.of.length)
+          else if (grades.error case final error?) ...[
+            const SandHead('Squad grade'),
+            Notice('The squad grade could not be loaded. $error', warn: true),
+          ],
+          SquadReport(room, team.id),
+        ],
+        _Part.fitness => [TeamCondition(room, team.id)],
+      },
     );
   }
 
@@ -508,7 +555,7 @@ class _TeamPage extends StatelessWidget {
         minWidth: wide,
         maxWidth: wide,
         alignment: Alignment.bottomCenter,
-        child: HungShirt(team, wide, flies: flies),
+        child: HungShirt(team, wide, flies: widget.flies),
       ),
     );
   }

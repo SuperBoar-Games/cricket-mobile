@@ -117,6 +117,52 @@ class _Exchange extends StatelessWidget {
   }
 }
 
+/// Two teams whose shirts face each other, with a word on each below its name.
+class _Facing extends StatelessWidget {
+  const _Facing(this.teams);
+  final List<(Team?, Widget)> teams;
+
+  @override
+  Widget build(BuildContext context) {
+    final large = largeText(context);
+    Widget side((Team?, Widget) one, {required bool right}) {
+      final (team, about) = one;
+      final parts = [
+        if (team != null) Shirt(team.jersey, team.emblem, size: 56, computer: team.computer),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: right ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+            spacing: 4,
+            children: [
+              Text(
+                team?.name ?? '',
+                textAlign: right ? TextAlign.end : null,
+                style: big(18, color: Shade.dark),
+              ),
+              about,
+            ],
+          ),
+        ),
+      ];
+      return Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: right ? [...parts.reversed] : parts);
+    }
+
+    final [left, right] = teams;
+    // Large words would break in half a row.
+    if (large) {
+      return Column(spacing: 8, children: [side(left, right: false), side(right, right: false)]);
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Expanded(child: side(left, right: false)),
+        Expanded(child: side(right, right: true)),
+      ],
+    );
+  }
+}
+
 /// The two sides of a trade beside each other.
 class _Swap extends StatelessWidget {
   const _Swap(this.room, this.sides);
@@ -193,46 +239,34 @@ class _Offered extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final o = offer, mine = o.from == room.you.team, now = o.terms.last;
-    final other = room.cup.team(mine ? o.to : o.from), refusal = o.why('accept');
+    final other = room.cup.team(mine ? o.to : o.from), refusal = o.why('accept'), who = other?.manager ?? '';
     Widget swap(Terms t) => _Exchange(room, other, mine ? t.from : t.to, mine ? t.to : t.from);
     final yours = o.can('accept') || o.can('reject');
     Future<void> answer(String a) => room.act('trade${o.id}', 'POST', 'trades/${o.id}/answer', {'version': o.version, 'answer': a});
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: SandCard([
-        Row(
-          spacing: 12,
-          children: [
-            if (other != null) Shirt(other.jersey, other.emblem, size: 52),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 4,
-                children: [
-                  Text(other?.name ?? '', style: big(20, color: Shade.dark)),
-                  if (yours) const Sign('Your answer', gold: true) else const Text('Waiting for them', style: sandText),
-                ],
-              ),
-            ),
-          ],
-        ),
+        _Facing([
+          (
+            room.own,
+            // Half of a card at 360 is a little too narrow for it.
+            yours ? const FittedBox(fit: BoxFit.scaleDown, child: Sign('Your answer', gold: true)) : const Text('You', style: sandText),
+          ),
+          (other, Text(yours ? who : 'Waiting for $who', textAlign: largeText(context) ? null : TextAlign.end, style: sandText)),
+        ]),
         swap(now),
         if (now.message.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 10),
-            child: Text('“${now.message}”', style: sandText.copyWith(fontSize: 16, color: Shade.dark)),
+            child: Text(
+              '${now.by == room.you.team ? 'You' : who}: “${now.message}”',
+              style: sandText.copyWith(fontSize: 16, color: Shade.dark),
+            ),
           ),
         if (yours && !o.can('accept') && refusal != null)
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Text(refusal, style: sandText),
-          ),
-        if (o.terms.length > 1)
-          SandMore(
-            'Earlier terms (${o.terms.length - 1})',
-            [for (final t in o.terms.reversed.skip(1)) swap(t)],
-            name: 'terms ${o.id}',
-            last: true,
           ),
         const SizedBox(height: 12),
         if (o.can('accept')) ...[
@@ -255,7 +289,15 @@ class _Offered extends StatelessWidget {
           ),
           Go(yours ? 'Reject' : 'Withdraw', () => answer(yours ? 'reject' : 'withdraw'), primary: false),
         ]),
-        const SizedBox(height: 4),
+        if (o.terms.length > 1)
+          SandMore(
+            'Earlier terms (${o.terms.length - 1})',
+            [for (final t in o.terms.reversed.skip(1)) swap(t)],
+            name: 'terms ${o.id}',
+            last: true,
+          )
+        else
+          const SizedBox(height: 4),
       ]),
     );
   }

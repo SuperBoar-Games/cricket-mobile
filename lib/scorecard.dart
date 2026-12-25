@@ -5,11 +5,14 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'analysis.dart' show SoFar;
 import 'ball_view.dart';
+import 'cup.dart' show pitches;
 import 'game.dart';
 import 'ground.dart' show Numbers;
 import 'live.dart';
 import 'match_room.dart';
+import 'motion.dart';
 import 'oval.dart';
 import 'players.dart';
 import 'scene.dart';
@@ -20,9 +23,12 @@ import 'widgets.dart';
 
 /// Chooses an innings, the present one first.
 class _Innings extends StatefulWidget {
-  const _Innings(this.room, this.builder);
+  const _Innings(this.room, this.builder, {this.totals = true});
   final MatchRoom room;
   final Widget Function(BuildContext context, int innings, Widget picker) builder;
+
+  /// Whether both totals are the buttons, or only the names, where the totals stand above them already.
+  final bool totals;
 
   @override
   State<_Innings> createState() => _InningsState();
@@ -48,11 +54,93 @@ class _InningsState extends State<_Innings> with AutomaticKeepAliveClientMixin {
       at,
       cards.length < 2
           ? const SizedBox()
+          : cards.length == 2 && widget.totals
+          ? _Totals(g, cards, at, (i) => setState(() => _chosen = i))
           : cards.length == 2
           ? Segments([for (final c in cards) g.name(c.batting)], {at}, (i) => setState(() => _chosen = i))
           : Pick<int>(at, {
               for (final (i, c) in cards.indexed) i: '${i > 1 ? 'Super Over, ' : ''}${g.name(c.batting)}',
             }, (i) => setState(() => _chosen = i)),
+    );
+  }
+}
+
+/// Both totals, each the button for its innings.
+class _Totals extends StatelessWidget {
+  const _Totals(this.game, this.cards, this.at, this.choose);
+  final Game game;
+  final List<Innings> cards;
+  final int at;
+  final void Function(int innings) choose;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: 1.3,
+    child: DecoratedBox(
+      decoration: nameGround,
+      child: Material(
+        type: MaterialType.transparency,
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [for (final (i, card) in cards.indexed) Expanded(child: _one(i, card, i == at))],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _one(int i, Innings card, bool on) {
+    final ink = on ? Shade.cream : Shade.dark, begun = card.deliveries > 0;
+    return Semantics(
+      button: true,
+      selected: on,
+      inMutuallyExclusiveGroup: true,
+      child: InkWell(
+        onTap: () => choose(i),
+        borderRadius: BorderRadius.circular(14),
+        child: AnimatedContainer(
+          duration: Motion.still ? Duration.zero : Motion.short,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(color: on ? Shade.dark : Shade.dark.withValues(alpha: 0), borderRadius: BorderRadius.circular(14)),
+          child: Row(
+            spacing: 8,
+            children: [
+              Shirt(game.teams[card.batting].jersey, null, size: 42),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      game.name(card.batting),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, height: 1.15, fontWeight: FontWeight.w600, color: ink),
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text.rich(
+                        TextSpan(
+                          text: begun ? card.at(card.runs, card.wickets, tight: true) : 'Bats next',
+                          children: [
+                            if (begun)
+                              TextSpan(
+                                text: ' in ${oversText(card.balls)}',
+                                style: sandText.copyWith(height: 1, color: on ? Shade.onSea : Shade.onSand),
+                              ),
+                          ],
+                        ),
+                        style: big(24, color: ink, height: 1.2),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -74,6 +162,7 @@ class CardTab extends StatelessWidget {
   final List<Widget> said;
 
   static const Columns _bat = [('Runs', 54), ('Balls', 42), ('4s', 28), ('6s', 28), ('Rate', 42)];
+  static const Columns _skills = [('Timing', 54), ('Power', 50), ('v pace', 50), ('v spin', 50)];
   static const Columns _bowl = [('Overs', 40), ('Runs', 36), ('Wickets', 56), ('Dots', 36), ('Rate', 42)];
 
   @override
@@ -93,44 +182,63 @@ class CardTab extends StatelessWidget {
     final more = [
       if (far != null) Fact('Longest six', '${context.who(far.player)}, ${far.longestSix} m'),
       if (yet.isNotEmpty && !card.ended) Fact('Yet to bat', yet.map(context.who).join(', ')),
-      if (falls.isNotEmpty && room.whole)
+      // While it is played they stand with the partnerships.
+      if (falls.isNotEmpty && room.whole && scene != null)
         Fact(
           'Fall of wickets',
           [for (final b in falls) '${card.at(b.score, b.wickets, tight: true)} ${context.who(b.out!['batter'])} (${oversText(b.balls)})']
               .join(', '),
         ),
     ];
+    final players = context.session.players;
     final rows = <Widget>[
-      FigureTable('Batting', _bat, [
-        for (final b in card.bat)
-          FigureLine(
-            b.player,
-            b.how == null ? 'not out' : howOut(b.how!, b.bowler, b.fielder, context.who),
-            ['${b.runs}', '${b.balls}', '${b.fours}', '${b.sixes}', b.balls == 0 ? '0' : '${(b.runs * 100 / b.balls).round()}'],
-            _bat,
-            tag: _tag(play, card.batting, b.player),
-          ),
-        FigureRow('Extras', _bat, ['${card.extras}', '', '', '', ''], main: 0),
-        FigureRow('Total', _bat, [card.score, '', '', '', ''], main: 0, about: '${oversText(card.balls)} overs', last: more.isNotEmpty),
-        ...more,
-        if (more.isNotEmpty) const SizedBox(height: 10),
-      ]),
-      FigureTable('Bowling', _bowl, [
-        for (final b in card.bowl)
-          FigureLine(
-            b.player,
-            null,
-            [oversText(b.balls), '${b.runs}', '${b.wickets}', '${b.dots}', b.balls == 0 ? '0' : (b.runs * 6 / b.balls).toStringAsFixed(1)],
-            _bowl,
-            main: 2,
-          ),
-      ]),
+      if (card.deliveries == 0)
+        FigureTable('Batting order', _skills, [
+          for (final id in play.eleven(card.batting))
+            if (players[id] case final p?)
+              FigureLine(id, roleText(p), [
+                for (final skill in ['timing', 'power', 'pace', 'spin']) '${p.bat[skill]}',
+              ], _skills),
+        ])
+      else
+        FigureTable('Batting', _bat, [
+          for (final b in card.bat)
+            FigureLine(
+              b.player,
+              b.how == null ? 'not out' : howOut(b.how!, b.bowler, b.fielder, context.who),
+              ['${b.runs}', '${b.balls}', '${b.fours}', '${b.sixes}', b.balls == 0 ? '0' : '${(b.runs * 100 / b.balls).round()}'],
+              _bat,
+              tag: _tag(play, card.batting, b.player),
+            ),
+          FigureRow('Extras', _bat, ['${card.extras}', '', '', '', ''], main: 0),
+          FigureRow('Total', _bat, [card.score, '', '', '', ''], main: 0, about: countOvers(card.balls), last: more.isNotEmpty),
+          ...more,
+          if (more.isNotEmpty) const SizedBox(height: 10),
+        ]),
+      if (card.bowl.isNotEmpty)
+        FigureTable('Bowling', _bowl, [
+          for (final b in card.bowl)
+            FigureLine(
+              b.player,
+              null,
+              [
+                oversText(b.balls),
+                '${b.runs}',
+                '${b.wickets}',
+                '${b.dots}',
+                b.balls == 0 ? '0' : (b.runs * 6 / b.balls).toStringAsFixed(1),
+              ],
+              _bowl,
+              main: 2,
+            ),
+        ]),
+      if (scene == null) SoFar(room, i),
     ];
     if (scene case final scene?) return Coast('card', refresh: null, scene: (_, _) => scene, sand: [...said, picker], rest: rows);
     return Strand(
       child: ListView.builder(padding: _inside(context), itemCount: rows.length + 1, itemBuilder: (_, i) => i == 0 ? picker : rows[i - 1]),
     );
-  });
+  }, totals: scene == null);
 
   static String _tag(Play play, int side, String id) =>
       [if (play.side(side)['leader'] == id) '(c)', if (play.side(side)['keeper'] == id) '(wk)'].join(' ');
@@ -188,6 +296,10 @@ class CommentaryTab extends StatefulWidget {
 }
 
 class _CommentaryTabState extends State<CommentaryTab> {
+  /// How many overs a match being played shows until all are asked for.
+  static const _latest = 4;
+  bool _whole = false;
+
   @override
   void initState() {
     super.initState();
@@ -224,13 +336,23 @@ class _CommentaryTabState extends State<CommentaryTab> {
         cards.last.$2.add((_) => Text(text, style: sandText));
       }
     }
+    final shown = _whole || widget.room.game.status == 'finished' ? cards.length : min(cards.length, _latest);
+    final end = shown < cards.length
+        ? Padding(
+            padding: const EdgeInsets.only(top: 18),
+            child: FilledButton(style: secondOnSand, onPressed: () => setState(() => _whole = true), child: const Text('Earlier overs')),
+          )
+        : innings == 0
+        ? _Opening(widget.room.game)
+        : const SizedBox.shrink();
     return _ground(
       widget.room,
       ListView.builder(
         padding: _inside(context),
-        itemCount: cards.length + 1,
+        itemCount: shown + 2,
         itemBuilder: (context, i) {
           if (i == 0) return picker;
+          if (i > shown) return end;
           final (head, rows) = cards[i - 1];
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -300,6 +422,55 @@ class _CommentaryTabState extends State<CommentaryTab> {
   }
 }
 
+/// Where the commentary begins: the toss, the pitch and who plays.
+class _Opening extends StatelessWidget {
+  const _Opening(this.game);
+  final Game game;
+
+  @override
+  Widget build(BuildContext context) {
+    final play = game.play!, first = play.cards.first.batting, winner = game.tossWinner, pitch = pitches[game.day?['pitch']];
+    final columns = [
+      for (final side in [first, 1 - first])
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              spacing: 6,
+              children: [
+                Shirt(game.teams[side].jersey, null, size: 34),
+                Expanded(
+                  child: Text(game.name(side), style: bold.copyWith(height: 1.2, color: Shade.dark)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(play.eleven(side).map(context.who).join('\n'), style: sandText),
+          ],
+        ),
+    ];
+    return SandPart('Before the first ball', [
+      Text(
+        [
+          if (winner != null && game.tossChoice != null)
+            '${game.name(winner)} won the toss and chose to ${game.tossChoice == 'bat' ? 'bat' : 'bowl'}.',
+          if (pitch != null) '${pitch.$1}. ${pitch.$2}',
+        ].join(' '),
+        style: sandText,
+      ),
+      const SizedBox(height: 12),
+      if (largeText(context))
+        ...columns.expand((c) => [c, if (c != columns.last) const SizedBox(height: 12)])
+      else
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 14,
+          children: [for (final c in columns) Expanded(child: c)],
+        ),
+    ]);
+  }
+}
+
 // ---------- Where the balls went ----------
 
 class ShotsTab extends StatefulWidget {
@@ -311,6 +482,59 @@ class ShotsTab extends StatefulWidget {
 }
 
 class _ShotsTabState extends State<ShotsTab> {
+  static const _kinds = [
+    (ShotMap.six, 'Six'),
+    (ShotMap.four, 'Four'),
+    (ShotMap.runs, 'Runs'),
+    (ShotMap.none, 'No run'),
+    (ShotMap.out, 'Out'),
+  ];
+
+  /// What a colour on the ground means, and how many balls went that way as a bar beside it.
+  static Widget _count(String name, Color colour, int many, int most) => MergeSemantics(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        spacing: 10,
+        children: [
+          Expanded(
+            flex: 2,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FittedBox(fit: BoxFit.scaleDown, child: Swatch(colour, name)),
+            ),
+          ),
+          Expanded(
+            flex: 5,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: many / most,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colour,
+                    border: Border.all(color: Shade.dark),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: SizedBox(height: many == 0 ? 0 : 12),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('$many', style: figures.copyWith(fontSize: 15, color: Shade.dark)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
   String _batter = '';
   late final _oval = Oval(widget.room.game.edge, false);
 
@@ -329,6 +553,11 @@ class _ShotsTabState extends State<ShotsTab> {
         if (e.innings == innings && (batter.isEmpty || e.ball?.batter == batter)) ?e.ball,
     ];
     int runs(bool Function(Ball) which) => balls.where(which).fold(0, (sum, b) => sum + b.bat);
+    final faced = balls.where((b) => b.wides == 0).length, many = <Color, int>{};
+    for (final b in balls) {
+      many.update(ShotMap.colour(b), (n) => n + 1, ifAbsent: () => 1);
+    }
+    final most = many.values.fold(1, max);
     return _ground(
       widget.room,
       ListView(
@@ -348,25 +577,21 @@ class _ShotsTabState extends State<ShotsTab> {
               child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: ShotMap(_oval, balls)),
             ),
             const SizedBox(height: 8),
-            const Wrap(
-              spacing: 14,
-              runSpacing: 4,
-              children: [
-                Swatch(ShotMap.runs, 'Runs'),
-                Swatch(ShotMap.four, 'Four'),
-                Swatch(ShotMap.six, 'Six'),
-                Swatch(ShotMap.out, 'Out'),
-                Swatch(ShotMap.none, 'No run'),
-              ],
-            ),
+            for (final (colour, name) in _kinds) _count(name, colour, many[colour] ?? 0, most),
             const SizedBox(height: 14),
             Numbers([
+              ('Off the bat', '${runs((_) => true)}'),
+              ('Balls', '$faced'),
+              ('Strike rate', faced == 0 ? '0' : '${(runs((_) => true) * 100 / faced).round()}'),
               ('Off side', '${runs((b) => b.end.dx > 0)}'),
               ('Leg side', '${runs((b) => b.end.dx <= 0)}'),
               ('In boundaries', '${runs((b) => b.boundary > 0)}'),
             ]),
             const SizedBox(height: 10),
-            const Text('Seen from behind the bowler, the off side on the left for everyone.', style: sandText),
+            const Text(
+              'Seen from behind the bowler, the off side on the left for everyone. Balls not hit are counted but not drawn.',
+              style: sandText,
+            ),
           ]),
         ],
       ),
@@ -392,7 +617,9 @@ class Swatch extends StatelessWidget {
         ),
         child: const SizedBox.square(dimension: 12),
       ),
-      Text(text, style: sandText.copyWith(fontSize: 13)),
+      Flexible(
+        child: Text(text, style: sandText.copyWith(fontSize: 13)),
+      ),
     ],
   );
 }

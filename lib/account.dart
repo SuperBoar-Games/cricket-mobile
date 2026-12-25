@@ -1,12 +1,15 @@
-/// The person's account: name, email, password, where they are signed in, and which messages they want.
+/// The person's account: what they have won, name, email, password, where they are signed in, and which messages they want.
 library;
 
 import 'package:material_ui/material_ui.dart';
 
-import 'controls.dart' show Loading;
+import 'gullyverse.dart';
+import 'legacy.dart' show Crown;
 import 'models.dart';
+import 'motion.dart';
 import 'scene.dart';
 import 'session.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 class AccountPage extends StatelessWidget {
@@ -19,6 +22,7 @@ class AccountPage extends StatelessWidget {
     void ask(Widget sheet) => openSheet<void>(context, sheet).ignore();
     return Fetch(
       '/v1/me',
+      loading: const Loading('Loading your account', [Pale.list]),
       around: (blank) => ScenePage(
         title: _title,
         actions: const [],
@@ -32,6 +36,7 @@ class AccountPage extends StatelessWidget {
           about: since == null ? null : 'Playing since ${MaterialLocalizations.of(context).formatShortDate(since)}',
           actions: const [],
           body: SandList('account', [
+            const _Won(),
             SandPart('Your details', [
               SandRow(
                 'Username',
@@ -100,10 +105,104 @@ class AccountPage extends StatelessWidget {
   static const _title = 'Your account';
 }
 
-/// The part called [name] while its answer is on the way, or once it did not come.
-Widget _missing(String name, String? error) => error == null
-    ? SandPart(name, const [SizedBox(height: 120, child: Loading())])
+/// The part called [name] while [what] is on the way, or once it did not come.
+Widget _missing(String name, String what, String? error) => error == null
+    ? SandPart(name, [SizedBox(height: 120, child: Loading.rows('Loading $what'))])
     : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [SandHead(name), Notice(error, warn: true)]);
+
+/// The crowns on their board, dark until they are won, and the trophies and the division of the franchise.
+class _Won extends StatelessWidget {
+  const _Won();
+
+  /// Also while it loads, so that nothing moves when it comes.
+  static const _least = 104.0;
+
+  @override
+  Widget build(BuildContext context) => Fetch(
+    '/v1/gullyverse/world',
+    instead: _instead,
+    (_, world, _) => Fetch('/v1/gullyverse', instead: _instead, (context, career, _) => _board(context, World(world), Career(career))),
+  );
+
+  static Widget _instead(BuildContext _, String? error) => error == null
+      ? const Padding(
+          padding: EdgeInsets.only(top: 12),
+          child: Night(
+            padding: EdgeInsets.fromLTRB(14, 22, 14, 14),
+            child: SizedBox(height: _least - 36, child: Loading.rows('Loading what you have won')),
+          ),
+        )
+      : _missing('What you have won', 'what you have won', error);
+
+  Widget _board(BuildContext context, World world, Career career) {
+    final f = career.franchise, titles = career.tournaments.where((t) => t.champion && t.j['mode'] == 'glory').length;
+    void go() => open<void>(context, GullyversePage(part: f == null ? 0 : 2)).ignore();
+    Widget fact(Widget sign, String text) => Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        sign,
+        Flexible(
+          child: Text(text, style: big(17, color: Shade.cream)),
+        ),
+      ],
+    );
+    final crowns = LayoutBuilder(
+      builder: (_, box) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [for (final r in world.regions) Crown(career.crowns.contains(r.id), size: box.maxWidth / world.regions.length - 4)],
+          ),
+          const DecoratedBox(
+            decoration: BoxDecoration(color: Color(0xffb96f35), borderRadius: BorderRadius.all(Radius.circular(2))),
+            child: SizedBox(height: 4),
+          ),
+        ],
+      ),
+    );
+    final card = Padding(
+      padding: const EdgeInsets.all(14),
+      child: OnSea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            ExcludeSemantics(child: crowns),
+            if (f == null) ...[
+              Text('No franchise yet', style: big(23, color: Shade.cream)),
+              const Text('In the Gullyverse you climb ten divisions and win a crown on each island.', style: seaText),
+              Give(
+                FilledButton(
+                  onPressed: go,
+                  child: const Text('See the Gullyverse', textAlign: TextAlign.center),
+                ),
+              ),
+            ] else
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  Text('${career.crowns.length} of ${world.regions.length} crowns', style: big(17, color: Shade.cream)),
+                  fact(const Icon(Icons.emoji_events, size: 24, color: Shade.gold), count(titles, 'trophy', 'trophies')),
+                  fact(Shirt(f.jersey, f.emblem, size: 28), 'Division ${f.division}'),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: f == null
+          ? Night(padding: EdgeInsets.zero, child: card)
+          : Press(onTap: go, radius: 18, label: 'What you have won', child: card),
+    );
+  }
+}
 
 /// Where the person is signed in. Last on the page, so that nothing moves when it comes.
 class _Sessions extends StatefulWidget {
@@ -114,7 +213,7 @@ class _Sessions extends StatefulWidget {
 }
 
 class _SessionsState extends State<_Sessions> {
-  static const _first = 5;
+  static const _first = 3;
   bool _all = false;
 
   static (IconData, String) _device(String agent) {
@@ -134,7 +233,7 @@ class _SessionsState extends State<_Sessions> {
 
   @override
   Widget build(BuildContext context) =>
-      Fetch('/v1/me/sessions', instead: (_, error) => _missing('Signed in on', error), (context, answer, again) {
+      Fetch('/v1/me/sessions', instead: (_, error) => _missing('Signed in on', 'your devices', error), (context, answer, again) {
         final all = (answer['sessions'] as List).cast<Json>(), here = [...all.where((s) => s['current'])];
         final rows = [...here, ...all.where((s) => !s['current'])], shown = [...rows.take(_all ? rows.length : _first)];
         return SandPart('Signed in on', aside: Text(count(rows.length, 'device')), [
@@ -238,7 +337,7 @@ class _NoticesState extends State<Notices> with AutomaticKeepAliveClientMixin {
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Fetch('/v1/push', instead: (_, error) => _missing('Notifications', error), (context, answer, again) {
+    return Fetch('/v1/push', instead: (_, error) => _missing('Notifications', 'your notifications', error), (context, answer, again) {
       final groups = (answer['groups'] as List).cast<Json>();
       return SandPart('Notifications', aside: const Text('All are in your inbox'), [
         for (final g in groups) _group(g, g == groups.last, again),

@@ -1,5 +1,5 @@
-/// One match before it is played: its time, your team, the weather, the strip, and how both sides are. The match itself
-/// opens from here.
+/// One match of a cup: before it is played its time, your team, both sides against each other and the ground, and after it
+/// how it was won. The match itself opens from here.
 library;
 
 import 'dart:convert';
@@ -18,6 +18,7 @@ import 'scene.dart';
 import 'session.dart';
 import 'team_sheet.dart';
 import 'theme.dart';
+import 'versus.dart';
 import 'widgets.dart';
 
 class FixturePage extends StatelessWidget {
@@ -42,6 +43,7 @@ class FixturePage extends StatelessWidget {
           : Fetch(
               '/v1/cups/${room.id}/fixtures/$id',
               version: room.version,
+              loading: const Loading('Loading the match', [Pale.list], scene: Meeting.height),
               around: around,
               (context, answer, _) => _page(context, Preparation(answer)),
             );
@@ -74,10 +76,7 @@ class FixturePage extends StatelessWidget {
               for (final (i, t) in teams.indexed)
                 (
                   name: t.name,
-                  about: [
-                    if (f.result?.played ?? false) f.result!.side(i),
-                    if (f.host == t.id) 'at home',
-                  ].join(', ').replaceFirst(RegExp('^at'), 'At'),
+                  about: [if (f.result?.played ?? false) f.result!.side(i), if (f.host == t.id) 'At home'].join('\n'),
                   mark: null,
                 ),
             ]),
@@ -93,11 +92,7 @@ class FixturePage extends StatelessWidget {
             style: big(27),
           ),
           const SizedBox(height: 4),
-          Text(
-            '${f.ground}, ${f.day ? 'in daylight' : 'under lights'}',
-            textAlign: TextAlign.center,
-            style: sandText.copyWith(fontSize: 15),
-          ),
+          Text('${f.ground}\n${atGround(context, f.start)}', textAlign: TextAlign.center, style: sandText.copyWith(fontSize: 15)),
           if (f.playsAt case final at? when open)
             Text(
               'If nobody starts it by ${whenMid(context, at)}, it is played with the saved teams.',
@@ -117,11 +112,13 @@ class FixturePage extends StatelessWidget {
               if (sure) await room.api.call('POST', '/v1/cups/${room.id}/fixtures/$id/settle');
             }, primary: false),
           ],
-          if (open && p.can('chooseStrip')) ..._strip(context, p),
           if (own != null && f.result == null) ..._team(context, p),
-          if (open) ...[Outlook(p.forecast, p.ground), if (!p.can('chooseStrip')) ..._strip(context, p)],
-          if (f.result == null)
-            for (final c in p.teams) _Side(room, c),
+          if (f.result == null) ...[
+            Before(room, p),
+            SandPart(p.ground.name, aside: Text(skyText(p.forecast)), [_ground(p)]),
+          ] else
+            Played(room, f),
+          ..._folds(p),
         ],
       ),
     );
@@ -195,11 +192,20 @@ class FixturePage extends StatelessWidget {
             padding: const EdgeInsets.only(top: 8),
             child: Notice('${pool[s['in']]?.name ?? ''} comes in for ${pool[s['out']]?.name ?? ''}. ${s['text']}', warn: true),
           ),
+        if (p.can('chooseStrip')) const Text('Choose the strip before you save a team. Afterwards you cannot.', style: sandText),
         const SizedBox(height: 10),
-        FilledButton(
-          onPressed: p.can('saveTeam') ? () => open<void>(context, TeamSheetPage.fixture(room, p)) : null,
-          child: Text(p.saved == null && p.draft == null ? 'Pick your XI' : 'Open your team'),
-        ),
+        Abreast([
+          if (p.can('chooseStrip'))
+            FilledButton(
+              style: secondOnSand,
+              onPressed: () => open<void>(context, _Strips(room, id)),
+              child: const Text('Choose the strip'),
+            ),
+          FilledButton(
+            onPressed: p.can('saveTeam') ? () => open<void>(context, TeamSheetPage.fixture(room, p)) : null,
+            child: Text(p.saved == null && p.draft == null ? 'Pick your XI' : 'Open your team'),
+          ),
+        ]),
         if (p.why('saveTeam') case final why? when !p.can('saveTeam'))
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -209,29 +215,50 @@ class FixturePage extends StatelessWidget {
     ];
   }
 
-  List<Widget> _strip(BuildContext context, Preparation p) {
+  Widget _ground(Preparation p) {
     final r = p.report, chosen = p.ground.strips.where((s) => s.id == r?['strip']).firstOrNull;
-    if (chosen != null) return [StripCard(p.ground, chosen)];
-    if (p.can('chooseStrip')) {
-      return [
-        SandPart('You are at home', [
-          const Text('Choose the strip before you save a team. Afterwards you cannot.', style: sandText),
-          const SizedBox(height: 10),
-          FilledButton(onPressed: () => open<void>(context, _Strips(room, id)), child: const Text('Choose the strip')),
-        ]),
-      ];
-    }
     final (name, about) = pitches[p.fixture.pitch]!;
     final why = r != null
         ? null
         : p.fixture.host == p.team
         ? p.why('chooseStrip')
         : 'The home side has not chosen the strip yet.';
-    return [
-      SandPart(r == null ? name : 'The tournament’s own ground', [
-        Text(about, style: sandText),
+    return MatchGround(p.ground, p.forecast, chosen: chosen?.id, [
+      Text(chosen == null ? name : StripCard.nameOf(chosen), style: bold.copyWith(fontSize: 16)),
+      const SizedBox(height: 2),
+      if (chosen != null) ...[
+        Text(stripAbout(chosen), style: sandText),
+        const SizedBox(height: 10),
+        StripRatings(chosen),
+      ] else ...[
+        Text(r == null ? about : 'The tournament’s own ground. $about', style: sandText),
         if (why != null) Text(why, style: sandText),
-      ]),
+      ],
+      const SizedBox(height: 10),
+    ]);
+  }
+
+  /// What not everybody wants to know, each behind a row.
+  List<Widget> _folds(Preparation p) {
+    final f = p.fixture, sides = {f.home, f.away};
+    final met = [
+      for (final x in room.cup.fixtures)
+        if (x.id != f.id && x.result != null && sides.containsAll([x.home, x.away])) x,
+    ]..sort((a, b) => (b.startsAt ?? DateTime(0)).compareTo(a.startsAt ?? DateTime(0)));
+    final rows = <Widget Function(bool last)>[
+      if (f.result != null) (last) => SandMore(p.ground.name, about: skyText(p.forecast), name: 'ground $id', last: last, [_ground(p)]),
+      if (met.isNotEmpty)
+        (last) => SandMore(met.length > 1 ? 'Last meetings' : 'Last meeting', name: 'meetings $id', last: last, [
+          for (final x in met) MatchRow(room, x, of: p.team, last: x == met.last),
+        ]),
+      if (f.result == null)
+        for (final side in p.teams) (last) => _Fitness(room, side, last: last),
+    ];
+    return [
+      if (rows.isNotEmpty) ...[
+        const SizedBox(height: 20),
+        SandCard([for (final (i, row) in rows.indexed) row(i == rows.length - 1)]),
+      ],
     ];
   }
 }
@@ -247,75 +274,76 @@ class _Strips extends StatelessWidget {
     title: 'Choose the strip',
     body: ListenableBuilder(
       listenable: room,
-      builder: (context, _) =>
-          Fetch('/v1/cups/${room.id}/fixtures/$id', version: room.version, around: (blank) => Beach(child: blank), (context, answer, _) {
-            final p = Preparation(answer);
-            return SandList('strips', [
-              const SizedBox(height: 8),
-              const SandCard([Text('Each home match wears the strip it is played on, and that strip then rests.', style: sandText)]),
-              for (final s in p.ground.strips)
-                StripCard(
-                  p.ground,
-                  s,
-                  end: Go(
-                    'Use this strip',
-                    s.usable && p.can('chooseStrip')
-                        ? () async {
-                            if (await useStrip(context, room, id, s) && context.mounted) Navigator.pop(context);
-                          }
-                        : null,
-                    primary: false,
-                  ),
+      builder: (context, _) => Fetch(
+        '/v1/cups/${room.id}/fixtures/$id',
+        version: room.version,
+        loading: const Loading('Loading the strips', [Pale.cards]),
+        around: (blank) => Beach(child: blank),
+        (context, answer, _) {
+          final p = Preparation(answer);
+          return SandList('strips', [
+            const SizedBox(height: 8),
+            SandCard([
+              Center(child: SizedBox(width: 250, child: Field(p.ground))),
+              const SizedBox(height: 10),
+              const Text('Each home match wears the strip it is played on, and that strip then rests.', style: sandText),
+            ]),
+            for (final s in p.ground.strips)
+              StripCard(
+                p.ground,
+                s,
+                end: Go(
+                  'Use this strip',
+                  s.usable && p.can('chooseStrip')
+                      ? () async {
+                          if (await useStrip(context, room, id, s) && context.mounted) Navigator.pop(context);
+                        }
+                      : null,
+                  primary: false,
                 ),
-            ]);
-          }),
+              ),
+          ]);
+        },
+      ),
     ),
   );
 }
 
-/// How a team is: its mood, and who is hurt or tired.
-class _Side extends StatelessWidget {
-  const _Side(this.room, this.side);
+/// Who of a team is hurt or tired.
+class _Fitness extends StatelessWidget {
+  const _Fitness(this.room, this.side, {required this.last});
   final Room room;
   final Condition side;
+  final bool last;
 
   static const Columns _fit = [('Fitness', 60)];
 
   @override
   Widget build(BuildContext context) {
-    final pool = context.session.players, team = room.cup.team(side.team);
+    final pool = context.session.players;
     final hurt = side.players.where((c) => c.injury != null).length;
     final players = [...side.players]
       ..sort((a, b) => a.injury != null || b.injury != null ? (a.injury == null ? 1 : -1) : a.fitness.compareTo(b.fitness));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SandHead(team?.name ?? '', aside: Text('Morale: ${side.morale.toLowerCase()}')),
-        SandCard([
-          if (side.lifts.isNotEmpty) Text(side.lifts.join(', '), style: sandText),
-          SandMore(
-            'Fitness and form',
-            about: hurt == 0 ? 'Nobody is hurt' : count(hurt, 'injury', 'injuries'),
-            name: 'fitness ${side.team}',
-            last: true,
-            [
-              const FigureHead('', _fit, above: 0, inset: 0),
-              for (final c in players)
-                if (pool[c.player] case final player?)
-                  LastRow(
-                    c == players.last,
-                    child: PlayerRow(
-                      player,
-                      columns: _fit,
-                      cells: ['${c.fitness.round()}%'],
-                      about: '${c.band}, ${(c.injury ?? c.form).toLowerCase()}',
-                      tags: [if (c.injury != null) const Tag('Hurt', color: Tone.dangerFill)],
-                      lines: 2,
-                    ),
-                  ),
-            ],
-          ),
-        ]),
+    return SandMore(
+      'Fitness of ${room.cup.team(side.team)?.name ?? ''}',
+      about: hurt == 0 ? 'Nobody is hurt' : count(hurt, 'injury', 'injuries'),
+      name: 'fitness ${side.team}',
+      last: last,
+      [
+        const FigureHead('', _fit, above: 0, inset: 0),
+        for (final c in players)
+          if (pool[c.player] case final player?)
+            LastRow(
+              c == players.last,
+              child: PlayerRow(
+                player,
+                columns: _fit,
+                cells: ['${c.fitness.round()}%'],
+                about: '${c.band}, ${(c.injury ?? c.form).toLowerCase()}',
+                tags: [if (c.injury != null) const Tag('Hurt', color: Tone.dangerFill)],
+                lines: 2,
+              ),
+            ),
       ],
     );
   }

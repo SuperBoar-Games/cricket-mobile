@@ -138,6 +138,8 @@ void main() {
     final rows = tester.widgetList<FigureRow>(find.byWidgetPredicate((w) => w is FigureRow && w.columns.first.$1 == 'Figure'));
     final got = {for (final r in rows) r.about!.split(',').first: r.cells.single};
     await tester.pumpWidget(const SizedBox());
+    // Nothing answers for the analysis, so it is still waiting to ask again.
+    await tester.pump(const Duration(seconds: 2));
     room.dispose();
     return got;
   }

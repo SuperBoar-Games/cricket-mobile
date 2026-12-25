@@ -2,12 +2,15 @@
 /// the ratings, the bids and your squad. Also breaks, nominations and the prices afterwards.
 library;
 
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'bid_bar.dart';
 import 'countdown.dart';
 import 'cup.dart';
 import 'cup_teams.dart';
+import 'game.dart' show lastName;
 import 'models.dart';
 import 'motion.dart';
 import 'nominate.dart';
@@ -15,6 +18,7 @@ import 'players.dart';
 import 'room.dart';
 import 'scene.dart';
 import 'session.dart';
+import 'team_report.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -70,11 +74,16 @@ class AuctionPage extends StatelessWidget {
           ),
         if (player != null) ...[
           _Highest(room, lot, player),
-          const SizedBox(height: 12),
-          SandCard([
-            for (final (i, ratings) in _ratings(player).indexed) ...[if (i > 0) const SizedBox(height: 14), ratings],
-          ]),
-          _Bids(room, lot),
+          // The second line of the words above is mostly free.
+          SizedBox(height: own == null ? 12 : 4),
+          SandCard([Ratings(null, player.role == 'Bowler' ? bowlRatings(player) : batRatings(player))]),
+          _Bids(room, lot, player),
+          // Below what has to keep its place from one player to the next.
+          if (player.role == 'All-rounder')
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: SandCard([Ratings(player.spins ? 'Spin bowling' : 'Pace bowling', bowlRatings(player))]),
+            ),
         ],
         if (room.you.can('endBreak'))
           Padding(
@@ -114,22 +123,6 @@ class AuctionPage extends StatelessWidget {
         if (room.you.can('pace')) _Run(room, lot),
       ],
     );
-  }
-
-  static List<Ratings> _ratings(Player p) {
-    final both = p.role == 'All-rounder';
-    return [
-      if (both || p.role == 'Bowler')
-        Ratings(
-          both
-              ? p.spins
-                    ? 'Spin bowling'
-                    : 'Pace bowling'
-              : null,
-          bowlRatings(p),
-        ),
-      if (p.role != 'Bowler') Ratings(both ? 'Batting' : null, batRatings(p)),
-    ];
   }
 }
 
@@ -172,7 +165,7 @@ class _Evening extends StatelessWidget {
       children: [
         DecoratedBox(
           decoration: _high,
-          child: Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 10), child: _Lots(room, lot)),
+          child: Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 6), child: _Lots(room, lot)),
         ),
         DecoratedBox(
           decoration: _low,
@@ -199,11 +192,12 @@ class _LastSale extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const ink = TextStyle(fontSize: 14, height: 1.25, fontWeight: FontWeight.w600, color: Shade.cream);
+    const around = EdgeInsets.fromLTRB(16, 2, 16, 12);
     final last = room.cup.results.firstOrNull;
-    if (last == null) return const SizedBox(height: 28);
+    if (last == null) return SizedBox(height: OneLine.highOf(context, ink) * 2 + around.vertical);
     final buyer = room.cup.team(last.team), name = context.session.players[last.player]?.name ?? '';
     final large = largeText(context), price = last.price == null ? null : shortMoney(last.price!);
-    const ink = TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Shade.cream);
     return TweenAnimationBuilder(
       key: ValueKey(room.cup.results.length),
       tween: Tween(begin: Motion.still ? 1.0 : 0.0, end: 1.0),
@@ -213,24 +207,26 @@ class _LastSale extends StatelessWidget {
       child: Semantics(
         liveRegion: true,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 5, 16, 13),
+          padding: around,
           child: Row(
             spacing: 10,
             children: [
-              if (buyer != null) Shirt(buyer.jersey, null, size: 26),
+              if (buyer != null) Shirt(buyer.jersey, null, size: 34),
               Expanded(
-                child: Text(
-                  buyer == null
-                      ? '$name, unsold'
-                      : '$name to ${buyer.id == room.you.team ? 'you' : buyer.name}${large && price != null ? ', $price' : ''}',
-                  maxLines: large ? 3 : 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: ink,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    OneLine(name, ink),
+                    OneLine(
+                      buyer == null
+                          ? 'Unsold'
+                          : 'to ${buyer.id == room.you.team ? 'you' : buyer.name}${large && price != null ? ', $price' : ''}',
+                      ink,
+                    ),
+                  ],
                 ),
               ),
-              if (price != null && !large) Text(price, style: big(18, color: Shade.cream)),
-              // As high as a shirt.
-              if (buyer == null) const SizedBox(height: 26),
+              if (price != null && !large) Text(price, style: big(22, color: Shade.cream)),
             ],
           ),
         ),
@@ -331,8 +327,7 @@ class _Block extends StatelessWidget {
     final pool = context.session.players;
     switch (lot.phase) {
       case 'bidding':
-        final player = pool[lot.player]!;
-        return PlayerHead(player, brief: true, onTap: () => showPlayer(context, player));
+        return _OnSale(pool[lot.player]!);
       case 'break':
         return opens(room) ? _words('The auction begins soon') : _words(lot.set?['name'] ?? 'Nominated players', 'Next up');
       default:
@@ -365,9 +360,56 @@ class _Block extends StatelessWidget {
   );
 }
 
+/// The player on the block: the shirt from behind in no team's colours yet, and who it is. As high for every player, so that the
+/// sun and the price keep their places.
+class _OnSale extends StatelessWidget {
+  const _OnSale(this.player);
+  final Player player;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = player, large = largeText(context), space = p.name.lastIndexOf(' ');
+    const kind = TextStyle(fontSize: 15, height: 1.3, fontWeight: FontWeight.w600, color: Shade.cream);
+    const about = TextStyle(fontSize: 14, height: 1.3, color: Shade.cream);
+    final capped = '${p.capped ? 'Capped' : 'Uncapped'}${p.overseas ? ', overseas' : ''}';
+    final form = 'form ${(p.details['form'] as num).toStringAsFixed(1)}';
+    return InkWell(
+      onTap: () => showPlayer(context, p),
+      child: Row(
+        spacing: 14,
+        children: [
+          ShirtBack(null, size: large ? 76 : 84, name: lastName(p.name), number: p.shirt),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                if (large)
+                  OneLine(space < 0 ? p.name : p.name.replaceRange(space, space + 1, '\n'), big(23, color: Shade.cream), lines: 2)
+                else
+                  OneLine(p.name, big(30, color: Shade.cream)),
+                Row(
+                  spacing: 7,
+                  children: [
+                    RoleDisc(p.kind, size: 22),
+                    Expanded(child: OneLine(large ? roleText(p) : '${roleText(p)}, ${p.age}, ${p.nation}', kind)),
+                  ],
+                ),
+                for (final line in large ? ['${p.age}, ${p.nation}', capped, 'F${form.substring(1)}'] : ['$capped, $form'])
+                  OneLine(line, about),
+              ],
+            ),
+          ),
+          if (!large) const Icon(Icons.chevron_right, color: Shade.cream),
+        ],
+      ),
+    );
+  }
+}
+
 // ---------- On the sand ----------
 
-/// The highest bid and whose it is, or the price to start at, and how far you can go.
+/// The highest bid and whose it is, or the price to start at, and how far you can go. As high whatever it says.
 class _Highest extends StatelessWidget {
   const _Highest(this.room, this.lot, this.player);
   final Room room;
@@ -378,7 +420,14 @@ class _Highest extends StatelessWidget {
   Widget build(BuildContext context) {
     final leader = room.cup.team(lot.leader), own = room.own;
     const wide = 74.0, high = wide * 310 / 272;
+    final large = largeText(context), scaler = MediaQuery.textScalerOf(context), figure = big(42, height: 1.08);
+    final (what, whose) = leader == null
+        ? ('Starting price', 'no bids yet')
+        : leader.id == room.you.team
+        ? ('Highest bid', 'yours')
+        : ('Highest bid', leader.name);
     return Row(
+      crossAxisAlignment: own == null ? CrossAxisAlignment.center : CrossAxisAlignment.start,
       spacing: 16,
       children: [
         // As high as a shirt from the start, so that the first bid moves nothing.
@@ -405,30 +454,27 @@ class _Highest extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                leader == null
-                    ? 'Starting price, no bids yet'
-                    : leader.id == room.you.team
-                    ? 'You have the highest bid'
-                    : 'Highest bid, ${leader.name}',
-                maxLines: largeText(context) ? 3 : 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 15, height: 1.2),
-              ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Roll(
-                  lot.price ?? player.basePrice,
-                  shortMoney,
-                  key: ValueKey((lot.player, lot.round)),
-                  style: big(42, height: 1.08),
+              OneLine(large ? '$what\n$whose' : '$what, $whose', const TextStyle(fontSize: 15, height: 1.2), lines: large ? 2 : 1),
+              SizedBox(
+                key: const ValueKey('highest'),
+                width: double.infinity,
+                height: scaler.scale(42) * 1.08,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Roll(lot.price ?? player.basePrice, shortMoney, key: ValueKey((lot.player, lot.round)), style: figure),
                 ),
               ),
               // The bar has room for the beginning of a long reason only.
               if (own != null)
-                Text(
-                  whyNoBid(room, lot) ?? 'You can bid up to ${mostText(own.mostToBid ?? own.left)}',
-                  style: sandText.copyWith(height: 1.2),
+                SizedBox(
+                  height: scaler.scale(14) * 1.2 * (large ? 4 : 2),
+                  child: Text(
+                    whyNoBid(room, lot) ?? 'You can bid up to ${mostText(own.mostToBid ?? own.left)}',
+                    maxLines: large ? 4 : 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: sandText.copyWith(height: 1.2),
+                  ),
                 ),
             ],
           ),
@@ -438,30 +484,103 @@ class _Highest extends StatelessWidget {
   }
 }
 
-/// What was bid before the highest bid, the latest first.
+/// What was bid before the highest bid, the latest first, and until then how many of this kind there are. As high with any number
+/// of rows.
 class _Bids extends StatelessWidget {
-  const _Bids(this.room, this.lot);
+  const _Bids(this.room, this.lot, this.player);
   final Room room;
   final Lot lot;
+  final Player player;
+
+  static const _rows = 3;
 
   @override
   Widget build(BuildContext context) {
     final before = [
       for (final b in lot.bids)
         if (b.price == null || b.price != lot.price) b,
-    ].take(5).toList();
-    if (before.isEmpty) return const SizedBox.shrink();
-    return FigureTable('Earlier bids', before.any((b) => b.price != null) ? priced : const [], [
-      for (final b in before)
-        if (room.cup.team(b.team) case final team?)
-          FigureRow(
-            b.team == room.you.team ? 'You' : team.name,
-            priced,
-            [if (b.price case final price?) shortMoney(price) else ''],
-            lead: Shirt(team.jersey, null, size: 34),
-            about: b.price == null ? 'Took more time' : null,
+    ];
+    final bids = before.where((b) => b.price != null).length, scaler = MediaQuery.textScalerOf(context);
+    final rows = bids == 0
+        ? [for (final (name, value) in _facts(context.session.players)) _row(context, name, value)]
+        : [
+            for (final b in before.take(_rows))
+              if (room.cup.team(b.team) case final team?)
+                _row(
+                  context,
+                  b.team == room.you.team ? 'You' : team.name,
+                  b.price == null ? 'More time' : shortMoney(b.price!),
+                  lead: Shirt(team.jersey, null, size: 34),
+                ),
+          ];
+    final each = max(48.0, largeText(context) ? scaler.scale(16) * 1.3 + scaler.scale(18) * 1.2 + 14 : 0.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SandHead('Earlier bids', aside: Text(bids == 0 ? 'None yet' : count(bids, 'bid'))),
+        RowCard([
+          SizedBox(
+            key: const ValueKey('earlier bids'),
+            height: each * _rows,
+            child: Column(
+              children: [
+                for (final (i, row) in rows.indexed)
+                  SizedBox(
+                    height: bids == 0 ? each * _rows / rows.length : each,
+                    child: SandLine(last: i == rows.length - 1, child: row),
+                  ),
+              ],
+            ),
           ),
-    ]);
+        ]),
+      ],
+    );
+  }
+
+  List<(String, String)> _facts(Map<String, Player> pool) {
+    final own = room.own, kinds = Player.kinds[player.kind];
+    Iterable<Player> alike(Iterable<String> ids) => ids.map((id) => pool[id]).nonNulls.where((p) => p.kind == player.kind);
+    final coming = alike(lot.coming), now = coming.where((p) => p.set == player.set).length;
+    final (needed, need) = player.role == 'Keeper'
+        ? ('Wicketkeepers', own?.needs?['keepers'])
+        : player.bowl != null
+        ? ('Bowlers', own?.needs?['bowlers'])
+        : ('Players', own?.needs?['players']);
+    return [
+      if (own != null)
+        ('$kinds in your squad', '${alike(own.squad.map((s) => s.player)).length}')
+      else
+        (
+          '$kinds sold so far',
+          '${alike([for (final r in room.cup.results)
+            if (r.team != null) r.player]).length}',
+        ),
+      if (need != null) ('$needed you still need', need == 0 ? 'None' : '$need'),
+      ('$kinds to come', lot.set == null ? '${coming.length}' : '$now in this set, ${coming.length - now} later'),
+    ];
+  }
+
+  static Widget _row(BuildContext context, String name, String value, {Widget? lead}) {
+    final large = largeText(context), title = OneLine(name, bold.copyWith(fontSize: 16, height: 1.3, color: Shade.dark));
+    final said = lead == null || value == 'More time'
+        ? bold.copyWith(fontSize: 15, height: 1.3, color: Shade.dark)
+        : big(20, color: Shade.dark);
+    return Row(
+      spacing: 12,
+      children: [
+        ?lead,
+        Expanded(
+          child: large
+              ? Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [title, OneLine(value, said.copyWith(fontSize: 18, height: 1.2))],
+                )
+              : title,
+        ),
+        if (!large) Text(value, style: said),
+      ],
+    );
   }
 }
 
@@ -531,7 +650,7 @@ class _Run extends StatelessWidget {
   }
 }
 
-/// After the auction: how it went.
+/// After the auction: the dearest players, and what each team spent of the money that all began with.
 class AuctionPrices extends StatelessWidget {
   const AuctionPrices(this.room, {super.key});
   final Room room;
@@ -543,6 +662,10 @@ class AuctionPrices extends StatelessWidget {
       for (final r in room.cup.results)
         if (r.team != null) r,
     ]..sort((a, b) => b.price! - a.price!);
+    final teams = [
+      for (final t in room.cup.teams)
+        if (!t.removed) t,
+    ]..sort((a, b) => a.left - b.left);
     return SandList('prices', [
       Row(
         spacing: 16,
@@ -567,8 +690,23 @@ class AuctionPrices extends StatelessWidget {
       ),
       if (sold.isNotEmpty)
         FigureTable('Highest prices', priced, [
-          for (final r in sold.take(10))
+          for (final r in sold.take(3))
             if (pool[r.player] case final p?) PlayerRow.price(p, r.price, about: room.cup.team(r.team)?.name, lines: 2),
+        ]),
+      if (room.cup.j['purse'] case final int purse)
+        SandPart('Spending', aside: Text('Of ${shortMoney(purse)} each'), [
+          for (final t in teams)
+            BarRow(
+              t.name,
+              1 - t.left / purse,
+              shortMoney(purse - t.left),
+              about: '${t.id == own?.id ? 'You, ' : ''}${shortMoney(t.left)} left',
+              lead: Shirt(t.jersey, null, size: 34),
+              own: t.id == own?.id,
+              wide: 72,
+              onTap: () => showSquad(context, room, t.id),
+              last: t == teams.last,
+            ),
         ]),
     ]);
   }

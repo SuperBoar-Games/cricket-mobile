@@ -11,6 +11,7 @@ import 'cup.dart';
 import 'cup_way.dart';
 import 'franchise.dart';
 import 'frame.dart';
+import 'game.dart' show lastName;
 import 'legacy.dart';
 import 'map.dart' show Tap;
 import 'models.dart';
@@ -18,11 +19,13 @@ import 'motion.dart';
 import 'players.dart';
 import 'room.dart';
 import 'scene.dart';
+import 'scorecard.dart' show Swatch;
 import 'sections.dart';
 import 'session.dart';
 import 'theme.dart';
 import 'verse_guide.dart';
 import 'widgets.dart';
+import 'world.dart' show untouched;
 
 /// What the pages share, and the way to change it: every change answers with the whole career.
 typedef Verse = ({
@@ -33,7 +36,10 @@ typedef Verse = ({
 });
 
 class GullyversePage extends StatefulWidget {
-  const GullyversePage({super.key});
+  const GullyversePage({super.key, this.part = 0});
+
+  /// What it begins with where it is opened by itself: 0 Glory, 1 Immortal, 2 Legacy.
+  final int part;
 
   @override
   State<GullyversePage> createState() => _GullyversePageState();
@@ -51,6 +57,11 @@ class _GullyversePageState extends State<GullyversePage> {
     super.initState();
     _session.link.addListener(_back);
   }
+
+  static const _says = 'Opening the Gullyverse';
+
+  /// The lines and buttons of the card below the mountain, at least.
+  static const _foot = 162.0;
 
   @override
   void dispose() {
@@ -114,16 +125,55 @@ class _GullyversePageState extends State<GullyversePage> {
   @override
   Widget build(BuildContext context) {
     final world = _world, career = _career;
+    final chosen = Frame.of(context)?.chosen;
     if (world == null || career == null) {
-      return ScenePage(
-        title: 'Gullyverse',
-        body: Beach(child: _error == null ? const Blank.loading() : Blank(_error!, retry: _load)),
-      );
+      if (_error case final error?) {
+        return ScenePage(
+          title: 'Gullyverse',
+          body: Beach(child: Blank(error, retry: _load)),
+        );
+      }
+      final large = largeText(context);
+      return ScenePage.parts(key: ValueKey(chosen), first: chosen?.part ?? widget.part, {
+        // The mountain and the islands need no answer.
+        'Glory': Coast(
+          'gullyverse Glory',
+          refresh: null,
+          scene: (_, room) => ExcludeSemantics(
+            excluding: !large,
+            child: Mountain(
+              room,
+              0,
+              foot: _foot,
+              // With large words the mountain fills the page, and what is said stands above it.
+              words: large ? Stack(children: [_words('', ''), Late((_, beat) => LoadingWords(_says, beat))]) : const SizedBox(),
+            ),
+          ),
+          sea: [
+            SizedBox(height: 120, child: Loading.part(large ? '' : _says, const [Pale.cards])),
+          ],
+        ),
+        'Immortal': _islands(
+          const OnSea(
+            child: Stack(
+              children: [
+                Opacity(opacity: 0, child: NightBar('', '')),
+                Positioned.fill(child: Loading.part(_says, [Pale.cards])),
+              ],
+            ),
+          ),
+          (room) => IgnorePointer(
+            child: ExcludeSemantics(child: SeaChart(room, [for (final r in untouched) (id: r.id, name: r.name)], null, (_) {})),
+          ),
+          const SizedBox(height: 400),
+        ),
+        'Legacy': const Beach(afloat: true, child: Loading(_says, [Pale.list], scene: 26)),
+      });
     }
     if (career.franchise == null) return ScenePage(title: 'Gullyverse', body: Beginning(world, _edit, _ask));
-    final verse = (world: world, career: career, act: _act, open: _open), chosen = Frame.of(context)?.chosen;
+    final verse = (world: world, career: career, act: _act, open: _open);
     // Chosen again, it begins at that part once more.
-    return ScenePage.parts(key: ValueKey(chosen), first: chosen?.part ?? 0, {
+    return ScenePage.parts(key: ValueKey(chosen), first: chosen?.part ?? widget.part, {
       'Glory': _glory(verse),
       'Immortal': _immortal(verse),
       'Legacy': Coast(
@@ -135,6 +185,15 @@ class _GullyversePageState extends State<GullyversePage> {
       ),
     });
   }
+
+  static Widget _words(String name, String about) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 3,
+    children: [
+      Text(name, style: big(25, height: 1.02)),
+      Text(about, style: const TextStyle(fontSize: 14, height: 1.3)),
+    ],
+  );
 
   Widget _glory(Verse v) {
     final w = v.world, c = v.career, f = c.franchise!, may = c.can('edit');
@@ -151,21 +210,14 @@ class _GullyversePageState extends State<GullyversePage> {
             ? 216
             : c.glory?.status == 'finished'
             ? 184
-            : 162,
+            : _foot,
         franchise: f,
         from: last?.division,
-        words: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 3,
-          children: [
-            Text(f.name, style: big(25, height: 1.02)),
-            Text(
-              f.division == 1
-                  ? 'The top ${w.up} of ${w.groupSize} qualify for the Champions League'
-                  : 'The top ${w.up} of ${w.groupSize} go up',
-              style: const TextStyle(fontSize: 14, height: 1.3),
-            ),
-          ],
+        words: _words(
+          f.name,
+          f.division == 1
+              ? 'The top ${w.up} of ${w.groupSize} qualify for the Champions League'
+              : 'The top ${w.up} of ${w.groupSize} go up',
         ),
       ),
       sea: [
@@ -215,21 +267,32 @@ class _GullyversePageState extends State<GullyversePage> {
         ),
         _ => NightBar(crowns, 'Choose a region'),
       };
+      return _islands(
+        bar,
+        (room) => SeaChart(room, [for (final r in regions) (id: r.id, name: r.name)], c, (i) => visit(i == null ? null : regions[i])),
+        ModeGuide.immortal(v.world),
+        refresh: _ask,
+      );
+    },
+  );
+
+  static Widget _islands(Widget bar, Widget Function(Size room) chart, Widget sand, {Future<void> Function()? refresh}) => Builder(
+    builder: (context) {
       // Large words need the room that a floating bar would take.
       final large = largeText(context);
       return Floating(
         bar: large ? null : bar,
         child: Coast(
           'gullyverse Immortal',
-          refresh: _ask,
+          refresh: refresh,
           afloat: true,
           scene: (_, room) => Column(
             children: [
               if (large) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 12), child: bar),
-              SeaChart(room, v, visit),
+              chart(room),
             ],
           ),
-          sand: [ModeGuide.immortal(v.world)],
+          sand: [sand],
         ),
       );
     },
@@ -447,6 +510,11 @@ class Mountain extends StatelessWidget {
 
   static const _high = 544.0;
 
+  static double high(Size room, double foot) {
+    final widest = unitOf(room.width);
+    return _high * max(min(0.62, widest), min((room.height - foot) / _high, widest));
+  }
+
   /// From the foot to the top.
   static const _way = [
     Offset(70, 500), Offset(158, 468), Offset(92, 416), Offset(196, 380), Offset(118, 320), //
@@ -461,8 +529,7 @@ class Mountain extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final f = franchise, large = largeText(context), widest = unitOf(room.width);
-    final k = max(min(0.62, widest), min((room.height - foot) / _high, widest)), side = (room.width - 390 * k) / 2;
+    final f = franchise, large = largeText(context), k = Mountain.high(room, foot) / _high, side = (room.width - 390 * k) / 2;
     // Beside the narrow top there is more room than further down.
     final wide = k < 0.9 ? side + 178 * k - 16 : side + 196 * k - 16, high = k < 0.9 ? 200 * k : 92 * k;
     return Column(
@@ -638,6 +705,7 @@ class KeepPage extends StatefulWidget {
 
 class _KeepPageState extends State<KeepPage> {
   late final _squad = widget.verse.career.franchise!.squad;
+  late final _byPrice = [..._squad]..sort((a, b) => b.price - a.price);
   late final _kept = {
     for (final p in _squad)
       if (p.kept) p.id,
@@ -646,7 +714,7 @@ class _KeepPageState extends State<KeepPage> {
   @override
   Widget build(BuildContext context) {
     final w = widget.verse.world;
-    final spent = _squad.where((p) => _kept.contains(p.id)).fold(0, (n, p) => n + p.price), all = _kept.length == _squad.length;
+    final spent = _costOf(_squad), all = _kept.length == _squad.length, across = largeText(context) ? 1 : 2;
     return ScenePage(
       title: 'Who stays',
       actions: const [],
@@ -667,7 +735,7 @@ class _KeepPageState extends State<KeepPage> {
                 ],
               ),
             ),
-            LinearProgressIndicator(value: (spent / w.purse).clamp(0, 1), semanticsLabel: 'Spent on those who stay'),
+            _Purse(w.purse, [for (final (kind, _) in Player.kinds.indexed) _costOf(_squad.where((p) => p.kind == kind))]),
             Enter(
               widget.verse,
               () => [
@@ -696,31 +764,146 @@ class _KeepPageState extends State<KeepPage> {
               child: Text(all ? 'Release all' : 'Keep all'),
             ),
           ),
-          for (final (name, group) in groupsOf(_squad, Player.kinds, (p) => p.kind))
-            FigureTable(name, _terms, count: group.length, after: 48, [for (final p in group) _row(p)]),
+          for (final (name, group) in groupsOf(_byPrice, Player.kinds, (p) => p.kind))
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                SandHead(name, aside: Swatch(_Purse.colours[group.first.kind], shortMoney(_costOf(group)))),
+                for (var i = 0; i < group.length; i += across)
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 8,
+                      children: [for (final p in group.skip(i).take(across)) Expanded(child: _player(p))],
+                    ),
+                  ),
+              ],
+            ),
         ]),
       ),
     );
   }
 
-  Widget _row(Signed p) {
-    final stays = _kept.contains(p.id);
+  int _costOf(Iterable<Signed> players) => players.where((p) => _kept.contains(p.id)).fold(0, (n, p) => n + p.price);
+
+  /// All of the card is the tick, but the shirt tells more about the player.
+  Widget _player(Signed p) {
+    final stays = _kept.contains(p.id), soft = sandText.copyWith(fontSize: 13, height: 1.25);
+    final terms = p.contractLeft == 0 ? 'New contract' : '${count(p.contractLeft, 'season')} left';
     final more = [
       if (p.misses case final n? when n > 0) 'Misses ${count(n, 'match', 'matches')}',
       for (final MapEntry(:key, :value) in p.gains.entries) '${skillNames[key]} +$value',
     ];
-    return PlayerRow(
-      p,
-      columns: _terms,
-      cells: [p.contractLeft == 0 ? 'New' : '${p.contractLeft}', shortMoney(p.price)],
-      main: 1,
-      after: [Tick(stays, () => setState(() => stays ? _kept.remove(p.id) : _kept.add(p.id)), label: 'Keep ${p.name}')],
-      more: more.isEmpty ? null : Text(more.join(', '), style: sandText.copyWith(fontSize: 13)),
+    void change() => setState(() => stays ? _kept.remove(p.id) : _kept.add(p.id));
+    return Give(
+      DecoratedBox(
+        decoration: stays ? SandCard.ground : BoxDecoration(color: const Color(0x66f5ead2), borderRadius: SandCard.ground.borderRadius),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              button: true,
+              label: 'About ${p.name}',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => showPlayer(context, p),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 10, 6, 10),
+                  child: Center(
+                    child: ExcludeSemantics(
+                      child: Opacity(
+                        opacity: stays ? 1 : 0.5,
+                        child: ShirtBack(widget.verse.career.franchise!.jersey, size: 60, name: lastName(p.name), number: p.shirt),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Semantics(
+                checked: stays,
+                label: 'Keep ${[p.name, shortMoney(p.price), terms, ...more].join(', ')}',
+                onTap: change,
+                excludeSemantics: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: change,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 10, 8, 10),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(p.name, style: bold.copyWith(fontSize: 14.5, height: 1.2, color: Shade.dark)),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(shortMoney(p.price), style: big(20, color: Shade.dark)),
+                              ),
+                            ),
+                            IgnorePointer(
+                              child: SizedBox.square(dimension: 30, child: Tick(stays, change, label: '')),
+                            ),
+                          ],
+                        ),
+                        for (final text in [terms, ...more]) Text(text, style: soft),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
+}
 
-  /// How many seasons the contract still runs, or that it is a new one.
-  static const Columns _terms = [('Seasons', 58), ('Price', 76)];
+/// The money for a season as one bar: what those who stay take of it, by role, and what is left for the auction.
+class _Purse extends StatelessWidget {
+  const _Purse(this.whole, this.costs);
+  final int whole;
+  final List<int> costs;
+
+  /// By [Player.kind]; the names of the roles on the page carry them too.
+  static const colours = [Shade.gold, Color(0xffe8906b), Color(0xff6fb7c4), Color(0xffb98ac0), Color(0xffa9bf72)];
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Spent on those who stay: ${shortMoney(costs.fold(0, (n, c) => n + c))} of ${shortMoney(whole)}',
+    child: ClipRRect(
+      borderRadius: const BorderRadius.all(Radius.circular(7)),
+      child: ColoredBox(
+        color: const Color(0xff5d5060),
+        child: SizedBox(
+          height: 14,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, cost) in costs.indexed)
+                if (cost > 0)
+                  Expanded(
+                    flex: cost,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colours[i],
+                        border: const Border(right: BorderSide(color: Shade.dark, width: 2)),
+                      ),
+                    ),
+                  ),
+              Spacer(flex: max(1, whole - costs.fold(0, (n, c) => n + c))),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 // ---------- Immortal ----------
@@ -730,12 +913,15 @@ class _KeepPageState extends State<KeepPage> {
 /// under way.
 /// In units, from the horizon down.
 class SeaChart extends StatelessWidget {
-  const SeaChart(this.room, this.verse, this.visit, {super.key});
+  const SeaChart(this.room, this.regions, this.career, this.visit, {super.key});
   final Size room;
-  final Verse verse;
+  final List<({String id, String name})> regions;
 
-  /// Without a region it is the last tournament.
-  final void Function(Region? region) visit;
+  /// Null while it is on its way.
+  final Career? career;
+
+  /// Without the place of a region among the [regions] it is the last tournament.
+  final void Function(int? region) visit;
 
   static const _least = 0.72;
 
@@ -765,7 +951,7 @@ class SeaChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = verse.career, regions = verse.world.regions, now = c.immortal, sign = Sign.height(context);
+    final c = career, now = c?.immortal, crowns = c?.crowns ?? const [], wonLast = c?.wonLast ?? false, sign = Sign.height(context);
     final widest = unitOf(room.width), apart = largeText(context) ? 131 + 1.7 * (sign - 24) / widest : 131;
     Offset region(int i) => Offset(i.isEven ? 102 : 289, 90.0 + apart * (i ~/ 2) + (i.isEven ? 0 : 28));
     final low = region(regions.length - 1).dy, last = Offset(195, low + (largeText(context) ? 150 : 88));
@@ -775,7 +961,7 @@ class SeaChart extends StatelessWidget {
     final k = fit < _least ? widest : min(fit, widest), side = (room.width - 390 * k) / 2;
 
     final order = <int>[];
-    for (final t in c.tournaments.reversed) {
+    for (final t in c?.tournaments.reversed ?? const <Never>[]) {
       final i = t.champion ? regions.indexWhere((r) => r.id == t.region) : -1;
       if (i >= 0 && !order.contains(i)) order.add(i);
     }
@@ -838,7 +1024,7 @@ class SeaChart extends StatelessWidget {
             child: CustomPaint(
               painter: Dots([
                 // All of them together would be a tangle.
-                for (var i = 1; i < order.length && c.crowns.length < regions.length; i++)
+                for (var i = 1; i < order.length && crowns.length < regions.length; i++)
                   ...dotsOn(_wake(region(order[i - 1]), region(order[i]), 195 + 22.0 * (i % 3 - 1)), from: _shore, to: _shore),
               ], k),
             ),
@@ -859,9 +1045,9 @@ class SeaChart extends StatelessWidget {
                   errorBuilder: (_, _, _) => const SizedBox(),
                 ),
               ),
-              won: c.crowns.contains(r.id),
+              won: crowns.contains(r.id),
               here: now?.region == r.id,
-              onTap: () => visit(r),
+              onTap: () => visit(i),
             ),
           place(
             last,
@@ -878,13 +1064,13 @@ class SeaChart extends StatelessWidget {
                     const Positioned.fill(child: CustomPaint(painter: SandIsle())),
                     Positioned(
                       top: -10 * k,
-                      child: Crown(c.wonLast, size: 58 * k),
+                      child: Crown(wonLast, size: 58 * k),
                     ),
                   ],
                 ),
               ),
             ),
-            won: c.wonLast,
+            won: wonLast,
             here: now?.kind == 'immortality',
             onTap: () => visit(null),
           ),

@@ -1,11 +1,14 @@
 /// What a player has done in this game: everything added up or one cup alone, then cup by cup and match by match.
 library;
 
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'cup.dart';
 import 'fixtures.dart';
 import 'models.dart';
+import 'motion.dart';
 import 'players.dart';
 import 'scene.dart';
 import 'theme.dart';
@@ -25,6 +28,9 @@ class _CareerPageState extends State<CareerPage> {
 
   /// The cup and the team that are looked at alone. A player can be in one cup for two teams.
   (int, int)? _one;
+
+  /// Shows every match, and not only the first [_few].
+  bool _all = false;
 
   static const _competitions = {
     '': 'Gully Cups',
@@ -54,17 +60,20 @@ class _CareerPageState extends State<CareerPage> {
     );
   }
 
+  Widget _head([Json? answer]) => PlayerHead(widget.player, shirt: PlayerShirt(widget.player, answer, size: largeText(context) ? 84 : 104));
+
   @override
   Widget build(BuildContext context) => ScenePage(
     title: 'Career',
     body: Fetch(
       '/v1/players/${Uri.encodeComponent(widget.player.id)}/career$_competition',
+      loading: const Loading('Loading the career', [Pale.table]),
       around: (blank) => Beach(
         child: Column(
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Column(children: [PlayerHead(widget.player, brief: true), _picks()]),
+              child: Column(children: [_head(), _picks()]),
             ),
             Expanded(child: blank),
           ],
@@ -77,8 +86,9 @@ class _CareerPageState extends State<CareerPage> {
         String name(Json c) => cups.where((o) => o['id'] == c['id']).length > 1 ? '${c['name']}, ${team(c['team'])}' : c['name'];
         final one = cups.where((c) => (c['id'], c['team']) == _one).firstOrNull, shown = one == null ? cups : [one];
         final Json f = (one ?? answer)['figures'];
+        final matches = _latest(shown), first = _all ? matches : matches.take(_few);
         return SandList('career', refresh: again, [
-          PlayerHead(widget.player, brief: true),
+          _head(answer),
           _picks(
             cups.length < 2
                 ? null
@@ -90,7 +100,15 @@ class _CareerPageState extends State<CareerPage> {
           if (f['matches'] == 0)
             const Nothing('No match yet', null)
           else ...[
-            _Board([('Matches', '${f['matches']}'), ('Points', '${f['points']}')]),
+            _Board(
+              [('Matches', '${f['matches']}'), ('Points', '${f['points']}')],
+              course: matches.length < 2
+                  ? null
+                  : Course(matches.length > _columns ? 'Points in the last $_columns matches' : 'Points match by match', full: 50, [
+                      for (final (_, m) in matches.take(_columns).toList().reversed)
+                        (value: m['points'], text: '${m['points']}', foot: _shirt(teams[m['rival']], 28)),
+                    ]),
+            ),
             if (f['innings'] > 0) ..._batting(f),
             if (f['bowled'] > 0) ..._bowling(f),
             const SandHead('Fielding'),
@@ -102,9 +120,15 @@ class _CareerPageState extends State<CareerPage> {
             FigureTable(one == null ? 'Cups' : 'The cup', _cups, [for (final c in shown) _cup(context, c, teams[c['team']])]),
             if (shown.length == 1) ..._places(shown.single),
             FigureTable('Match by match', _matches, [
-              for (final c in shown)
-                for (final m in (c['matches'] as List).cast<Json>()) _match(m, teams[m['rival']]),
+              for (final (c, m) in first) _match(m, teams[m['rival']], shown.length > 1 ? c['name'] : null),
             ]),
+            if (matches.length > first.length)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Give(
+                  FilledButton(style: second, onPressed: () => setState(() => _all = true), child: Text('All ${matches.length} matches')),
+                ),
+              ),
           ],
         ]);
       },
@@ -112,9 +136,26 @@ class _CareerPageState extends State<CareerPage> {
   );
 }
 
+/// The matches in the list before the rest is asked for, and the columns of the board.
+const _few = 5, _columns = 9;
+
+/// The matches of the [cups], each with its cup, the latest first.
+List<(Json, Json)> _latest(List<Json> cups) =>
+    [
+      for (final c in cups)
+        for (final m in (c['matches'] as List).cast<Json>()) (c, m),
+    ]..sort((a, b) {
+      for (final (one, other) in [(b.$1['id'], a.$1['id']), (b.$2['round'], a.$2['round']), (b.$2['fixture'], a.$2['fixture'])]) {
+        if (one != other) return (one as int).compareTo(other as int);
+      }
+      return 0;
+    });
+
+Widget _shirt(Json? team, double size) => Shirt(team?['jersey'] ?? '', team?['emblem'], size: size);
+
 String _or(String text) => text.isEmpty ? '–' : text;
 
-const Columns _faced = [('Runs', 56), ('Balls', 56), ('Outs', 56)], _bowled = [('Balls', 56), ('Runs', 56), ('Wickets', 62)];
+const Columns _faced = [('Runs', 46), ('Balls', 46), ('Outs', 46)], _bowled = [('Wickets', 58), ('Balls', 46), ('Runs', 46)];
 const Columns _cups = [('Matches', 62), ('Points', 52), ('Price', 84)];
 const Columns _ranks = [('Figure', 72), ('Place', 52)];
 const Columns _matches = [('Batting', 66), ('Bowling', 58), ('Catches', 58), ('Points', 48)];
@@ -133,13 +174,25 @@ List<Widget> _batting(Json f) => [
     ('Longest six', f['longestSix'] == null ? '–' : '${f['longestSix']['metres']} m'),
     ('Average six', f['longestSix'] == null ? '–' : '${f['averageSix']} m'),
   ]),
-  FigureTable('By phase and bowler', _faced, size: 18, above: 16, [
+  _split('Runs by phase and bowler', _faced, [
     // The server does not count outs by phase.
-    for (final (i, name) in _phases.indexed) FigureRow(name, _faced, ['${f['runsIn'][i]}', '${f['ballsIn'][i]}', '']),
-    for (final (name, x) in [('Against pace', f['againstPace']), ('Against spin', f['againstSpin'])])
-      FigureRow(name, _faced, ['${x['runs']}', '${x['balls']}', '${x['outs']}']),
+    [
+      for (final (i, name) in _phases.indexed) (name, [f['runsIn'][i], f['ballsIn'][i], null]),
+    ],
+    [
+      for (final (name, x) in [('Against pace', f['againstPace']), ('Against spin', f['againstSpin'])])
+        (name, [x['runs'], x['balls'], x['outs']]),
+    ],
   ]),
 ];
+
+/// The first figure of each row as a bar beside those of its group.
+Widget _split(String title, Columns columns, List<List<(String, List<int?>)>> groups) => FigureTable(title, columns, size: 18, above: 16, [
+  for (final rows in groups)
+    if (rows.fold(1, (n, r) => max(n, r.$2.first!)) case final most)
+      for (final (name, figures) in rows)
+        FigureRow(name, columns, [for (final n in figures) '${n ?? ''}'], main: 0, more: _Bar(figures.first! / most)),
+]);
 
 List<Widget> _bowling(Json f) => [
   const SandHead('Bowling'),
@@ -151,13 +204,37 @@ List<Widget> _bowling(Json f) => [
     ('Overs', '${f['bowled'] ~/ 6}${f['bowled'] % 6 == 0 ? '' : '.${f['bowled'] % 6}'}'),
     ('Dots / maidens', '${f['dotsBowled']} / ${f['maidens']}'),
   ]),
-  FigureTable('By phase and batter', _bowled, size: 18, above: 16, [
-    for (final (i, name) in _phases.indexed)
-      FigureRow(name, _bowled, ['${f['bowledIn'][i]}', '${f['concededIn'][i]}', '${f['wicketsIn'][i]}']),
-    for (final (name, x) in [('To left-handers', f['toLeftHanded']), ('To right-handers', f['toRightHanded'])])
-      FigureRow(name, _bowled, ['${x['balls']}', '${x['conceded']}', '${x['wickets']}']),
+  _split('Wickets by phase and batter', _bowled, [
+    [
+      for (final (i, name) in _phases.indexed) (name, [f['wicketsIn'][i], f['bowledIn'][i], f['concededIn'][i]]),
+    ],
+    [
+      for (final (name, x) in [('Left-handers', f['toLeftHanded']), ('Right-handers', f['toRightHanded'])])
+        (name, [x['wickets'], x['balls'], x['conceded']]),
+    ],
   ]),
 ];
+
+/// A share of the width.
+class _Bar extends StatelessWidget {
+  const _Bar(this.share);
+  final double share;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 3, right: 8),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: FractionallySizedBox(
+        widthFactor: share,
+        child: const DecoratedBox(
+          decoration: BoxDecoration(color: Shade.dark, borderRadius: BorderRadius.all(Radius.circular(3))),
+          child: SizedBox(height: 6),
+        ),
+      ),
+    ),
+  );
+}
 
 /// A cup with the team the player was in, and what they won there.
 Widget _cup(BuildContext context, Json cup, Json? team) {
@@ -172,7 +249,7 @@ Widget _cup(BuildContext context, Json cup, Json? team) {
     ['${cup['figures']['matches']}', '${cup['figures']['points']}', shortMoney(cup['price'])],
     about: team?['name'] ?? '',
     lines: 3,
-    lead: Shirt(team?['jersey'] ?? '', team?['emblem'], size: 40),
+    lead: _shirt(team, 40),
     more: won.isEmpty ? null : _Won(won),
     onTap: () => open<void>(context, CupPage(CupLink(cup['id']))),
   );
@@ -189,7 +266,8 @@ List<Widget> _places(Json cup) {
   ];
 }
 
-Widget _match(Json m, Json? rival) => FigureRow(
+/// With more than one cup each match says in which [cup] it was.
+Widget _match(Json m, Json? rival, String? cup) => FigureRow(
   rival?['name'] ?? '',
   _matches,
   [
@@ -208,8 +286,9 @@ Widget _match(Json m, Json? rival) => FigureRow(
       _ => 'no winner',
     },
     if (m['sub'] == true) 'substitute',
+    ?cup,
   ].join(', '),
-  lead: Shirt(rival?['jersey'] ?? '', rival?['emblem'], size: 40),
+  lead: _shirt(rival, 40),
   more: (m['awards'] as List).isEmpty ? null : _Won([for (final a in m['awards'] as List) ?_awards[a]]),
 );
 
@@ -229,35 +308,42 @@ class _Won extends StatelessWidget {
   );
 }
 
-/// The board of the ground with the figures that every player has.
+/// The board of the ground with the figures that every player has, and how it went lately.
 class _Board extends StatelessWidget {
-  const _Board(this.facts);
+  const _Board(this.facts, {this.course});
   final List<(String, String)> facts;
+  final Course? course;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 12),
     child: Night(
-      child: Row(
-        spacing: 8,
+      child: Column(
+        spacing: 12,
         children: [
-          for (final (name, value) in facts)
-            Expanded(
-              child: MergeSemantics(
-                child: Column(
-                  children: [
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(value, style: big(36, color: Shade.gold)),
+          Row(
+            spacing: 8,
+            children: [
+              for (final (name, value) in facts)
+                Expanded(
+                  child: MergeSemantics(
+                    child: Column(
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(value, style: big(36, color: Shade.gold)),
+                        ),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(name, style: seaText),
+                        ),
+                      ],
                     ),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(name, style: seaText),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
+            ],
+          ),
+          ?course,
         ],
       ),
     ),

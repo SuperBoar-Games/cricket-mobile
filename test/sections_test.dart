@@ -1,21 +1,24 @@
 /// What follows the finger: sheets and the sections of a page. And the pages with figures: matches, boards, careers.
 library;
 
+import 'dart:async';
+
 import 'package:cricket/career.dart';
 import 'package:cricket/compare.dart';
 import 'package:cricket/cup.dart';
 import 'package:cricket/fixtures.dart' show DatesPage;
 import 'package:cricket/frame.dart';
 import 'package:cricket/models.dart';
+import 'package:cricket/pages.dart' show PoolPart, SeasonPart;
 import 'package:cricket/players.dart';
 import 'package:cricket/room.dart';
-import 'package:cricket/scene.dart' show Beach, OnSand, SandList;
+import 'package:cricket/scene.dart' show Beach, Coast, OnSand, SandList, Shore;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:cricket/sections.dart';
 import 'package:cricket/session.dart';
 import 'package:cricket/statistics.dart';
 import 'package:cricket/theme.dart';
-import 'package:cricket/widgets.dart' show Blank, EmptyList, Fits, Nothing, pickWhen;
+import 'package:cricket/widgets.dart' show Blank, EmptyList, Fits, Loading, LoadingWords, Nothing, Pale, ShirtBack, pickWhen;
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart' hide Finder;
@@ -277,11 +280,81 @@ void main() {
     final empty = await middle(const SandList('none', [Nothing('No headlines yet', 'They come.')]), EmptyList);
     final failed = await middle(Beach(child: Blank('No answer.', retry: () {})), Blank);
     expect(empty.dy, closeTo(-8, 1), reason: 'the padding of a list is 8 above and 24 below');
-    expect(failed.dy, closeTo(0, 1));
+    expect(failed.dy, closeTo(empty.dy, 1));
 
     await show(tester, const SandList('some', [SizedBox(height: 200), Nothing('No match yet', null)]));
     expect(tester.getRect(find.byType(Nothing)).top, greaterThan(200));
     await tester.pumpWidget(const SizedBox());
+  });
+
+  group('while a page loads', () {
+    double seen(WidgetTester tester, String says) =>
+        tester.widget<FadeTransition>(find.ancestor(of: find.text(says), matching: find.byType(FadeTransition)).first).opacity.value;
+    const beach = Beach(child: Loading('Loading the cups', [Pale.list]));
+    Future<void> put(WidgetTester tester, Widget page) => tester.pumpWidget(MaterialApp(theme: theme, home: page));
+
+    testWidgets('nothing shows for a quick answer, and the next step of the same page goes on without a gap', (tester) async {
+      await put(tester, beach);
+      await tester.pump(const Duration(milliseconds: 280));
+      expect(seen(tester, 'Loading the cups'), 0);
+      await tester.pump(const Duration(milliseconds: 40));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(seen(tester, 'Loading the cups'), 1);
+
+      await put(tester, const SandList('next', [SizedBox(height: 200, child: Loading.rows('Loading the table'))]));
+      expect(seen(tester, 'Loading the table'), 1);
+
+      await put(tester, const SizedBox());
+      await tester.pump(const Duration(milliseconds: 20));
+      await put(tester, beach);
+      expect(seen(tester, 'Loading the cups'), 0);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('it stands still without animations', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+      await show(tester, beach);
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump();
+      expect(seen(tester, 'Loading the cups'), 1);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the sand is where the scene of the page will end', (tester) async {
+      double sand() => tester.getTopLeft(find.byType(Shore)).dy;
+      await show(tester, const Beach(child: Loading('Loading the match', [Pale.list], scene: 162)));
+      final before = sand();
+      await show(tester, Coast('match', refresh: null, scene: (_, _) => const SizedBox(height: 162), sand: const [SizedBox(height: 50)]));
+      expect(sand(), before);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the sand of the statistics stays where it is when the best three and the best eleven come', (tester) async {
+      double sand() => tester.getTopLeft(find.byType(Shore)).dy;
+      for (final tab in ['Batting', 'Records']) {
+        final gate = Completer<Json>();
+        await show(tester, const StatisticsPage(), api: FakeApi({'GET /v1/statistics': (_) => gate.future}));
+        await tester.tap(find.text(tab));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(LoadingWords), findsOneWidget);
+        final before = sand();
+        gate.complete({
+          ..._statistics,
+          // Every letter of the test font is as wide as it is high.
+          'inventedPlayers': [
+            for (var i = 0; i < 11; i++) {'id': 'x$i', 'name': i.isEven ? 'Ada' : 'Ada Moss'},
+          ],
+          'bestTeam': [for (var i = 0; i < 11; i++) 'x$i'],
+        });
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(LoadingWords), findsNothing);
+        expect(sand(), before, reason: tab);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
   });
 
   testWidgets('the calendar shows each day whole in the largest letters', (tester) async {
@@ -425,7 +498,11 @@ void main() {
     final room = (s.link as DeadLink).watcher as Room;
     room.receive(cupMessage(auction: lot(price: 200, leader: 2, next: 220)));
     await tester.pump(const Duration(seconds: 1));
-    final names = find.descendant(of: find.byType(PlayerHead), matching: find.textContaining(pool['p1']!.name, findRichText: true));
+    final blocks = find.byType(ShirtBack);
+    final names = find.descendant(
+      of: find.ancestor(of: blocks, matching: find.byType(Row)),
+      matching: find.text(pool['p1']!.name),
+    );
     expect(names, findsOneWidget);
     room.receive({
       'type': 'auction',
@@ -440,11 +517,11 @@ void main() {
     });
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.byType(PlayerHead), findsNWidgets(2));
+    expect(blocks, findsNWidgets(2));
     expect(names, findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
-    expect(find.byType(PlayerHead), findsOneWidget);
+    expect(blocks, findsOneWidget);
     expect(names, findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
@@ -528,6 +605,212 @@ void main() {
         await tester.pumpAndSettle();
         await tester.pumpWidget(const SizedBox());
       }
+    });
+
+    testWidgets('a season lists what is drawn, the latest first, and a group opens, text x$text', (tester) async {
+      Json group(int id, String name, String status) => {
+        'id': id,
+        'name': name,
+        'status': status,
+        'teams': _teams,
+        'table': [
+          for (final t in _teams.reversed) {'team': t['id'], 'played': 0},
+        ],
+      };
+      Json stage(int n, List<Json> drawn) => {'stage': n, 'groups': 2, 'on': 2, 'teams': 4, 'drawn': drawn};
+      final season = {
+        'number': 3, 'teams': 4, 'weeks': 5, 'champion': null, 'playoffs': null, //
+        'stages': [
+          stage(1, [group(1, 'Season 3, group A', 'finished'), group(2, 'Season 3, group B', 'finished')]),
+          stage(2, [group(3, 'Season 3, group C', 'league')]),
+          stage(3, []),
+        ],
+      };
+      await show(
+        tester,
+        const SeasonPart(),
+        api: FakeApi({
+          'GET /v1/season': (_) => {'season': season},
+        }),
+        text: text,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Playoffs'), findsOneWidget);
+      expect(find.text('Stage 3'), findsOneWidget);
+      final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down);
+      final now = find.text('${_teams.last['name']} in the lead, playing');
+      await tester.scrollUntilVisible(now, 100, scrollable: list);
+      await tester.scrollUntilVisible(find.text('Group B'), 100, scrollable: list);
+      expect(find.text('Won by ${_teams.last['name']}'), findsWidgets);
+      await tester.ensureVisible(find.text('Group B'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Group B'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(CupPage), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the Commissioner is asked before a team is removed, and nobody else sees the tools, text x$text', (tester) async {
+      final season = {
+        'id': 9, 'number': 3, 'status': 'running', 'timesVersion': 4, 'teams': 2, 'weeks': 5, 'champion': null, 'playoffs': null, //
+        'stages': [
+          {
+            'stage': 1, 'groups': 1, 'on': 1, 'teams': 2, //
+            'drawn': [
+              {
+                'id': 1,
+                'name': 'Season 3, group A',
+                'status': 'league',
+                'teams': [
+                  for (final (i, t) in _teams.indexed) {...t, 'owned': 70 + i, 'manager': 'asha', 'removed': false},
+                ],
+                'table': [
+                  for (final t in _teams) {'team': t['id'], 'played': 1},
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      for (final manages in [false, true]) {
+        final api = FakeApi({
+          'GET /v1/season': (_) => {
+            'season': season,
+            'you': manages
+                ? {
+                    'manage': true,
+                    'entrants': 2,
+                    'start': {'allowed': false, 'reason': 'Season 3 is still played.'},
+                  }
+                : null,
+          },
+          'POST /v1/admin/seasons/9/stages/1/move': (_) => <String, dynamic>{},
+          'DELETE /v1/admin/seasons/9/teams/70': (_) => <String, dynamic>{},
+        });
+        await show(
+          tester,
+          const Scaffold(body: SeasonPart()),
+          api: api,
+          text: text,
+        );
+        await tester.pumpAndSettle();
+        final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first;
+        if (!manages) {
+          await tester.drag(list, const Offset(0, -3000));
+          await tester.pumpAndSettle();
+          expect(find.text('Commissioner'), findsNothing);
+          await tester.pumpWidget(const SizedBox());
+          continue;
+        }
+        Future<void> touch(FinderBase<Element> what) async {
+          await tester.ensureVisible(what);
+          await tester.pumpAndSettle();
+          await tester.tap(what);
+          await tester.pumpAndSettle();
+        }
+
+        await tester.scrollUntilVisible(find.text('Commissioner'), 150, scrollable: list);
+        expect(find.text('Move stage'), findsNothing);
+        await touch(find.text('Commissioner'));
+        await touch(find.text('Move stage'));
+        expect(api.asked, contains(isA<(String, Json?)>().having((a) => a.$2, 'body', {'hours': 24, 'timesVersion': 4})));
+
+        // What is said about the stage goes before it covers the next button.
+        await tester.pump(const Duration(seconds: 10));
+        await tester.pumpAndSettle();
+
+        bool removed() => api.asked.any((a) => a.$1.startsWith('DELETE'));
+        await touch(find.text('Choose a team').last);
+        await touch(find.text('Bremen Badgers').last);
+        await touch(find.text('Remove team').last);
+        expect(find.text('Remove Bremen Badgers?'), findsOneWidget);
+        await touch(find.text('Cancel'));
+        expect(removed(), isFalse);
+        await touch(find.text('Remove team').last);
+        await touch(find.text('Remove team').last);
+        expect(removed(), isTrue);
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the statistics of a season are asked for by its number, without the champions, text x$text', (tester) async {
+      final api = FakeApi({'GET /v1/seasons/9/statistics': (_) => _statistics});
+      await show(tester, const SeasonStatistics({'id': 9, 'number': 3, 'status': 'running', 'champion': null}), api: api, text: text);
+      await tester.pumpAndSettle();
+      expect(find.text('Season 3 statistics'), findsOneWidget);
+      expect(find.text('Most runs'), findsOneWidget);
+      expect(find.widgetWithText(Tab, 'Titles'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the best three players stand on the rocks and not again in the list, text x$text', (tester) async {
+      final best = Player(player('p9', name: 'Tarin Velakoor'));
+      final s = await show(tester, const SizedBox(), api: served(), text: text);
+      s.pool = [...pool.values, best];
+      await tester.pumpWidget(
+        SessionScope(
+          session: s,
+          child: MaterialApp(
+            theme: theme,
+            home: const Material(child: PoolPart()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (text == 1) {
+        expect(find.byType(Podium), findsOneWidget);
+        expect(find.byType(PlayerRow), findsNWidgets(s.pool.length - 3));
+        final semantics = tester.ensureSemantics();
+        await tester.tap(find.bySemanticsLabel('Search and sort'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'Velakoor');
+        await tester.pumpAndSettle();
+        semantics.dispose();
+        expect(find.byType(PlayerRow), findsOneWidget);
+        expect(tester.testTextInput.isVisible, isTrue);
+      }
+      expect(find.byType(Podium), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a player is there without the career, and with it stands beside the average, text x$text', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final bat = {
+        for (final r in const ['timing', 'power', 'pace', 'spin', 'rotation', 'defence']) r: 41,
+      };
+      final average = {
+        'bat': bat, 'bowl': null, 'composure': 42, 'leadership': 43, //
+        'fielding': {'catching': 44, 'ground': 45, 'keeping': 46},
+      };
+      for (final (api, marks) in [
+        (FakeApi(), findsNothing),
+        (
+          FakeApi({
+            'GET /v1/players/p2/career': (_) => {..._career, 'average': average},
+          }),
+          findsWidgets,
+        ),
+      ]) {
+        await show(
+          tester,
+          Scaffold(
+            body: Builder(
+              builder: (c) => TextButton(onPressed: () => showPlayer(c, pool['p2']!), child: const Text('open')),
+            ),
+          ),
+          api: api,
+          text: text,
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        expect(find.text(pool['p2']!.name), findsOneWidget);
+        await tester.drag(find.byType(ListView), const Offset(0, -350));
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel(RegExp('average 41')), marks);
+        await tester.pumpWidget(const SizedBox());
+      }
+      semantics.dispose();
     });
 
     testWidgets('a cup played for two teams names both, and fair play is the average of a match, text x$text', (tester) async {
@@ -627,6 +910,12 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  test('keeping is named only for who keeps', () {
+    List<String> names(bool keeps) => [for (final (name, _) in mindRatings(pool['p1']!, keeps: keeps)) name];
+    expect(names(true), contains('Keeping'));
+    expect(names(false), ['Catching', 'Ground', 'Composure', 'Leadership']);
+  });
 
   test('players are in the order of what they are compared by, and those without it come last', () {
     final finder = Finder('Threat'), all = [...pool.values]..sort(finder.order);

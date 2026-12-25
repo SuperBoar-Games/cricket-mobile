@@ -173,7 +173,10 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
               offstage: !_shown,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: ClipRRect(borderRadius: BorderRadius.circular(18), child: Texture(textureId: _texture!)),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: Texture(textureId: _texture!),
+                ),
               ),
             ),
         ],
@@ -203,7 +206,9 @@ Float32List numbersOf(Film film, Game game, Session session) {
   final bats = jerseys[game.teams[b.batting].jersey] ?? jerseys['rhinos']!;
   var fields = jerseys[game.teams[1 - b.batting].jersey] ?? jerseys['nomads']!;
   // Two teams in nearly the same colour could not be told apart
-  if (contrast(Color(bats.base), Color(fields.base)) < 1.25) fields = (name: fields.name, base: fields.trim, trim: fields.base);
+  if (contrast(Color(bats.base), Color(fields.base)) < 1.25) {
+    fields = (name: fields.name, base: fields.trim, trim: fields.base, text: fields.text, cuff: fields.cuff);
+  }
   List<double> colour(int c) => [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255];
   // Play goes on into the evening, about four minutes an over; in quarters, as new light means a stadium painted anew
   final hour = (((day?['start'] as num? ?? 19.5) + (b.over + (game.play?.cards.length ?? 1) * 20 - 20) * 4 / 60) * 4).round() / 4;

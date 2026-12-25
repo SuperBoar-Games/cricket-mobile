@@ -67,7 +67,7 @@ class _LicencesPageState extends State<LicencesPage> {
       actions: const [],
       body: Beach(
         child: works == null
-            ? const Blank.loading()
+            ? const Loading('Loading the licences', [Pale.list])
             : CustomScrollView(
                 slivers: [
                   SliverPadding(

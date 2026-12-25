@@ -1,10 +1,13 @@
 /// Players: a row, a sheet with everything about one, and the pool of an auction.
 library;
 
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'career.dart';
 import 'compare.dart';
+import 'game.dart' show lastName;
 import 'models.dart';
 import 'motion.dart';
 import 'room.dart';
@@ -37,35 +40,57 @@ List<Rated> bowlRatings(Player p) => [
     (label, p.bowl![key] ?? 0),
 ];
 
-/// Ratings from 0 to 100, three in a row, each with its bar.
+List<Rated> mindRatings(Player p, {required bool keeps}) => [
+  ('Catching', p.details['fielding']['catching']),
+  ('Ground', p.details['fielding']['ground']),
+  if (keeps) ('Keeping', p.details['fielding']['keeping']),
+  ('Composure', p.details['composure']),
+  ('Leadership', p.details['leadership']),
+];
+
+/// Ratings from 0 to 100, three in a row, each with its bar and, where it is known, a mark at the average.
 class Ratings extends StatelessWidget {
-  const Ratings(this.title, this.rows, {super.key});
+  const Ratings(this.title, this.rows, {super.key, this.average, this.aside});
 
   /// Null where nothing else stands beside them.
   final String? title;
   final List<Rated> rows;
 
+  /// The same ratings in the same order.
+  final List<Rated>? average;
+
+  /// At the end of the line of the [title].
+  final Widget? aside;
+
   @override
   Widget build(BuildContext context) {
     final colours = Theme.of(context).colorScheme, soft = colours.onSurfaceVariant;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
         if (title != null)
-          Text(
-            title!,
-            style: small.copyWith(color: soft, fontWeight: FontWeight.w600),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              Text(
+                title!,
+                style: small.copyWith(color: soft, fontWeight: FontWeight.w600),
+              ),
+              ?aside,
+            ],
           ),
         Grid(
           columns: switch (MediaQuery.textScalerOf(context).scale(10)) {
             > 18 => 1,
             > 13 => 2,
-            _ => 3,
+            _ => rows.length == 4 ? 2 : 3,
           },
           gap: 12,
           children: [
-            for (final (label, value) in rows)
+            for (final (i, (label, value)) in rows.indexed)
               Column(
                 spacing: 3,
                 children: [
@@ -82,7 +107,13 @@ class Ratings extends StatelessWidget {
                       Text('${value.round()}', style: big(19, color: colours.onSurface)),
                     ],
                   ),
-                  LinearProgressIndicator(value: value / 100),
+                  Semantics(
+                    label: average == null ? null : 'average ${average![i].$2.round()}',
+                    child: CustomPaint(
+                      foregroundPainter: average == null ? null : AverageMark(average![i].$2 / 100, colours.onSurface, colours.surface),
+                      child: LinearProgressIndicator(value: value / 100),
+                    ),
+                  ),
                 ],
               ),
           ],
@@ -92,63 +123,134 @@ class Ratings extends StatelessWidget {
   }
 }
 
-/// Who a player is: the same words on the block and in the sheet.
-class PlayerHead extends StatelessWidget {
-  const PlayerHead(this.player, {super.key, this.onTap, this.brief = false});
-  final Player player;
+/// A short line across a bar at a share of its length, with an edge that keeps it apart from both parts of the bar.
+class AverageMark extends CustomPainter {
+  const AverageMark(this.at, this.ink, this.edge);
+  final num at;
+  final Color ink, edge;
 
-  /// Without how the player bats and bowls.
-  final bool brief;
-  final VoidCallback? onTap;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final x = (size.width * at).clamp(1.5, size.width - 1.5);
+    canvas
+      ..drawRect(Rect.fromLTRB(x - 3, 0, x + 3, size.height), Paint()..color = edge)
+      ..drawRRect(RRect.fromLTRBR(x - 1.5, -2, x + 1.5, size.height + 2, const Radius.circular(1.5)), Paint()..color = ink);
+  }
+
+  @override
+  bool shouldRepaint(AverageMark old) => old.at != at || old.ink != ink || old.edge != edge;
+}
+
+/// How something went from one time to the next: a column for each with its figure on top, the latest at the right.
+class Course extends StatelessWidget {
+  const Course(this.about, this.times, {super.key, required this.full});
+  final String about;
+  final List<({num value, String text, Widget? foot})> times;
+
+  /// The least that fills the height.
+  final num full;
+
+  static const _high = 72.0;
 
   @override
   Widget build(BuildContext context) {
-    final p = player, colours = Theme.of(context).colorScheme, large = largeText(context);
-    final about = [
-      p.leftHanded ? 'Left-hand bat' : 'Right-hand bat',
-      if (p.plays.isNotEmpty) p.plays.toLowerCase(),
-      if (p.bowl != null) '${p.bowl!['leftArm'] ? 'left' : 'right'}-arm ${p.bowl!['type']}',
-      if (p.phase.isNotEmpty) 'best in the ${p.phase.toLowerCase()}',
-    ].join(', ');
-    return InkWell(
-      onTap: onTap,
-      child: Row(
-        spacing: 14,
+    final colours = Theme.of(context).colorScheme, most = times.fold(full, (n, t) => max(n, t.value));
+    return Semantics(
+      label: '$about, the latest last: ${times.map((t) => t.text).join(', ')}',
+      excludeSemantics: true,
+      child: Column(
+        spacing: 4,
         children: [
-          RoleDisc(p.kind, size: large ? 48 : 68),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
-              children: [
-                Text.rich(
-                  TextSpan(
-                    text: p.name,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            spacing: 6,
+            children: [
+              for (final t in times)
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (p.shirt != null && !brief)
-                        TextSpan(
-                          text: '  #${p.shirt}',
-                          style: big(16, color: colours.onSurfaceVariant),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(t.text.replaceFirst('-', '−'), style: big(18, color: colours.onSurface)),
+                      ),
+                      const SizedBox(height: 3),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colours.primary,
+                          borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
                         ),
+                        child: SizedBox(width: 44, height: max(3, _high * t.value / most)),
+                      ),
+                      if (t.foot != null) Padding(padding: const EdgeInsets.only(top: 4), child: t.foot),
                     ],
                   ),
-                  style: big(large ? 23 : 30, color: colours.onSurface, height: 1.05),
                 ),
-                Text(
-                  '${roleText(p)}, ${p.age}, ${p.nation}',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: colours.onSurface),
-                ),
-                Text(
-                  '${p.capped ? 'Capped' : 'Uncapped'}${p.overseas ? ', overseas' : ''}, form ${(p.details['form'] as num).toStringAsFixed(1)}',
-                  style: small.copyWith(color: colours.onSurface),
-                ),
-                if (!brief) Text(about, style: small.copyWith(color: colours.onSurfaceVariant)),
+            ],
+          ),
+          DefaultTextStyle.merge(
+            style: tiny.copyWith(color: colours.onSurfaceVariant),
+            child: Row(
+              children: [
+                Expanded(child: Text(about)),
+                const Text('Latest'),
               ],
             ),
           ),
-          if (onTap != null && !large) Icon(Icons.chevron_right, color: colours.onSurface),
         ],
       ),
+    );
+  }
+}
+
+/// The shirt of a player from behind, that of the last team of the [career] in this game.
+class PlayerShirt extends StatelessWidget {
+  const PlayerShirt(this.player, this.career, {super.key, required this.size});
+  final Player player;
+
+  /// The server's answer, once it is there.
+  final Json? career;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final last = (career?['cups'] as List?)?.firstOrNull?['team'];
+    final team = last == null ? null : (career!['teams'] as List).where((t) => t['id'] == last).firstOrNull;
+    return ShirtBack(team?['jersey'], size: size, name: lastName(player.name), number: player.shirt);
+  }
+}
+
+/// Who a player is, over the career.
+class PlayerHead extends StatelessWidget {
+  const PlayerHead(this.player, {super.key, required this.shirt});
+  final Player player;
+  final Widget shirt;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = player, colours = Theme.of(context).colorScheme;
+    return Row(
+      spacing: 14,
+      children: [
+        shirt,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Text(p.name, style: big(largeText(context) ? 23 : 30, color: colours.onSurface, height: 1.05)),
+              Text(
+                '${roleText(p)}, ${p.age}, ${p.nation}',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: colours.onSurface),
+              ),
+              Text(
+                '${p.capped ? 'Capped' : 'Uncapped'}${p.overseas ? ', overseas' : ''}, form ${(p.details['form'] as num).toStringAsFixed(1)}',
+                style: small.copyWith(color: colours.onSurface),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -159,20 +261,43 @@ class _PlayerSheet extends StatelessWidget {
   const _PlayerSheet(this.player);
   final Player player;
 
+  /// The shirt is that of the last team in this game, and everything else is there without the answer.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Fetch(
+    '/v1/players/${Uri.encodeComponent(player.id)}/career',
+    instead: (context, _) => _sheet(context, null),
+    (context, answer, _) => _sheet(context, answer),
+  );
+
+  Widget _sheet(BuildContext context, Json? here) {
     final p = player, career = p.career;
-    final Json? bat = career?['batting'], bowl = career?['bowling'];
-    final recent = (career?['form'] as List?) ?? const [];
+    final Json? bat = career?['batting'], bowl = career?['bowling'], average = here?['average'];
     final num? india = p.details['conditions']?['indianConditionsAdaptability'];
     String one(Object? n) => (n as num).toStringAsFixed(1);
-    final person = [
-      if (p.details['height'] case final num tall) 'Height ${tall.round()} cm',
-      if (p.details['birthday'] case [final int month, final int day])
-        'Birthday ${MaterialLocalizations.of(context).formatShortMonthDay(DateTime(2000, month, day))}',
+    final keeps = p.role == 'Keeper' || p.details['fielding']['keeping'] > 0;
+    // An average has the fields of a player's own ratings, but not how such a player bowls.
+    final usual = average == null
+        ? null
+        : Player({
+            'details': {
+              ...average,
+              'bowl': average['bowl'] == null ? null : <String, dynamic>{...average['bowl'], 'style': p.bowl?['style']},
+            },
+          });
+    final key = usual == null ? null : _Key('Average of all ${Player.kinds[p.kind].toLowerCase()}');
+    final batsFirst = p.role != 'Bowler';
+    final batting = [
+      Ratings('Batting ratings', batRatings(p), average: usual == null ? null : batRatings(usual), aside: batsFirst ? key : null),
     ];
-    final batting = [Ratings('Batting ratings', batRatings(p))];
-    final bowling = [if (p.bowl != null) Ratings(p.spins ? 'Spin bowling ratings' : 'Pace bowling ratings', bowlRatings(p))];
+    final bowling = [
+      if (p.bowl != null)
+        Ratings(
+          p.spins ? 'Spin bowling ratings' : 'Pace bowling ratings',
+          bowlRatings(p),
+          average: usual?.bowl == null ? null : bowlRatings(usual!),
+          aside: batsFirst ? null : key,
+        ),
+    ];
     final facts = [
       if (bat != null && bat['innings'] > 0)
         _Career('T20 batting', [
@@ -194,7 +319,7 @@ class _PlayerSheet extends StatelessWidget {
         ]),
     ];
     final parts = <Widget>[
-      PlayerHead(p),
+      _Hero(p, here),
       Facts(
         [
           ('Base price', shortMoney(p.basePrice)),
@@ -204,17 +329,14 @@ class _PlayerSheet extends StatelessWidget {
         columns: p.overseas && india != null ? 3 : 2,
         color: Shade.dark2,
       ),
-      if (recent.isNotEmpty || person.isNotEmpty)
-        Text([if (recent.isNotEmpty) 'Last matches, latest first: ${recent.join(', ')}', ...person].join('\n'), style: small),
-      if (p.role == 'Bowler') ...[...bowling, ...batting] else ...[...batting, ...bowling],
-      Ratings('Fielding and mind', [
-        ('Catching', p.details['fielding']['catching']),
-        ('Ground', p.details['fielding']['ground']),
-        ('Keeping', p.details['fielding']['keeping']),
-        ('Composure', p.details['composure']),
-        ('Leadership', p.details['leadership']),
-      ]),
-      if (p.role == 'Bowler') ...facts.reversed else ...facts,
+      _Form(p),
+      if (batsFirst) ...[...batting, ...bowling] else ...[...bowling, ...batting],
+      Ratings(
+        'Fielding and mind',
+        mindRatings(p, keeps: keeps),
+        average: usual == null ? null : mindRatings(usual, keeps: keeps),
+      ),
+      if (batsFirst) ...facts else ...facts.reversed,
       if (facts.isEmpty) const Text('No T20 record yet.', style: small),
       Give(FilledButton(style: second, onPressed: () => open<void>(context, CareerPage(p)), child: const Text('Matches in this game'))),
     ];
@@ -225,6 +347,119 @@ class _PlayerSheet extends StatelessWidget {
       itemBuilder: (_, i) => parts[i],
     );
   }
+}
+
+/// The player's shirt from behind, and beside it who wears it.
+class _Hero extends StatelessWidget {
+  const _Hero(this.player, this.career);
+  final Player player;
+  final Json? career;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = player, large = largeText(context);
+    final plays = [
+      p.leftHanded ? 'Left-hand bat' : 'Right-hand bat',
+      if (p.plays.isNotEmpty) p.plays.toLowerCase(),
+      if (p.bowl != null) '${p.bowl!['leftArm'] ? 'left' : 'right'}-arm ${p.bowl!['type']}',
+      if (p.phase.isNotEmpty) 'best in the ${p.phase.toLowerCase()}',
+    ].join(', ');
+    final person = [
+      if (p.details['height'] case final num tall) '${tall.round()} cm tall',
+      if (p.details['birthday'] case [final int month, final int day])
+        'birthday ${MaterialLocalizations.of(context).formatShortMonthDay(DateTime(2000, month, day))}',
+    ].join(', ');
+    final who = [
+      Text(p.name, style: big(large ? 23 : 30, height: 1.05)),
+      Text('${roleText(p)}, ${p.age}, ${p.nation}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+    ];
+    final about = [
+      Text('${p.capped ? 'Capped' : 'Uncapped'}${p.overseas ? ', overseas' : ''}', style: small.copyWith(color: Shade.cream)),
+      Text(plays, style: small),
+      if (person.isNotEmpty) Text(person, style: small),
+    ];
+    Widget words(List<Widget> lines) => Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: lines);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Row(
+          spacing: 14,
+          children: [
+            PlayerShirt(p, career, size: large ? 112 : 160),
+            Expanded(child: words([...who, if (!large) ...about])),
+          ],
+        ),
+        if (large) words(about),
+      ],
+    );
+  }
+}
+
+/// How the player did in the last matches before this game, and the figure the game has made of it.
+class _Form extends StatelessWidget {
+  const _Form(this.player);
+  final Player player;
+
+  @override
+  Widget build(BuildContext context) {
+    // The server has the latest first.
+    final recent = [...(player.career?['form'] as List? ?? const []).cast<String>().reversed];
+    return DecoratedBox(
+      decoration: BoxDecoration(color: Shade.dark2, borderRadius: BorderRadius.circular(10)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 6,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Form', style: small.copyWith(fontWeight: FontWeight.w600)),
+                ),
+                Text.rich(
+                  TextSpan(
+                    text: (player.details['form'] as num).toStringAsFixed(1),
+                    children: const [TextSpan(text: ' / 10', style: small)],
+                  ),
+                  style: big(22),
+                ),
+              ],
+            ),
+            if (recent.isEmpty)
+              const Text('No T20 match yet.', style: small)
+            else
+              Course(
+                'Last T20 matches',
+                // A short innings or a day without wickets has to look like one, also when all five were.
+                full: recent.any((f) => f.contains('/')) ? 4 : 60,
+                [for (final f in recent) (value: int.parse(RegExp(r'^\d+').stringMatch(f) ?? '0'), text: f, foot: null)],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What the marks on the bars are.
+class _Key extends StatelessWidget {
+  const _Key(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 6,
+    children: [
+      const DecoratedBox(
+        decoration: BoxDecoration(color: Shade.cream, borderRadius: BorderRadius.all(Radius.circular(1.5))),
+        child: SizedBox(width: 3, height: 12),
+      ),
+      Flexible(child: Text(text, style: tiny)),
+    ],
+  );
 }
 
 class _Career extends StatelessWidget {

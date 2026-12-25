@@ -11,6 +11,7 @@ import 'cup.dart';
 import 'game.dart';
 import 'ground.dart';
 import 'live.dart';
+import 'match_room.dart';
 import 'models.dart';
 import 'oval.dart';
 import 'plan.dart';
@@ -18,6 +19,7 @@ import 'report.dart';
 import 'scene.dart';
 import 'scorecard.dart';
 import 'theme.dart';
+import 'versus.dart' show PhaseBars;
 import 'widgets.dart';
 
 List<Json> _rows(Object? list) => (list as List? ?? const []).cast();
@@ -106,7 +108,7 @@ class _Words {
   List<String> pitch(Json pitch) {
     final Json pace = pitch['pace'], spin = pitch['spin'];
     final [before, after] = pitch['turn'] as List;
-    String took(Json k) => '${_count(k['wickets'], 'wicket')} for ${k['runs']} in ${oversText(k['balls'])} overs';
+    String took(Json k) => '${_count(k['wickets'], 'wicket')} for ${k['runs']} in ${countOvers(k['balls'])}';
     return [
       [
         if (pace['balls'] > 0) 'Pace took ${took(pace)}',
@@ -162,6 +164,249 @@ class _Words {
     }
     return null;
   }
+}
+
+/// How a finished match was won, on its page in the cup: both totals with the turning point, what was said of it, and the
+/// phases. The rest of the analysis is with the scorecard.
+class HowWon extends StatelessWidget {
+  const HowWon(this.game, this.found, {super.key});
+  final Game game;
+  final Json found;
+
+  static const title = 'How it was won';
+
+  @override
+  Widget build(BuildContext context) {
+    final words = _Words(game, found, context.who);
+    final innings = [
+      for (final one in words.innings)
+        if (_rows(one['overs']).isNotEmpty) one,
+    ];
+    if (innings.isEmpty) return const SizedBox.shrink();
+    final Json? story = found['story'];
+    final said = story == null ? null : words.turning(story) ?? words.decider(story);
+    final turned = story?['turning'] != null;
+    return SandPart(story?['result']?['winner'] == null ? 'How it went' : title, [
+      _WormChart(innings, turning: story?['turning'], height: 160),
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 14,
+        runSpacing: 4,
+        children: [
+          for (final (i, one) in innings.indexed) Swatch(Analysis._colours[i], game.name(one['batting'])),
+          if (turned) const Swatch(Shade.gold, 'Turning point'),
+        ],
+      ),
+      if (said != null) ...[const SizedBox(height: 10), Text(said, style: sandText)],
+      const SizedBox(height: 14),
+      PhaseBars(game, innings, Analysis._colours),
+    ]);
+  }
+}
+
+/// How a match being played went so far, below its scorecard: both totals over by over, and the partnerships of one innings.
+/// Read again after each over.
+class SoFar extends StatefulWidget {
+  const SoFar(this.room, this.innings, {super.key});
+  final MatchRoom room;
+  final int innings;
+
+  @override
+  State<SoFar> createState() => _SoFarState();
+}
+
+class _SoFarState extends State<SoFar> with AutomaticKeepAliveClientMixin {
+  Json? _found;
+  bool _lost = false;
+  String? _asOf;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    _read();
+  }
+
+  @override
+  void didUpdateWidget(SoFar old) {
+    super.didUpdateWidget(old);
+    _read();
+  }
+
+  Future<void> _read() async {
+    final play = widget.room.game.play!;
+    if (!play.cards.any((c) => c.balls > 0)) return;
+    final asOf = '${play.cards.length} ${play.now.over}';
+    if (asOf == _asOf) return;
+    _asOf = asOf;
+    Json? found;
+    try {
+      found = await widget.room.read('analysis');
+    } on Exception catch (_) {}
+    if (!mounted || asOf != _asOf) return;
+    setState(() {
+      _found = found ?? _found;
+      _lost = found == null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final found = _found;
+    if (found == null) {
+      return _lost
+          ? const Padding(padding: EdgeInsets.only(top: 20), child: Notice('The course of the match could not be loaded.', warn: true))
+          : const SizedBox.shrink();
+    }
+    final innings = _rows(found['innings']), main = innings.take(2).where((i) => _rows(i['overs']).isNotEmpty).toList();
+    final one = innings.elementAtOrNull(widget.innings);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (main.isNotEmpty) _wormPart(widget.room.game, main),
+        if (one != null && _rows(one['stands']).isNotEmpty) SandPart('Partnerships', [Partnerships(one)]),
+      ],
+    );
+  }
+}
+
+Widget _wormPart(Game game, List<Json> innings) => _Part('Worm', [
+  _WormChart(innings, height: 180),
+  const SizedBox(height: 8),
+  Wrap(
+    spacing: 14,
+    runSpacing: 4,
+    children: [for (final (i, one) in innings.indexed) Swatch(Analysis._colours[i], game.name(one['batting']))],
+  ),
+  const SizedBox(height: 4),
+  Text('A dot is a wicket.', style: _note),
+]);
+
+/// The partnerships of an innings as bars, each divided into what its two batters and the extras made, with the total at which
+/// it ended.
+class Partnerships extends StatelessWidget {
+  const Partnerships(this.innings, {super.key, this.best});
+  final Json innings;
+
+  /// Only so many, those with the most runs first.
+  final int? best;
+
+  static const _colours = [Shade.dark, Color(0xff1f7389), Color(0xffa8957b)];
+
+  @override
+  Widget build(BuildContext context) {
+    final all = _rows(innings['stands']), falls = _rows(innings['falls']);
+    final stands = best == null ? all : (all.toList()..sort((a, b) => b['runs'] - a['runs'])).take(best!);
+    final most = stands.fold(1, (n, s) => max(n, s['runs'] as int));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [for (final s in stands) _stand(context, s, falls, most)],
+    );
+  }
+
+  Widget _stand(BuildContext context, Json stand, List<Json> falls, int most) {
+    final int runs = stand['runs'], wicket = stand['wicket'];
+    final made = [for (final n in stand['batterRuns'] as List) n as int];
+    final parts = [...made, max(0, runs - made.fold<int>(0, (a, b) => a + b))];
+    final fall = falls.where((f) => f['wicket'] == wicket).firstOrNull;
+    final soft = sandText.copyWith(height: 1.25);
+    return MergeSemantics(
+      child: Column(
+        spacing: 3,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            spacing: 12,
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 14,
+                  children: [
+                    for (final (i, id) in (stand['batters'] as List).indexed)
+                      Text.rich(
+                        TextSpan(
+                          text: context.who(id),
+                          children: [TextSpan(text: ' ${made.elementAtOrNull(i) ?? 0}', style: soft)],
+                        ),
+                        style: bold.copyWith(height: 1.25, color: Shade.dark),
+                      ),
+                  ],
+                ),
+              ),
+              Text.rich(
+                TextSpan(
+                  text: '$runs',
+                  children: [TextSpan(text: ' (${stand['balls']})', style: soft)],
+                ),
+                style: big(19, color: Shade.dark),
+              ),
+            ],
+          ),
+          Row(
+            spacing: 12,
+            children: [
+              Expanded(
+                child: ExcludeSemantics(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: max(0.015, runs / most),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: SizedBox(
+                          height: 12,
+                          child: runs == 0
+                              ? const ColoredBox(color: Shade.dark)
+                              : Row(
+                                  spacing: 2,
+                                  children: [
+                                    for (final (i, n) in parts.indexed)
+                                      if (n > 0)
+                                        Expanded(
+                                          flex: n,
+                                          child: ColoredBox(color: _colours[min(i, 2)], child: const SizedBox.expand()),
+                                        ),
+                                  ],
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Text(fall == null ? 'not out' : '${fall['score']}/$wicket', style: soft),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WormChart extends StatelessWidget {
+  const _WormChart(this.innings, {this.turning, required this.height});
+  final List<Json> innings;
+  final Json? turning;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    image: true,
+    label: 'The total of both teams, over by over',
+    child: SizedBox(
+      height: height,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          size: Size.infinite,
+          painter: _Worm(innings, Analysis._colours, DefaultTextStyle.of(context).style.merge(_note), turning),
+        ),
+      ),
+    ),
+  );
 }
 
 class _Won extends StatelessWidget {
@@ -279,16 +524,7 @@ class Analysis extends StatelessWidget {
       children: [
         if (found['story'] case final Json story) _Won(words, story),
         if (found['pitch'] case final Json pitch) _Pitch(words, pitch),
-        _Part('Worm', [
-          SizedBox(
-            height: 180,
-            child: CustomPaint(size: Size.infinite, painter: _Worm(main, _colours, DefaultTextStyle.of(context).style.merge(_note))),
-          ),
-          const SizedBox(height: 8),
-          Wrap(spacing: 14, runSpacing: 4, children: [for (final (i, one) in main.indexed) Swatch(_colours[i], team(one))]),
-          const SizedBox(height: 4),
-          Text('A dot is a wicket.', style: _note),
-        ]),
+        _wormPart(game, main),
         for (final (i, one) in innings.indexed) ...[
           _Part('${i > 1 ? 'Super Over, ' : ''}${team(one)} by over', [
             SizedBox(
@@ -297,8 +533,12 @@ class Analysis extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text('Runs in each over. A dot is a wicket.', style: _note),
-            for (final s in (_rows(one['stands']).toList()..sort((a, b) => b['runs'] - a['runs'])).take(3))
-              Fact('${s['runs']} from ${s['balls']}', (s['batters'] as List).map((id) => context.who(id as String)).join(' and ')),
+            if (_rows(one['stands']).isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Text('Best partnerships', style: bold.copyWith(fontSize: 16, color: Shade.dark)),
+              const SizedBox(height: 8),
+              Partnerships(one, best: 3),
+            ],
           ]),
           if (_rows(one['phases']) case final phases when phases.isNotEmpty)
             FigureTable('${team(one)} by phase', _Phase.columns, [
@@ -412,10 +652,13 @@ class _MatchUpsState extends State<_MatchUps> {
 }
 
 class _Worm extends CustomPainter {
-  _Worm(this.innings, this.colours, this.style);
+  _Worm(this.innings, this.colours, this.style, this.turning);
   final List<Json> innings;
   final List<Color> colours;
   final TextStyle style;
+
+  /// The stretch of one innings that is marked.
+  final Json? turning;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -452,6 +695,21 @@ class _Worm extends CustomPainter {
       for (final p in points) {
         line.lineTo(p.dx, p.dy);
       }
+      if (turning case final Json t when t['innings'] == i) {
+        final from = at(t['from']['balls'], 0).dx - 0.1, to = at(t['to']['balls'], 0).dx + 0.1;
+        final part = [at(t['from']['balls'], t['from']['runs']), ...points.where((p) => p.dx > from && p.dx < to)];
+        for (final (wide, color) in const [(17.0, Shade.dark2), (14.0, Shade.gold)]) {
+          canvas.drawPath(
+            Path()..addPolygon(part, false),
+            Paint()
+              ..color = color
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = wide
+              ..strokeCap = StrokeCap.round
+              ..strokeJoin = StrokeJoin.round,
+          );
+        }
+      }
       canvas.drawPath(
         line,
         Paint()
@@ -462,14 +720,14 @@ class _Worm extends CustomPainter {
       );
       for (final p in falls) {
         canvas
-          ..drawCircle(p, 5, Paint()..color = Shade.sand)
+          ..drawCircle(p, 5, Paint()..color = SandCard.ground.color!)
           ..drawCircle(p, 3.5, Paint()..color = colours[i]);
       }
     }
   }
 
   @override
-  bool shouldRepaint(_Worm old) => old.innings != innings || old.style != style;
+  bool shouldRepaint(_Worm old) => old.innings != innings || old.style != style || old.turning != turning;
 }
 
 class _Overs extends CustomPainter {

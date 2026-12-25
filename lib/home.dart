@@ -127,7 +127,18 @@ class HomePage extends StatelessWidget {
           if (p != null && !picks && !p.can('chooseStrip') && tasks.isEmpty)
             Padding(padding: const EdgeInsets.only(top: 10), child: _centred('You are ready for your next match.')),
         ] else ...[
-          WashingLine('own ${cup.id}', [if (own != null) (own.jersey, own.emblem)]),
+          // Who has no team here sees two of the others, those that people manage first.
+          WashingLine('own ${cup.id}', [
+            for (final t
+                in own != null
+                    ? [own]
+                    : [
+                        for (final computer in [false, true])
+                          for (final t in cup.teams)
+                            if (!t.removed && t.computer == computer) t,
+                      ].take(2))
+              (t.jersey, t.emblem),
+          ]),
           switch (cup.status) {
             'trading' => _words('Trading', cup.tradingEndsAt == null ? null : 'Until ${whenMid(context, cup.tradingEndsAt!)}'),
             'signing' => _words('Signing off', null),

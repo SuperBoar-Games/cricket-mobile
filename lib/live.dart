@@ -132,8 +132,16 @@ class ScoreLine extends StatelessWidget {
     final balls = card?.balls ?? 0, runs = card?.runs ?? 0, limit = card?.limit ?? 120;
     String rate(num runs, int balls) => balls == 0 ? '0.00' : (runs * 6 / balls).toStringAsFixed(2);
     final chase = card != null && card.target > 0, needs = chase ? card.target - runs : 0, left = limit - balls;
-    final overs = g.play?.superOver ?? false ? count(balls, 'ball') : '${oversText(balls)} overs';
-    final about = !chase
+    final overs = g.play?.superOver ?? false ? count(balls, 'ball') : countOvers(balls);
+    final begun = (card?.deliveries ?? 0) > 0, all = g.play?.superOver ?? false ? count(limit, 'ball') : '${oversText(limit)} overs';
+    final score = begun
+        ? card!.at(runs, card.wickets, tight: true)
+        : chase
+        ? 'Needs ${card.target}'
+        : 'Yet to start';
+    final about = !begun
+        ? (chase ? 'From $all, ${rate(needs, left)} an over' : 'They bat first, $all')
+        : !chase
         ? '$overs of ${g.play?.superOver ?? false ? limit : oversText(limit)}, run rate ${rate(runs, balls)}'
         : needs <= 0
         ? 'Target reached, ${count(left, 'ball')} left'
@@ -158,10 +166,10 @@ class ScoreLine extends StatelessWidget {
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
-                          child: Rolling(card?.at(runs, card.wickets, tight: true) ?? '0/0', big(42, color: Shade.dark, height: 1)),
+                          child: Rolling(score, big(42, color: Shade.dark, height: 1)),
                         ),
                       ),
-                      if (chase && needs > 0)
+                      if (begun && chase && needs > 0)
                         Text(
                           'Needs ${rate(needs, left)} an over\nScoring ${rate(runs, balls)}',
                           textAlign: TextAlign.end,
@@ -288,23 +296,27 @@ class _Over extends StatelessWidget {
         children: [
           Text('Over ${(film?.ball?.over ?? 0) + 1}', style: seaText),
           Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Row(
-                spacing: 7,
-                children: [
-                  for (final (number, b) in balls)
-                    TweenAnimationBuilder(
-                      key: ValueKey(number),
-                      tween: Tween(begin: 0.0, end: 1.0),
-                      duration: Motion.still ? Duration.zero : Motion.long,
-                      curve: Curves.easeOutBack,
-                      builder: (_, t, child) => Transform.scale(scale: t, child: child),
-                      child: BallDot(b),
-                    ),
-                  for (var i = legal; i < 6; i++) const BallDot(null),
-                ],
+            child: SizedBox(
+              // Also when wides make the balls smaller: the ground above fills what is left.
+              height: BallDot.size,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Row(
+                  spacing: 7,
+                  children: [
+                    for (final (number, b) in balls)
+                      TweenAnimationBuilder(
+                        key: ValueKey(number),
+                        tween: Tween(begin: 0.0, end: 1.0),
+                        duration: Motion.still ? Duration.zero : Motion.long,
+                        curve: Curves.easeOutBack,
+                        builder: (_, t, child) => Transform.scale(scale: t, child: child),
+                        child: BallDot(b),
+                      ),
+                    for (var i = legal; i < 6; i++) const BallDot(null),
+                  ],
+                ),
               ),
             ),
           ),
@@ -318,6 +330,8 @@ class _Over extends StatelessWidget {
 class BallDot extends StatelessWidget {
   const BallDot(this.ball, {super.key});
   final Ball? ball;
+
+  static const size = 33.0;
 
   @override
   Widget build(BuildContext context) {
@@ -333,8 +347,8 @@ class BallDot extends StatelessWidget {
       label: b?.result,
       excludeSemantics: true,
       child: Container(
-        width: 33,
-        height: 33,
+        width: size,
+        height: size,
         alignment: Alignment.center,
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
@@ -358,15 +372,20 @@ class _Middle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final players = context.session.players;
     // There is no card before the first ball.
     final now = play.now, card = play.cards.lastOrNull, own = card != null && card.batting == now.batting;
-    final bowler = now.bowler ?? now.nextBowler, bowled = own ? card.bowler(bowler) : null;
+    final next = now.bowler ?? now.nextBowler;
+    // Until the next one is chosen, whoever bowled the last over stays.
+    final bowler = next ?? (own ? lastBall(room)?.bowler : null), bowled = own ? card.bowler(bowler) : null;
     _Figure? batter(String? id, {bool end = false}) {
       if (id == null) return null;
-      final b = own ? card.batter(id) : null;
-      final about = b == null ? 'new' : count(b.balls, 'ball');
-      return _Figure(id, '${b?.runs ?? 0}', id == now.striker ? '$about, on strike' : about, end: end);
+      final b = own ? card.batter(id) : null, faced = b != null && (b.balls > 0 || b.runs > 0);
+      final about = faced ? count(b.balls, 'ball') : 'Timing ${players[id]?.bat['timing'] ?? 'unknown'}';
+      return _Figure(id, faced ? '${b.runs}' : '', id == now.striker ? '$about, on strike' : about, end: end);
     }
+
+    final bowls = bowled != null && (bowled.balls > 0 || bowled.runs > 0), control = players[bowler]?.bowl?['control'];
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
@@ -374,16 +393,16 @@ class _Middle extends StatelessWidget {
         children: [
           _Pair(batter(now.striker), batter(now.nonStriker, end: true)),
           // Between two overs, and always on a small phone, a break needs the room for its choices.
-          if (room.game.stop == null || bowler != null && MediaQuery.sizeOf(context).height >= 700)
+          if (room.game.stop == null || next != null && MediaQuery.sizeOf(context).height >= 700)
             _Pair(
               bowler == null
                   ? null
                   : _Figure(
                       bowler,
-                      bowled == null ? '0/0' : '${bowled.wickets}/${bowled.runs}',
-                      bowled == null
-                          ? (now.bowler == null ? 'bowls next' : 'first over')
-                          : '${oversText(bowled.balls)} overs, ${count(bowled.dots, 'dot')}',
+                      bowls ? '${bowled.wickets}/${bowled.runs}' : '',
+                      bowls
+                          ? '${countOvers(bowled.balls)}, ${count(bowled.dots, 'dot')}'
+                          : [if (control != null) 'Control $control', now.bowler == null ? 'bowls next' : 'first over'].join(', '),
                     ),
               own && card.standBalls > 0
                   ? _Figure(null, '${card.standRuns}', count(card.standBalls, 'ball'), name: 'Partnership', end: true)
@@ -403,8 +422,9 @@ class _Pair extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     spacing: 14,
     children: [
-      Expanded(child: left ?? const SizedBox()),
-      Expanded(child: right ?? const SizedBox()),
+      // As high as a figure, also when there is none on both sides.
+      Expanded(child: left ?? const SizedBox(height: 48)),
+      Expanded(child: right ?? const SizedBox(height: 48)),
     ],
   );
 }
@@ -433,10 +453,10 @@ class _Figure extends StatelessWidget {
                 spacing: 6,
                 children: [
                   Flexible(child: Fits(name == null ? context.names(id) : [name!], big(19, color: Shade.cream))),
-                  Rolling(number, big(21, color: Shade.gold)),
+                  if (number.isNotEmpty) Rolling(number, big(21, color: Shade.gold)),
                 ],
               ),
-              Text(about, maxLines: 1, overflow: TextOverflow.ellipsis, style: seaText.copyWith(height: 1.2)),
+              Fits([about, about.split(',').first], seaText.copyWith(height: 1.2)),
             ],
           ),
         ),

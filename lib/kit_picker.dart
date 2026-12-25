@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import 'kit.dart';
+import 'scene.dart' show largeText;
 import 'sections.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -88,11 +89,12 @@ class _KitPickerState extends State<KitPicker> {
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           sliver: SliverGrid.builder(
-            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 96,
-              mainAxisExtent: 78 + MediaQuery.textScalerOf(context).scale(16),
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
+            // 24 jerseys: whole rows of six, or of four where large words stand in them.
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: largeText(context) ? 4 : 6,
+              mainAxisExtent: 66 + MediaQuery.textScalerOf(context).scale(largeText(context) ? 12 : 0),
+              crossAxisSpacing: 6,
+              mainAxisSpacing: 6,
             ),
             itemCount: names.length,
             itemBuilder: (_, i) {
@@ -122,10 +124,13 @@ class _KitPickerState extends State<KitPicker> {
                       children: [
                         Column(
                           mainAxisAlignment: MainAxisAlignment.center,
-                          spacing: 4,
                           children: [
-                            if (emblem) Emblem(id, size: 52) else Shirt(id, null, size: note.isEmpty ? 68 : 56),
-                            if (note.isNotEmpty) Text(note, style: tiny.copyWith(color: colours.onSurface)),
+                            if (emblem) Emblem(id, size: note.isEmpty ? 44 : 34) else Shirt(id, null, size: note.isEmpty ? 54 : 44),
+                            if (note.isNotEmpty)
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(note, style: tiny.copyWith(color: colours.onSurface)),
+                              ),
                           ],
                         ),
                         if (on)
@@ -133,7 +138,7 @@ class _KitPickerState extends State<KitPicker> {
                             alignment: Alignment.topRight,
                             child: ColoredBox(
                               color: colours.primary,
-                              child: Icon(Icons.check, size: 20, color: colours.onPrimary),
+                              child: Icon(Icons.check, size: 16, color: colours.onPrimary),
                             ),
                           ),
                       ],

@@ -6,6 +6,7 @@ import 'package:cricket/models.dart';
 import 'package:cricket/room.dart';
 import 'package:cricket/scene.dart';
 import 'package:cricket/session.dart';
+import 'package:cricket/team_report.dart';
 import 'package:cricket/theme.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,6 +78,16 @@ void main() {
     return room;
   }
 
+  /// Opens the page of the first team, and there [name].
+  Future<void> part(WidgetTester tester, String name) async {
+    await tester.tap(find.byType(TeamCard).first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(name));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(name));
+    await tester.pumpAndSettle();
+  }
+
   final states = <String, Json Function()>{
     'auction': () => _with(
       cupMessage(
@@ -106,8 +117,9 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.byType(TeamCard), findsNothing);
           expect(find.byType(HungShirt), findsOneWidget);
-          await tester.scrollUntilVisible(find.text('Home ground'), 200, scrollable: find.byType(Scrollable).last);
-          Navigator.of(tester.element(find.text('Home ground'))).pop();
+          final ground = find.text('Home ground, flat pitch');
+          await tester.scrollUntilVisible(ground, 200, scrollable: find.byType(Scrollable).last);
+          Navigator.of(tester.element(ground)).pop();
           await tester.pumpAndSettle();
           expect(find.text('Hampi Chariots'), findsOneWidget);
           await tester.pumpWidget(const SizedBox());
@@ -143,8 +155,7 @@ void main() {
   testWidgets('the grade on the card, and on the page what it was before trades and what it is made of', (tester) async {
     await teams(tester, states['trading']!());
     expect(find.textContaining('Rating 91', findRichText: true), findsOneWidget);
-    await tester.tap(find.byType(TeamCard).first);
-    await tester.pumpAndSettle();
+    await part(tester, 'Ratings');
     final list = find.byType(Scrollable).last;
     await tester.scrollUntilVisible(find.text('81.2 before trades'), 100, scrollable: list);
     expect(find.text('Rated 84.5 out of 100'), findsOneWidget);
@@ -165,9 +176,71 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await teams(tester, states['league']!(), api: api);
     expect(find.textContaining('2nd', findRichText: true), findsOneWidget);
-    await tester.tap(find.byType(TeamCard).first);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('The squad grade could not be loaded.'), findsOneWidget);
+    await part(tester, 'Ratings');
+    expect(find.textContaining('The squad grade could not be loaded.', skipOffstage: false), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('ratings stand against the average, and spending beside the count', (tester) async {
+    final api = FakeApi({
+      'GET /v1/cups/1/teams/1/squad-report': (_) => {
+        'areas': [
+          {'name': 'Batting depth', 'rating': 81.6, 'average': 74.2},
+        ],
+        'spending': [
+          {'name': 'Finishers', 'count': 2, 'spent': 550},
+        ],
+        'spent': 550,
+        'left': 9450,
+        'gaps': ['No spin bowler.'],
+      },
+    });
+    await teams(tester, states['trading']!(), api: api, size: const Size(390, 2000));
+    await part(tester, 'Ratings');
+    final [rating, spent] = tester.widgetList<BarRow>(find.byType(BarRow)).toList();
+    expect((rating.value, rating.against?.value), ('82', '74'));
+    expect((spent.title, spent.value, spent.share), ('Finishers,\u00a02', '₹5.5 Cr', 1));
+    expect(find.text('No spin bowler.'), findsOneWidget);
+    // Nothing was played yet.
+    expect(find.text('Fitness'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the injured stand first, then the least fit, and morale says what the last matches did', (tester) async {
+    Json fit(String id, num fitness, {String? injury}) => {
+      'player': id, 'fitness': fitness, 'band': {'name': 'Fit'}, 'form': 'Good form', 'injury': injury == null ? null : {'text': injury}, //
+    };
+    final api = FakeApi({
+      'GET /v1/cups/1/teams/1/condition': (_) => {
+        'team': 1,
+        'morale': {'rating': 73.8, 'text': 'Confident'},
+        'lifts': <String>[],
+        'players': [fit('p4', 88), fit('p3', 61.9), fit('p1', 95, injury: 'Back spasm')],
+        'history': [
+          {
+            'match': 5,
+            'events': ['Match defeat'],
+            'before': 70,
+            'after': 67.6,
+          }, //
+          {
+            'match': 9,
+            'events': ['Match victory'],
+            'before': 67.6,
+            'after': 73.6,
+          }, //
+        ],
+      },
+    });
+    await teams(tester, states['league']!(), api: api, size: const Size(390, 2000));
+    await part(tester, 'Fitness');
+    expect([for (final row in tester.widgetList<BarRow>(find.byType(BarRow))) row.value], ['95', '61', '88']);
+    expect(find.text('Back spasm, good form'), findsOneWidget);
+    expect(find.text('Morale 74 of 100'), findsOneWidget);
+    final [last, first] = [find.text('Match 2: victory'), find.text('Match 1: defeat')];
+    expect(tester.getTopLeft(last).dy, lessThan(tester.getTopLeft(first).dy));
+    expect(find.text('+6'), findsOneWidget);
+    expect(find.text('−2.4'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

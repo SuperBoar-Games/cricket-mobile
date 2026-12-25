@@ -183,23 +183,38 @@ class _LastBall extends StatelessWidget {
   final MatchRoom room;
   final Ball ball;
 
+  static const _longest = (
+    'Thornbury to Velakoor: Velakoor c Fenwick b Thornbury',
+    'Back of a length outside off, seaming away. Driven towards deep midwicket.',
+  );
+
   @override
   Widget build(BuildContext context) {
     final b = ball, f = b.fielding, hit = b.contact == 'bat' || b.contact == 'edge';
     final said = ballText(b, Oval(room.game.edge, b.over.isOdd), context.who);
     final fielder = b.out?['fielder'] ?? f['dropped'] ?? f['misfielded'] ?? f['stopped'];
+    Widget words(String first, String then) => Text.rich(
+      TextSpan(
+        text: '$first. ',
+        style: bold.copyWith(fontSize: 16, color: Shade.dark),
+        children: [
+          TextSpan(
+            text: then,
+            style: sandText.copyWith(fontSize: 15, fontWeight: FontWeight.w400),
+          ),
+        ],
+      ),
+    );
     return SandCard([
-      Text.rich(
-        TextSpan(
-          text: '${context.who(b.bowler)} to ${context.who(b.batter)}: ${b.out == null ? b.result : outText(b, context.who)}. ',
-          style: bold.copyWith(fontSize: 16, color: Shade.dark),
-          children: [
-            TextSpan(
-              text: '${deliveryText(b)}.${said.isEmpty ? '' : ' $said'}',
-              style: sandText.copyWith(fontSize: 15, fontWeight: FontWeight.w400),
-            ),
-          ],
-        ),
+      Stack(
+        children: [
+          // As long as they get, so that the page below stays where it is from ball to ball.
+          Visibility.maintain(visible: false, child: ExcludeSemantics(child: words(_longest.$1, _longest.$2))),
+          words(
+            '${context.who(b.bowler)} to ${context.who(b.batter)}: ${b.out == null ? b.result : outText(b, context.who)}',
+            '${deliveryText(b)}.${said.isEmpty ? '' : ' $said'}',
+          ),
+        ],
       ),
       const SizedBox(height: 12),
       Numbers([
@@ -230,7 +245,10 @@ class _Crease extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = play.now, card = play.cards.lastOrNull, own = card != null && card.batting == now.batting;
-    final bowler = now.bowler ?? now.nextBowler, bowled = own ? card.bowler(bowler) : null;
+    final next = now.bowler ?? now.nextBowler;
+    if ((card?.deliveries ?? 0) == 0) return _opens(context, now, next);
+    // Until the next one is chosen, whoever bowled the last over stays.
+    final bowler = next ?? (own ? lastBall(room)?.bowler : null), bowled = own ? card.bowler(bowler) : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -239,8 +257,13 @@ class _Crease extends StatelessWidget {
             if (id != null && id.isNotEmpty)
               if (context.session.players[id] case final p)
                 FigureLine(id, id == now.striker ? 'On strike' : 'Other end', [
-                  '${own ? card.batter(id)?.runs ?? 0 : 0}',
-                  '${own ? card.batter(id)?.balls ?? 0 : 0}',
+                  if (own ? card.batter(id) : null case final b? when b.balls > 0 || b.runs > 0) ...[
+                    '${b.runs}',
+                    '${b.balls}',
+                  ] else ...[
+                    '–',
+                    '–',
+                  ],
                   '${p?.bat['pace'] ?? ''}',
                   '${p?.bat['spin'] ?? ''}',
                 ], _bat),
@@ -250,10 +273,44 @@ class _Crease extends StatelessWidget {
             FigureLine(
               bowler,
               _kind(1 - now.batting, bowler),
-              [oversText(bowled?.balls ?? 0), '${bowled?.runs ?? 0}', '${bowled?.wickets ?? 0}', '${bowled?.dots ?? 0}'],
+              bowled != null && (bowled.balls > 0 || bowled.runs > 0)
+                  ? [oversText(bowled.balls), '${bowled.runs}', '${bowled.wickets}', '${bowled.dots}']
+                  : const ['–', '–', '–', '–'],
               _bowl,
               main: 2,
             ),
+          ]),
+      ],
+    );
+  }
+
+  static const Columns _opener = [('Timing', 56), ('Power', 50), ('v pace', 50), ('v spin', 50)];
+
+  /// Who begins, while nobody has runs or overs yet.
+  Widget _opens(BuildContext context, Crease now, String? bowler) {
+    final players = context.session.players, bowls = players[bowler]?.bowl;
+    final skills = [
+      if (bowls?['style'] == 'pace') ...const [('Pace', 'pace', 44), ('Swing', 'swing', 48)] else ...const [
+        ('Turn', 'turn', 44),
+        ('Flight', 'flight', 48),
+      ],
+      ('Control', 'control', 56),
+      ('Threat', 'wicketThreat', 52),
+    ];
+    final Columns columns = [for (final (name, _, wide) in skills) (name, wide.toDouble())];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FigureTable('Who opens', _opener, [
+          for (final id in [now.striker, now.nonStriker])
+            if (players[id]?.bat case final bat?)
+              FigureLine(id!, id == now.striker ? 'Faces first' : 'Other end', [
+                for (final skill in ['timing', 'power', 'pace', 'spin']) '${bat[skill]}',
+              ], _opener),
+        ]),
+        if (bowls != null)
+          FigureTable('Bowls first', columns, [
+            FigureLine(bowler!, _kind(1 - now.batting, bowler), [for (final (_, skill, _) in skills) '${bowls[skill]}'], columns, main: 2),
           ]),
       ],
     );
@@ -366,14 +423,14 @@ class MatchFacts extends StatelessWidget {
     final day = game.day, winner = game.tossWinner;
     if (day == null) return const SizedBox();
     final home = day['home'];
-    final num starts = day['start'] ?? 0, late = day['delay']?['seconds'] ?? 0;
+    final num late = day['delay']?['seconds'] ?? 0;
     final facts = [
       if (winner != null && game.tossChoice != null && game.play != null)
         ('Toss', '${game.name(winner)}, ${game.tossChoice == 'bat' ? 'bat first' : 'bowl first'}'),
       ('Ground', home is int && home < 2 ? game.name(home) : 'Neutral'),
       if (pitches[day['pitch']] case final pitch?) ('Pitch', pitch.$1.replaceAll(' pitch', '')),
       if (soils[day['soil']] case final soil?) ('Soil', soil.$1),
-      ('Time', starts < 18 ? 'By day' : 'Under lights'),
+      if (day['start'] case final num start) ('Time', atGround(context, start)),
       if (late > 0) ('Late by', count((late / 60).round(), 'minute')),
       if (game.stop == 'rain') ('Covers', 'On'),
     ];

@@ -1,16 +1,39 @@
 /// Small parts that more than one page uses.
 library;
 
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/rendering.dart' show RenderProxyBox;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
-import 'controls.dart' show Loading;
 import 'kit.dart';
 import 'models.dart';
 import 'motion.dart';
+import 'oval.dart' show Turf;
 import 'scene.dart'
-    show Abreast, Coast, Footed, Guard, OnSand, OnSea, OpenSky, SandCard, ScenePage, Shade, Shore, Wicket, bay, largeText, sandText, second;
+    show
+        Abreast,
+        Beach,
+        Coast,
+        FarShore,
+        Footed,
+        Guard,
+        OnSand,
+        OnSea,
+        SandCard,
+        ScenePage,
+        Shade,
+        Wicket,
+        bay,
+        largeText,
+        sandText,
+        second,
+        secondOnSand;
 import 'session.dart';
 import 'sheet.dart';
 import 'theme.dart';
@@ -32,7 +55,15 @@ Future<bool> attempt(BuildContext context, Future<void> Function() action) async
   }
 }
 
-Future<bool> confirm(BuildContext context, {required String title, required String body, required String yes, bool danger = false}) async =>
+/// [no] says what stays, where 'Cancel' could be taken for the action itself.
+Future<bool> confirm(
+  BuildContext context, {
+  required String title,
+  required String body,
+  required String yes,
+  String no = 'Cancel',
+  bool danger = false,
+}) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => OnSea(
@@ -50,7 +81,11 @@ Future<bool> confirm(BuildContext context, {required String title, required Stri
                 onPressed: () => Navigator.pop(context, true),
                 child: Text(yes, textAlign: TextAlign.center),
               ),
-              FilledButton(style: second, onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+              FilledButton(
+                style: second,
+                onPressed: () => Navigator.pop(context),
+                child: Text(no, textAlign: TextAlign.center),
+              ),
             ]),
           ],
         ),
@@ -84,6 +119,9 @@ void copy(BuildContext context, Object text, String done) {
 
 String count(int n, String one, [String? many]) => '$n ${n == 1 ? one : many ?? '${one}s'}';
 
+/// "Home crowd, knockout experience"
+String inWords(List<String> parts) => [for (final (i, p) in parts.indexed) i == 0 ? p : p[0].toLowerCase() + p.substring(1)].join(', ');
+
 String dayText(BuildContext context, DateTime at) {
   final now = DateTime.now(), days = DateTime(at.year, at.month, at.day).difference(DateTime(now.year, now.month, now.day)).inHours / 24;
   return switch (days.round()) {
@@ -102,6 +140,10 @@ String when(BuildContext context, DateTime at) => '${dayText(context, at)}, ${ti
 String whenMid(BuildContext context, DateTime at) => _mid(when(context, at));
 String dayMid(BuildContext context, DateTime at) => _mid(dayText(context, at));
 String _mid(String text) => text.replaceFirstMapped(RegExp('^(To|Yes)'), (m) => m[0]!.toLowerCase());
+
+/// "Day match, 3:30 PM at the ground", from the hour of the first ball there.
+String atGround(BuildContext context, num hour) =>
+    '${hour < 18 ? 'Day' : 'Night'} match, ${timeText(context, DateTime(2000, 1, 1, 0, (hour * 60).round()))} at the ground';
 
 /// A sentence of the server that names the moment [at] in UTC, with the time on this phone instead.
 String inLocal(BuildContext context, String text, DateTime? at) =>
@@ -133,11 +175,27 @@ Future<DateTime?> pickWhen(BuildContext context, [DateTime? from, DateTime? unti
 
 /// One answer of the server, asked for again when [version] changes. An older answer stays while the next one is on its way.
 class Fetch extends StatefulWidget {
-  const Fetch(this.path, this.builder, {super.key, this.version = 0, this.instead, this.around});
+  const Fetch(
+    this.path,
+    this.builder, {
+    super.key,
+    this.version = 0,
+    this.loading = const Loading('Loading', [Pale.list]),
+    this.instead,
+    this.around,
+    this.missing,
+  });
   final String path;
   final int version;
 
-  /// The page of the [Blank] that stands there without an answer, where [builder] makes the whole page.
+  /// Stands in place of what is not there, or not for this person.
+  final Widget? missing;
+
+  /// Stands there until the answer comes, unless there is something to show [instead]: a [Loading], or a field that cannot be
+  /// used yet.
+  final Widget loading;
+
+  /// The page of the [loading] or the [Blank] that stands there without an answer, where [builder] makes the whole page.
   final Widget Function(Widget blank)? around;
 
   /// What stands there without an answer, with what went wrong, for a page that can do without it.
@@ -205,9 +263,10 @@ class _FetchState extends State<Fetch> {
   @override
   Widget build(BuildContext context) {
     if (_answer != null) return widget.builder(context, _answer!, _ask);
+    if (widget.missing case final missing? when _error != null && _gone) return missing;
     if (widget.instead case final instead?) return instead(context, _error);
     final blank = _error == null
-        ? const Blank.loading()
+        ? widget.loading
         : Blank.failed(
             _error!,
             gone: _gone,
@@ -503,6 +562,111 @@ class Shirt extends StatelessWidget {
   }
 }
 
+/// The back of a shirt with a player's [name] and [number]. Without a [jersey] it is cream, of nobody yet.
+class ShirtBack extends StatelessWidget {
+  const ShirtBack(this.jersey, {super.key, required this.size, this.name = '', this.number});
+  final String? jersey;
+  final String name;
+  final int? number;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size(size * 272 / 310, size), painter: _Back(jerseys[jersey], name.toUpperCase(), number));
+}
+
+/// The web's ui/Shirt.tsx from behind.
+class _Back extends CustomPainter {
+  const _Back(this.jersey, this.name, this.number);
+  final Jersey? jersey;
+  final String name;
+  final int? number;
+
+  static final _body = Path()
+    ..moveTo(112, 34)
+    ..cubicTo(124, 52, 176, 52, 188, 34)
+    ..lineTo(222, 46)
+    ..cubicTo(236, 52, 244, 62, 250, 78)
+    ..lineTo(282, 150)
+    ..lineTo(236, 172)
+    ..lineTo(222, 138)
+    ..cubicTo(219, 190, 220, 260, 224, 322)
+    ..cubicTo(180, 334, 120, 334, 76, 322)
+    ..cubicTo(80, 260, 81, 190, 78, 138)
+    ..lineTo(64, 172)
+    ..lineTo(18, 150)
+    ..lineTo(50, 78)
+    ..cubicTo(56, 62, 64, 52, 78, 46)
+    ..close();
+  static final _cuffs = Path()
+    ..addPolygon(const [Offset(10, 142), Offset(70, 170), Offset(64, 186), Offset(4, 158)], true)
+    ..addPolygon(const [Offset(290, 142), Offset(230, 170), Offset(236, 186), Offset(296, 158)], true);
+  static final _seams = Path()
+    ..moveTo(78, 46)
+    ..cubicTo(78, 80, 80, 110, 78, 138)
+    ..moveTo(222, 46)
+    ..cubicTo(222, 80, 220, 110, 222, 138);
+  static final _collar = Path()
+    ..moveTo(112, 34)
+    ..cubicTo(124, 42, 176, 42, 188, 34)
+    ..lineTo(196, 37)
+    ..cubicTo(182, 54, 118, 54, 104, 37)
+    ..close();
+  static const _shade = LinearGradient(
+    colors: [Color(0x42000000), Color(0x00000000), Color(0x00000000), Color(0x47000000)],
+    stops: [0, 0.27, 0.72, 1],
+  );
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final base = jersey == null ? Shade.cream : Color(jersey!.base), trim = jersey == null ? Shade.dark2 : Color(jersey!.trim);
+    final ink = jersey == null ? Shade.dark : Color(jersey!.text), cuff = jersey == null ? trim : Color(jersey!.cuff);
+    final edge = Paint()..color = trim, line = Paint()..style = PaintingStyle.stroke;
+    void write(String text, double high, double foot) {
+      final words = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: big(high, color: ink, height: 1),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      words
+        ..paint(canvas, Offset(150 - words.width / 2, foot - words.computeDistanceToActualBaseline(TextBaseline.alphabetic)))
+        ..dispose();
+    }
+
+    canvas
+      ..scale(size.height / 310)
+      ..translate(-14, -24)
+      ..save()
+      ..clipPath(_body)
+      ..drawPaint(Paint()..color = base)
+      ..drawRect(const Rect.fromLTRB(60, 300, 240, 340), edge)
+      ..drawPath(_cuffs, Paint()..color = cuff)
+      ..drawPath(
+        _seams,
+        line
+          ..color = trim
+          ..strokeWidth = 3,
+      )
+      ..drawPaint(Paint()..shader = _shade.createShader(const Rect.fromLTRB(18, 34, 282, 334)))
+      ..restore()
+      ..drawPath(_collar, edge);
+    // Between the seams.
+    if (name.isNotEmpty) write(name, name.length > 6 ? 190 / name.length : 30, 106);
+    if (number != null) write('$number', 128, 222);
+    canvas.drawPath(
+      _body,
+      line
+        ..color = const Color(0x4d0b1020)
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Back old) => old.jersey != jersey || old.name != name || old.number != number;
+}
+
 class Emblem extends StatelessWidget {
   const Emblem(this.name, {super.key, required this.size, this.disc, this.mark = 0xfffff6e5});
   final String name;
@@ -721,107 +885,236 @@ class GoState extends State<Go> {
   }
 }
 
-/// What a page shows while it has nothing: loading, empty, or an error with another try.
+/// What a page shows while it has nothing: that it is empty, or an error with another try. While it loads there is [Loading].
 class Blank extends StatelessWidget {
-  const Blank(this.text, {super.key, this.retry, this.loading = false}) : broken = retry != null;
-  const Blank.loading({super.key}) : text = 'Loading', retry = null, loading = true, broken = false;
+  const Blank(this.text, {super.key, this.retry}) : broken = retry != null;
 
   /// For what is not there, or never comes.
-  const Blank.broken(this.text, {super.key}) : retry = null, loading = false, broken = true;
+  const Blank.broken(this.text, {super.key}) : retry = null, broken = true;
 
   /// An error, with another try unless what was asked for is [gone].
-  const Blank.failed(this.text, {super.key, required bool gone, required VoidCallback again})
-    : retry = gone ? null : again,
-      loading = false,
-      broken = true;
+  const Blank.failed(this.text, {super.key, required bool gone, required VoidCallback again}) : retry = gone ? null : again, broken = true;
   final String text;
   final VoidCallback? retry;
-  final bool loading, broken;
+  final bool broken;
 
   @override
-  Widget build(BuildContext context) => Center(
-    // Scrolls where there is little room for it.
-    child: SingleChildScrollView(
-      primary: false,
-      padding: EdgeInsets.symmetric(horizontal: 16, vertical: broken ? 0 : 32),
-      child: loading
-          ? const Loading()
-          : broken
-          ? Nothing(
-              retry == null ? 'This page cannot be shown' : 'This did not load',
-              text,
-              button: retry == null ? null : 'Try again',
-              go: retry,
-            )
-          : Text(
-              text,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.4),
-            ),
-    ),
-  );
+  Widget build(BuildContext context) {
+    if (broken) {
+      // As high as the page, and it scrolls where there is little room for it.
+      final nothing = Padding(
+        padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + MediaQuery.paddingOf(context).bottom),
+        child: Nothing.failed(text, again: retry),
+      );
+      return LayoutBuilder(
+        builder: (_, box) => box.hasBoundedHeight
+            ? CustomScrollView(primary: false, slivers: [SliverFillRemaining(hasScrollBody: false, child: nothing)])
+            : nothing,
+      );
+    }
+    return Center(
+      child: SingleChildScrollView(
+        primary: false,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 32),
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 16, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.4),
+        ),
+      ),
+    );
+  }
 }
 
-/// What stands on a page, or in its place, when there is nothing to show: the drawing, a heading, one sentence, and the way
-/// on if there is one. At the end of a [SandList] or an [EmptyList] it takes the middle of the room that is left.
+/// What stands on a page, or in its place, when there is nothing to show: a cricket ground with the words on a board, one
+/// sentence, and the way on if there is one. At the end of a [Coast], a [SandList] or an [EmptyList] it takes all the room
+/// that is left.
 class Nothing extends StatelessWidget {
-  const Nothing(this.title, this.text, {super.key, this.trophy = false, this.button, this.go});
+  const Nothing(this.title, this.text, {super.key, this.trophy = false, this.broken = false, this.button, this.go, this.second});
+
+  /// In place of what did not load or, without [again], is not there.
+  const Nothing.failed(String this.text, {super.key, VoidCallback? again})
+    : title = again == null ? 'This page cannot be shown' : 'This did not load',
+      trophy = false,
+      broken = true,
+      button = again == null ? null : 'Try again',
+      go = again,
+      second = null;
   final String title;
   final String? text, button;
   final VoidCallback? go;
 
-  /// Where cups or champions would stand, and not the wicket of the mark.
-  final bool trophy;
+  /// Another way on, below the first.
+  final (String, VoidCallback)? second;
 
-  static bool _onSky(BuildContext context) {
-    Widget? ground;
-    context.visitAncestorElements((e) {
-      if (e.widget case OpenSky() || OnSand() || Shore()) ground = e.widget;
-      return ground == null;
-    });
-    return ground is OpenSky;
+  /// On the pitch: the cup where cups or champions would stand, the wicket thrown down where something is wrong or off, and
+  /// else a wicket that waits.
+  final bool trophy, broken;
+
+  @override
+  Widget build(BuildContext context) {
+    final board = DecoratedBox(
+      decoration: SandCard.ground,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: big(26, color: Shade.dark),
+            ),
+            if (text != null) ...[
+              const SizedBox(height: 6),
+              Text(text!, textAlign: TextAlign.center, style: sandText.copyWith(fontSize: 15.5)),
+            ],
+            if (button != null) ...[
+              const SizedBox(height: 14),
+              Give(
+                FilledButton(
+                  onPressed: go,
+                  child: Text(button!, textAlign: TextAlign.center),
+                ),
+              ),
+            ],
+            if (second case (final label, final other)?) ...[
+              const SizedBox(height: 10),
+              Give(
+                FilledButton(
+                  style: secondOnSand,
+                  onPressed: other,
+                  child: Text(label, textAlign: TextAlign.center),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+    final wicket = Wicket(Turf.strip, down: broken);
+    const leg = ColoredBox(color: Shade.dark, child: SizedBox(width: 7, height: 26));
+    return OnSand(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: RepaintBoundary(
+            child: _GroundHeight(
+              child: CustomPaint(
+                painter: const _Green(),
+                child: Align(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 34, 18, 52),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(width: double.infinity, child: board),
+                        const SizedBox(
+                          width: 190,
+                          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [leg, leg]),
+                        ),
+                        const SizedBox(height: 6),
+                        CustomPaint(size: trophy ? const Size(150, 98) : wicket.box(100), painter: trophy ? const Trophy() : wicket),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The ground takes the room it is given, up to 1.6 times its width; only what stands on it makes it taller.
+class _GroundHeight extends SingleChildRenderObjectWidget {
+  const _GroundHeight({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderGroundHeight();
+}
+
+class _RenderGroundHeight extends RenderProxyBox {
+  BoxConstraints _within(BoxConstraints given) {
+    final wide = given.maxWidth;
+    return given.enforce(BoxConstraints(maxHeight: max(wide * 1.6, child!.getMinIntrinsicHeight(wide))));
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 32),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 12,
-      children: [
-        trophy
-            ? const CustomPaint(size: Size(160, 104), painter: _Trophy())
-            : CustomPaint(
-                size: const Size(128, 104),
-                painter: Wicket(Theme.of(context).scaffoldBackgroundColor, down: true, sky: _onSky(context)),
-              ),
-        Text(title, textAlign: TextAlign.center, style: big(30)),
-        if (text != null)
-          Text(
-            text!,
-            textAlign: TextAlign.center,
-            style: small.copyWith(fontSize: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
-          ),
-        if (button != null)
-          Give(
-            FilledButton(
-              onPressed: go,
-              child: Text(button!, textAlign: TextAlign.center),
-            ),
-          ),
-      ],
-    ),
-  );
+  Size computeDryLayout(BoxConstraints constraints) => child!.getDryLayout(_within(constraints));
+
+  @override
+  void performLayout() {
+    child!.layout(_within(constraints), parentUsesSize: true);
+    size = child!.size;
+  }
 }
 
-/// The trophy of the web's ui/Nothing.tsx, in a box of 160 by 104. Gold only on the dark of the cup: on sand it cannot be seen.
-class _Trophy extends CustomPainter {
-  const _Trophy();
+/// A mown ground with its rope, and the pitch that comes nearer.
+class _Green extends CustomPainter {
+  const _Green();
 
   @override
   void paint(Canvas canvas, Size size) {
+    RRect round(double inset) => RRect.fromRectAndRadius(
+      (Offset.zero & size).deflate(inset),
+      Radius.elliptical(size.width * 0.46 - inset, min(size.height * 0.32, 150) - inset),
+    );
+    final wide = size.width / 8, middle = size.width / 2, top = size.height * 0.08, foot = size.height - 30;
+    double half(double y) => size.width * (0.11 + 0.19 * (y - top) / (foot - top));
+    canvas
+      ..save()
+      ..clipRRect(round(0))
+      ..drawPaint(Paint()..color = Turf.grass);
+    for (var i = 1; i < 8; i += 2) {
+      canvas.drawRect(Rect.fromLTWH(i * wide, 0, wide, size.height), Paint()..color = Turf.mown);
+    }
+    canvas.drawPath(
+      Path()
+        ..moveTo(middle - half(top), top)
+        ..lineTo(middle + half(top), top)
+        ..lineTo(middle + half(foot), foot)
+        ..lineTo(middle - half(foot), foot)
+        ..close(),
+      Paint()..color = Turf.strip,
+    );
     final line = Paint()
-      ..color = Shade.dark
+      ..color = Shade.cream
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5;
+    final crease = foot - 16;
+    canvas.drawLine(Offset(middle - half(crease), crease), Offset(middle + half(crease), crease), line);
+    for (final rope in (Path()..addRRect(round(12))).computeMetrics()) {
+      for (var at = 0.0; at < rope.length; at += 11) {
+        canvas.drawPath(rope.extractPath(at, at + 6), line);
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_Green old) => false;
+}
+
+/// The trophy of the web's ui/Nothing.tsx, in a box of 160 by 104. Gold only on the dark of the cup: on sand it cannot be seen.
+class Trophy extends CustomPainter {
+  const Trophy() : gold = false, won = true;
+
+  /// To stand on the dark, only its outline until it is [won].
+  const Trophy.gold({this.won = true}) : gold = true;
+  final bool gold, won;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ink = !gold
+        ? Shade.dark
+        : won
+        ? Shade.gold
+        : const Color(0xff857688);
+    final line = Paint()
+      ..color = ink
       ..style = PaintingStyle.stroke
       ..strokeWidth = 8
       ..strokeCap = StrokeCap.round
@@ -851,19 +1144,426 @@ class _Trophy extends CustomPainter {
       ..scale(size.width / 160)
       ..drawOval(const Rect.fromLTRB(6, 88, 154, 102), Paint()..color = Shade.dark.withValues(alpha: 0.12))
       ..drawPath(handles, line)
-      ..drawPath(cup, Paint()..color = Shade.dark)
-      ..drawPath(cup, line)
+      ..drawPath(cup, line);
+    if (!won) {
+      canvas.drawPath(cup, Paint()..color = Shade.dark);
+      return;
+    }
+    canvas
+      ..drawPath(cup, Paint()..color = ink)
       ..drawLine(
         const Offset(66, 24),
         const Offset(94, 24),
         line
-          ..color = Shade.gold
+          ..color = gold ? Shade.sun : Shade.gold
           ..strokeWidth = 6,
       );
   }
 
   @override
-  bool shouldRepaint(_Trophy old) => false;
+  bool shouldRepaint(Trophy old) => old.gold != gold || old.won != won;
+}
+
+/// The pale shapes of what a page is about to show.
+enum Pale {
+  /// A name, and rows with a sign, two lines and a word at the end.
+  list(54 + 24 + 5 * 60, 95),
+
+  /// Names of columns, and rows with a name and figures.
+  table(44 + 24 + 7 * 48, 79),
+
+  /// Cards below each other, each with a button.
+  cards(3 * 148 - 12, 102),
+
+  /// One large card: two shirts under the sky, and the words below them.
+  match(354, 118);
+
+  const Pale(this.high, this.words);
+
+  /// Without a given room, and where another shape follows.
+  final double high;
+
+  /// How far down the middle of what [Loading.says] is. The row or the button there is left out.
+  final double words;
+
+  /// Whether there is only room for a card with the words.
+  static bool short(double room) => room < 130;
+
+  double wordsIn(double room) => this != match && short(room) ? 38 : words;
+}
+
+/// What stands on a page while its answer is on the way, as [Nothing] does when there is none: the [shapes] of what comes, the
+/// last down to the foot, and what is under way. It is only seen when the answer takes longer than [patience].
+class Loading extends StatelessWidget {
+  const Loading(this.says, this.shapes, {super.key, this.scene = 0, this.drawn}) : _kind = 0;
+
+  /// Between other parts of a page, with the margins of that page. At the end of a [Coast] it takes the room that is left.
+  const Loading.part(this.says, this.shapes, {super.key}) : scene = 0, drawn = null, _kind = 1;
+
+  /// Rows of 60 without a ground of their own, for a card. It needs a given height.
+  const Loading.rows(this.says, {super.key}) : shapes = const [Pale.list], scene = 0, drawn = null, _kind = 2;
+
+  /// Empty where the scene has the [LoadingWords].
+  final String says;
+  final List<Pale> shapes;
+
+  /// How high the scene of the page is that comes above the sand, in pixels. A [Beach] leaves that room.
+  final double scene;
+
+  /// That scene in pale. Without it two shirts stand at the shore.
+  final CustomPainter? drawn;
+  final int _kind;
+
+  static const patience = Duration(milliseconds: 300);
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _kind == 2, light = Theme.of(context).brightness == Brightness.light;
+    final shown = Late(
+      (context, beat) => Stack(
+        children: [
+          Positioned.fill(
+            child: FadeTransition(
+              opacity: beat.drive(_breath),
+              child: RepaintBoundary(child: CustomPaint(painter: _Shapes(shapes, rows, light, says.isNotEmpty))),
+            ),
+          ),
+          if (says.isNotEmpty) CustomSingleChildLayout(delegate: _Place(rows ? null : shapes.first), child: LoadingWords(says, beat)),
+        ],
+      ),
+    );
+    if (rows) return shown;
+    final high = shapes.fold(-_Shapes.gap, (n, s) => n + s.high + _Shapes.gap);
+    return Padding(
+      padding: _kind == 1 ? EdgeInsets.zero : EdgeInsets.fromLTRB(16, 8, 16, 24 + MediaQuery.paddingOf(context).bottom),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 150),
+        child: LimitedBox(maxHeight: high, child: shown),
+      ),
+    );
+  }
+
+  static final _breath = TweenSequence([
+    for (final (from, to) in const [(1.0, 0.7), (0.7, 1.0)])
+      TweenSequenceItem(
+        tween: Tween(begin: from, end: to).chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 1,
+      ),
+  ]);
+}
+
+/// What is under way, with the balls of an over that go by with the [beat] of a [Late].
+class LoadingWords extends StatelessWidget {
+  const LoadingWords(this.says, this.beat, {super.key});
+  final String says;
+  final Animation<double> beat;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Theme.of(context).brightness == Brightness.light ? Shade.dark : Shade.dark2,
+      borderRadius: BorderRadius.circular(22),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: [
+          // Large words need their room.
+          if (!largeText(context)) CustomPaint(size: const Size(56, 6), painter: _Over(beat)),
+          Flexible(
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                says,
+                textAlign: TextAlign.center,
+                textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6),
+                style: const TextStyle(fontSize: 15, height: 1.3, fontWeight: FontWeight.w600, color: Shade.cream),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Puts the words of a [Loading] at the place its [first] shape has for them, or higher where there is little room.
+class _Place extends SingleChildLayoutDelegate {
+  const _Place(this.first);
+
+  /// Null for the rows in a card.
+  final Pale? first;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints box) => BoxConstraints(maxWidth: max(0, box.maxWidth - 32));
+
+  @override
+  Offset getPositionForChild(Size size, Size words) {
+    final top = (first?.wordsIn(size.height) ?? 30) - 19;
+    return Offset((size.width - words.width) / 2, max(0, min(top, size.height - words.height - 4)));
+  }
+
+  @override
+  bool shouldRelayout(_Place old) => old.first != first;
+}
+
+/// What is [drawn] in pale where the scene of a page comes, or two sides at the shore: in the room that a [Beach] leaves for a
+/// [Loading].
+class LoadingScene extends StatelessWidget {
+  const LoadingScene(this.high, {super.key, this.drawn, this.afloat = false});
+  final double high;
+  final CustomPainter? drawn;
+
+  /// On the sea instead of the far shore.
+  final bool afloat;
+
+  /// Lower than this there is no scene, only what stands above the sand.
+  static const least = 100.0;
+
+  @override
+  Widget build(BuildContext context) => Late(
+    (_, _) => RepaintBoundary(
+      child: CustomPaint(
+        size: Size.fromHeight(high),
+        painter: drawn ?? (afloat ? null : FarShore(Offset(195, high - 56), 54)),
+        foregroundPainter: drawn == null ? _Sides(afloat ? const Color(0x52fffaf0) : paleInk) : null,
+      ),
+    ),
+  );
+}
+
+/// Waits before it shows what it builds, unless the page was loading already.
+class Late extends StatefulWidget {
+  const Late(this.builder, {super.key});
+  final Widget Function(BuildContext context, Animation<double> beat) builder;
+
+  @override
+  State<Late> createState() => _LateState();
+}
+
+class _LateState extends State<Late> with TickerProviderStateMixin {
+  late final _in = AnimationController(vsync: this, duration: const Duration(milliseconds: 200));
+  late final _beat = AnimationController(vsync: this, duration: const Duration(milliseconds: 3200));
+  Timer? _wait;
+
+  /// The frame in which one that was seen went away. The next step of the same page, which takes its place in that frame, goes
+  /// on without a gap.
+  static Duration? _left;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_left == SchedulerBinding.instance.currentSystemFrameTimeStamp) {
+      _in.value = 1;
+      _show();
+    } else {
+      _wait = Timer(Loading.patience, _show);
+    }
+  }
+
+  void _show() {
+    if (Motion.still) {
+      _in.value = 1;
+      return;
+    }
+    _in.forward().ignore();
+    _beat.repeat().ignore();
+  }
+
+  @override
+  void deactivate() {
+    if (_in.value > 0) _left = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    super.deactivate();
+  }
+
+  @override
+  void dispose() {
+    _wait?.cancel();
+    _in.dispose();
+    _beat.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(opacity: _in, child: widget.builder(context, _beat));
+}
+
+/// Six balls that fill in like an over, twice in a [beat].
+class _Over extends CustomPainter {
+  _Over(this.beat) : super(repaint: beat);
+  final Animation<double> beat;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (var i = 0; i < 6; i++) {
+      final on = (beat.value * 2 % 1) * 7 >= i + 1;
+      canvas.drawCircle(Offset(3 + i * 10, 3), 3, Paint()..color = on ? Shade.gold : const Color(0x59f6d38a));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Over old) => false;
+}
+
+/// Of what is still on its way, under the sky.
+const paleInk = Color(0x472f2531);
+
+/// A shirt without a team, as [high] as a [Shirt] of that size.
+void paleShirt(Canvas canvas, Offset at, double high, [Color ink = paleInk]) => canvas
+  ..save()
+  ..translate(at.dx, at.dy)
+  ..scale(high / 310)
+  ..translate(-14, -24)
+  ..drawPath(_Back._body, Paint()..color = ink)
+  ..restore();
+
+/// Two shirts without a team, where a scene has them.
+class _Sides extends CustomPainter {
+  const _Sides(this.ink);
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const high = 112.0, wide = high * 272 / 310;
+    for (final x in [18.0, size.width - 26 - wide]) {
+      paleShirt(canvas, Offset(x, size.height - 2 - high), high, ink);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Sides old) => old.ink != ink;
+}
+
+class _Shapes extends CustomPainter {
+  const _Shapes(this.shapes, this.bare, this.light, this.words);
+  final List<Pale> shapes;
+
+  /// Only rows, on the ground they are on.
+  final bool bare, light;
+
+  /// Something is said in the first shape.
+  final bool words;
+
+  static const gap = 16.0, _in = SandCard.margin;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.clipRect(Offset.zero & size);
+    if (bare) return _rows(canvas, Offset.zero & size, words);
+    var y = 0.0;
+    for (final s in shapes) {
+      final high = s == shapes.last ? size.height - y : s.high, room = Rect.fromLTWH(0, y, size.width, high), said = words && y == 0;
+      if (high <= 0) return;
+      switch (s) {
+        case Pale.list || Pale.table when said && Pale.short(high):
+          _card(canvas, room, 0);
+        case Pale.list:
+          _bar(canvas, 2, y + 25, 132, 16);
+          _rows(canvas, _card(canvas, room, 54), said);
+        case Pale.table:
+          _bar(canvas, 2, y + 20, 104, 14);
+          for (var i = 1; i < 4; i++) {
+            _bar(canvas, size.width - _in - i * 50 + 12, y + 23, 38, 9);
+          }
+          _figures(canvas, _card(canvas, room, 44), said);
+        case Pale.cards:
+          for (var at = y; at == y || room.bottom - at > 76; at += 148) {
+            final here = said && at == y, short = Pale.short(room.bottom - at);
+            _card(canvas, Rect.fromLTRB(0, at, size.width, min(at + 136, max(at + min(76, size.height), room.bottom))), 0);
+            if (!here || !short) _row(canvas, Rect.fromLTRB(_in, at + 8, size.width - _in, at + 68), true);
+            if (!here && !short) _bar(canvas, _in, at + 82, size.width - 2 * _in, 40, 13);
+          }
+        case Pale.match:
+          _match(canvas, Rect.fromLTWH(0, y, size.width, s.high));
+      }
+      y += high + gap;
+    }
+  }
+
+  Paint get _pale => Paint()..color = light ? const Color(0x242f2531) : const Color(0x29fffaf0);
+
+  void _bar(Canvas canvas, double x, double y, double wide, double high, [double round = 5]) =>
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, y, wide, high), Radius.circular(round)), _pale);
+
+  /// The ground of what stands [below] the names, and what it covers.
+  Rect _card(Canvas canvas, Rect room, double below) {
+    final card = Rect.fromLTRB(room.left, room.top + below, room.right, max(room.bottom, room.top + below));
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(card, const Radius.circular(18)),
+      Paint()..color = light ? SandCard.ground.color! : Shade.dark,
+    );
+    return card;
+  }
+
+  void _line(Canvas canvas, Rect room, double y) =>
+      canvas.drawRect(Rect.fromLTWH(room.left, y - 1.5, room.width, 1.5), Paint()..color = light ? Shade.line : const Color(0x1ffffaf0));
+
+  /// As many rows as [card] has room for. The first gives its place to the words when they are [said] there.
+  void _rows(Canvas canvas, Rect card, bool said) {
+    final room = bare ? card : card.deflate(_in), many = room.height ~/ 60;
+    for (var i = 0; i < many; i++) {
+      final row = Rect.fromLTWH(room.left, room.top + i * 60, room.width, 60);
+      if (i > 0 || !said) _row(canvas, row, i.isEven);
+      if (i < many - 1) _line(canvas, room, row.bottom);
+    }
+  }
+
+  void _row(Canvas canvas, Rect row, bool even) {
+    canvas.drawCircle(Offset(row.left + 18, row.top + 29), 18, _pale);
+    _bar(canvas, row.left + 48, row.top + 15, row.width * (even ? 0.42 : 0.33), 13);
+    _bar(canvas, row.left + 48, row.top + 35, row.width * (even ? 0.26 : 0.36), 10);
+    _bar(canvas, row.right - 48, row.top + 23, 48, 13);
+  }
+
+  void _figures(Canvas canvas, Rect card, bool said) {
+    final room = card.deflate(_in), many = room.height ~/ 48;
+    for (var i = 0; i < many; i++) {
+      final y = room.top + i * 48;
+      if (i > 0 || !said) {
+        _bar(canvas, room.left, y + 16, room.width * (i.isEven ? 0.4 : 0.31), 13);
+        for (var k = 1; k < 4; k++) {
+          _bar(canvas, room.right - k * 50 + 20, y + 17, 30, 12);
+        }
+      }
+      if (i < many - 1) _line(canvas, room, y + 48);
+    }
+  }
+
+  void _match(Canvas canvas, Rect room) {
+    const sky = [Color(0xfff08a4e), Color(0xfff9c77e), Color(0xfffbe3b0)];
+    final horizon = room.top + 154, foot = room.top + 224, middle = room.center.dx;
+    canvas
+      ..save()
+      ..clipRRect(RRect.fromRectAndRadius(room, const Radius.circular(18)))
+      ..drawRect(room, Paint()..color = Shade.dark)
+      ..drawRect(
+        Rect.fromLTRB(room.left, room.top, room.right, horizon),
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: sky,
+            stops: [0, 0.6, 1],
+          ).createShader(Rect.fromLTRB(room.left, room.top, room.right, horizon)),
+      )
+      ..drawRect(Rect.fromLTRB(room.left, horizon, room.right, foot), Paint()..color = const Color(0xffe3b974));
+    for (final x in [middle - 124, middle + 14]) {
+      paleShirt(canvas, Offset(x, room.top + 52), 132);
+    }
+    canvas.restore();
+    final bar = Paint()..color = const Color(0x29fffaf0);
+    for (final (wide, y, high) in const [(0.52, 246.0, 20.0), (0.74, 282.0, 12.0), (0.6, 306.0, 12.0)]) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(room.left + 16, room.top + y, room.width * wide, high), const Radius.circular(5)),
+        bar,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Shapes old) => old.light != light || old.bare != bare || old.words != words || !listEquals(old.shapes, shapes);
 }
 
 /// Rows that end with [nothing], which stands in the middle of the room they leave.
@@ -886,8 +1586,8 @@ class EmptyList extends StatelessWidget {
       SliverFillRemaining(
         hasScrollBody: false,
         child: Padding(
-          padding: padding.copyWith(top: 0),
-          child: Center(child: nothing),
+          padding: padding.copyWith(top: rows.isEmpty ? 0 : 12),
+          child: nothing,
         ),
       ),
     ],
@@ -920,7 +1620,7 @@ class Facts extends StatelessWidget {
           ),
         ),
     ];
-    final wide = largeText(context) ? 2 : columns, alone = wide == 2 && cells.length.isOdd;
+    final wide = largeText(context) && columns > 2 ? 2 : columns, alone = wide == 2 && cells.length.isOdd;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,

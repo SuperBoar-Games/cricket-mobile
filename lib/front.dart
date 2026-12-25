@@ -25,11 +25,11 @@ import 'world.dart';
 
 /// Something that waits, the most urgent with the lowest [rank]. [worn] is the shirt you wear there.
 class _Now {
-  const _Now(this.rank, this.title, this.about, this.button, this.open, [this.worn]);
+  const _Now(this.rank, this.title, this.about, [this.button, this.open, this.worn]);
   final int rank;
-  final String title, button;
-  final String? about;
-  final VoidCallback open;
+  final String title;
+  final String? about, button;
+  final VoidCallback? open;
   final (String, String)? worn;
 }
 
@@ -113,23 +113,43 @@ class _FrontPageState extends State<FrontPage> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _mine,
     builder: (context, _) {
-      final here = _mine.cups != null;
+      final here = _mine.cups != null, error = _mine.error;
       return Scaffold(
-        extendBodyBehindAppBar: here,
+        extendBodyBehindAppBar: true,
         extendBody: true,
-        appBar: Top(here ? '' : appName, clear: true),
-        bottomNavigationBar: here ? _Bar(_first(context)) : null,
-        body: here
-            ? Pull(
-                _mine.ask,
-                child: Spotlight(key: _spot, child: _map()),
-              )
-            : _mine.error == null
-            ? const Blank.loading()
-            : Blank(_mine.error!, retry: _mine.load),
+        appBar: const Top('', clear: true),
+        bottomNavigationBar: _Bar(
+          here
+              ? _first(context)
+              : error == null
+              ? const _Now(0, 'Opening your map', 'Your place, your crowns and your cups')
+              : _Now(0, 'Your map did not load', error, 'Try again', _mine.load),
+        ),
+        body: Pull(
+          _mine.ask,
+          child: Spotlight(key: _spot, child: here ? _map() : _blankMap()),
+        ),
       );
     },
   );
+
+  /// Before the server has answered: the lands as the menu knows them, without a word on how you stand. They open all the
+  /// same, and their pages ask for themselves.
+  WorldMap _blankMap() {
+    void verse(int part, (RRect, Color) from) => Frame.of(context)?.verse(part, from: from);
+    return WorldMap(
+      title: appName,
+      glory: 'Climb ten divisions',
+      immortal: 'Eight crowns to win',
+      regions: untouched,
+      friendly: 'Gully Cups',
+      teams: sampleTeams,
+      onGlory: () => _into((Mode.glory, null), (from) => verse(0, from)),
+      onImmortal: () => _into((Mode.immortal, null), (from) => verse(1, from)),
+      onRegion: (i) => _into((Mode.immortal, i), (from) => verse(1, from)),
+      onFriendly: () => _into((Mode.friendly, null), (from) => Frame.of(context)?.go(Place.friendly, from: from)),
+    );
+  }
 
   WorldMap _map() {
     final c = _mine.career!, f = c.franchise, regions = _mine.world?.regions ?? const <Region>[];
@@ -289,18 +309,21 @@ class _Bar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final large = largeText(context);
-    final button = Give(
-      FilledButton(
-        style: FilledButton.styleFrom(
-          backgroundColor: Chart.sand,
-          foregroundColor: Shade.dark,
-          minimumSize: const Size(48, 50),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+    final button = switch (now.button) {
+      final label? => Give(
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: Chart.sand,
+            foregroundColor: Shade.dark,
+            minimumSize: const Size(48, 50),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+          ),
+          onPressed: now.open,
+          child: Text(label, textAlign: TextAlign.center),
         ),
-        onPressed: now.open,
-        child: Text(now.button, textAlign: TextAlign.center),
       ),
-    );
+      _ => null,
+    };
     final row = Row(
       spacing: 12,
       children: [
@@ -327,7 +350,7 @@ class _Bar extends StatelessWidget {
             ],
           ),
         ),
-        if (!large) button,
+        if (!large) ?button,
       ],
     );
     return SafeArea(
@@ -341,7 +364,12 @@ class _Bar extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
           decoration: card,
           child: large
-              ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [row, button])
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 10,
+                  children: [row, ?button],
+                )
               : row,
         ),
       ),

@@ -67,7 +67,7 @@ void main() {
   Future<Room> cup(WidgetTester tester, Json message, {double text = 1, FakeApi? api}) async {
     final s = session(api ?? FakeApi());
     await show(tester, s, const CupPage(CupLink(1)), text: text);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(Loading), findsOneWidget);
     final room = (s.link as DeadLink).watcher as Room..receive(message);
     await tester.pump();
     return room;
@@ -332,7 +332,9 @@ void main() {
     final sent = api.asked.lastWhere((a) => a.$1 == 'PUT /v1/team').$2!;
     expect(sent['name'], 'Harbour Hawks');
     expect({sent['jersey'], sent['backupJersey']}, hasLength(2));
-    expect(find.text('2 trophies'), findsOneWidget);
+    final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable().last;
+    await tester.scrollUntilVisible(find.text('2 seasons'), 150, scrollable: list);
+    expect(find.text('With this team'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
@@ -455,7 +457,6 @@ void main() {
     testWidgets('each part of the auction’s bar has one place on all tabs, whatever it says, at $width with text x$text', (tester) async {
       const reason = 'This bid would leave too little money for a team to complete its squad.';
       const sold = {'player': 'p4', 'team': 2, 'price': 550, 'round': 0};
-      final watcher = {...you(), 'team': null};
       final states = {
         'open': (lot(next: 200), you(can: _bidding)),
         'someone leads': (lot(price: 1200, leader: 2, next: 1225), you(can: _bidding)),
@@ -469,7 +470,6 @@ void main() {
         'break': (lot(phase: 'break', player: null, next: null), you()),
         'nominating': (lot(phase: 'nominating', player: null, round: 1, next: null), you(can: ['nominate'])),
         'nominated': (lot(phase: 'nominating', player: null, round: 1, next: null), you(nominated: ['p2'])),
-        'watching': (lot(price: 1225, leader: 2, next: 1250), watcher),
       };
       final bar = find.byType(AuctionBar);
       Finder inBar(Finder what) => find.descendant(of: bar, matching: what);
@@ -547,7 +547,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    final sale = find.descendant(of: find.byType(AuctionBar), matching: find.textContaining(', ₹2 Cr to you'));
+    final sale = find.descendant(of: find.byType(AuctionBar), matching: find.textContaining(', ₹2 Cr\nto you'));
     expect(sale, findsOneWidget);
     expect(find.descendant(of: find.byType(AuctionBar), matching: find.text('Waiting')), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
@@ -649,6 +649,11 @@ void main() {
       cupMessage(
         auction: lot(price: 200, leader: 2, next: 220),
         me: you(can: _bidding),
+        // About as long as a name can be.
+        teams: [
+          team(1, 'Bremen Badgers', manager: 'me'),
+          team(2, 'The Very Long Named Wanderers', manager: 'rival'),
+        ],
       ),
     );
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
@@ -721,14 +726,17 @@ void main() {
       ],
     );
     final room = await cup(tester, message(5, 1)), name = pool['p4']!.name, words = saleText(room, pool);
-    expect(find.text('$name to you'), findsOneWidget);
+    expect(find.text('to you'), findsOneWidget);
     expect(find.text(words), findsOneWidget);
     expect(words, contains('set 1 of'));
     expect(room.cup.team(2)!.computer, isTrue);
     expect(find.byType(Robot).hitTestable(), findsOneWidget);
     room.receive(message(6, null));
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('$name, unsold'), findsOneWidget);
+    // On the sea, and among the last sales.
+    expect(find.text('Unsold', skipOffstage: false), findsNWidgets(2));
+    expect(find.text(name), findsWidgets);
+    expect(find.text('to you'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

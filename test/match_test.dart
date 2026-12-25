@@ -15,9 +15,11 @@ import 'package:cricket/models.dart';
 import 'package:cricket/motion.dart' show Press;
 import 'package:cricket/orders.dart';
 import 'package:cricket/report.dart';
+import 'package:cricket/scorecard.dart' show FigureLine;
 import 'package:cricket/session.dart';
 import 'package:cricket/settings.dart';
 import 'package:cricket/theme.dart';
+import 'package:cricket/versus.dart' show BestOfBoth;
 import 'package:cricket/widgets.dart' show Fits, Sheet, Way;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -395,6 +397,21 @@ void main() {
         'sheet': null,
       },
     },
+    'asked': {
+      ...whole,
+      'status': 'invited',
+      'toss': null,
+      'teams': [
+        (whole['teams'] as List)[0],
+        {...(whole['teams'] as List)[1] as Json, 'squad': <String>[]},
+      ],
+      'you': {
+        'side': 1,
+        'may': ['accept', 'withdraw'],
+        'orders': <String>[],
+        'sheet': null,
+      },
+    },
     'waiting': {
       ...whole,
       'status': 'invited',
@@ -460,7 +477,7 @@ void main() {
 
   testWidgets('large enough for a thumb, labelled, and readable', (tester) async {
     final semantics = tester.ensureSemantics();
-    for (final name in ['invited', 'toss', 'teams', 'playing', 'wicket', 'timeout', 'finished']) {
+    for (final name in ['invited', 'asked', 'toss', 'teams', 'playing', 'wicket', 'timeout', 'finished']) {
       await show(tester, jsonDecode(jsonEncode(states[name])));
       await tester.pump(const Duration(seconds: 2));
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline), reason: name);
@@ -585,6 +602,102 @@ void main() {
     now += 6000;
     await tester.pump(const Duration(seconds: 6));
     expect(head(next), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final text in [1.0, 2.0]) {
+    /// The last state while both innings are known.
+    Json chase() {
+      final Json m = {...whole, ..._record().lastWhere((m) => m['type'] == 'turn' && m['play'] != null), 'type': 'match'};
+      final Json play = m['play'];
+      return copy({
+        ...m,
+        'play': {
+          ...play,
+          'cards': [(last['play']['cards'] as List).first, (play['cards'] as List).last],
+        },
+      });
+    }
+
+    final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable();
+
+    testWidgets('before the first ball it says who opens, text x$text', (tester) async {
+      final message = copy(_at(null));
+      (message['play']['cards'] as List).first.addAll({
+        'runs': 0, 'wickets': 0, 'balls': 0, 'deliveries': 0, 'bat': <Json>[], 'bowl': <Json>[], //
+      });
+      message['event'] = 0;
+      await show(tester, message, text: text);
+      for (final said in ['They bat first, 20 overs', 'Who opens', 'Faces first', 'Other end']) {
+        expect(find.text(said, skipOffstage: false), findsOneWidget, reason: said);
+      }
+      await part(tester, 'Commentary');
+      expect(find.text('Before the first ball'), findsOneWidget);
+      await part(tester, 'Scorecard');
+      expect(find.text('Batting order'), findsOneWidget);
+      expect(find.text('Bowling', skipOffstage: false), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the totals choose the innings while it is played, text x$text', (tester) async {
+      final message = chase(), cards = message['play']['cards'] as List;
+      await show(tester, message, text: text);
+      await part(tester, 'Scorecard');
+      for (final i in [0, 1]) {
+        final Json card = cards[i];
+        final total = find.bySemanticsLabel(RegExp('^${message['teams'][card['batting']]['name']}'));
+        await tester.tap(total.first);
+        await tester.pump(const Duration(seconds: 1));
+        final Json batter = (card['bat'] as List).first;
+        final row = find.byWidgetPredicate((w) => w is FigureLine && w.who == batter['player'], skipOffstage: false);
+        expect(row, findsWidgets, reason: 'innings $i');
+        expect(tester.widget<FigureLine>(row.first).figures.first, '${batter['runs']}');
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the commentary has the latest overs, and the earlier ones when asked, text x$text', (tester) async {
+      await show(tester, chase(), text: text);
+      await part(tester, 'Commentary');
+      final older = find.text('Earlier overs');
+      await tester.scrollUntilVisible(older, 400, scrollable: list.first, maxScrolls: 200);
+      await tester.ensureVisible(older);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.textContaining('Over 1,', skipOffstage: false), findsNothing);
+      await tester.tap(older);
+      await tester.pump(const Duration(seconds: 1));
+      expect(older, findsNothing);
+      await tester.scrollUntilVisible(find.textContaining('Over 1,'), 400, scrollable: list.first, maxScrolls: 200);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the best of both sides stand on the finished scorecard, text x$text', (tester) async {
+      final message = copy(states['finished']!), cards = message['play']['cards'] as List;
+      await show(tester, message, text: text);
+      await tester.scrollUntilVisible(find.text('Best of both sides'), 200, scrollable: list.first);
+      final best = tester.widget<BestOfBoth>(find.byType(BestOfBoth, skipOffstage: false)).feats!;
+      for (final Json card in cards.take(2)) {
+        final runs = [for (final b in card['bat'] as List) b['runs'] as int].reduce(max);
+        expect(best[card['batting']].first.figure, startsWith('$runs'));
+        final wickets = [for (final b in card['bowl'] as List) b['wickets'] as int].reduce(max);
+        expect(best[1 - (card['batting'] as int)].last.figure, startsWith('$wickets/'));
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('who is invited chooses a team and wears its shirt', (tester) async {
+    final (_, api) = await show(tester, copy(states['asked']!), size: const Size(390, 844));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.bySemanticsLabel('Squad 1'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('You manage Squad 1'), findsOneWidget);
+    final accept = find.text('Accept and start');
+    await tester.ensureVisible(accept);
+    await tester.pump();
+    await tester.tap(accept);
+    await tester.pump(const Duration(seconds: 3));
+    expect(api.asked.lastWhere((a) => a.$1.endsWith('/accept')).$2, {'squad': 's1'});
     await tester.pumpWidget(const SizedBox());
   });
 

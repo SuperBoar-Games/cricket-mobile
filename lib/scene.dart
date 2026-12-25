@@ -15,7 +15,7 @@ import 'motion.dart';
 import 'sections.dart';
 import 'stumps.dart';
 import 'theme.dart';
-import 'widgets.dart' show EmptyList, Nothing;
+import 'widgets.dart' show EmptyList, Loading, LoadingScene, Nothing;
 
 export 'map.dart' show largeText;
 export 'theme.dart' show Shade;
@@ -497,11 +497,18 @@ class Coast extends StatelessWidget {
   final double high;
   final List<Widget> sea, sand;
 
-  /// Goes on after the [sand] of a long page, and is built as it comes into view.
+  /// Goes on after the [sand] of a long page, and is built as it comes into view. A [Nothing] or a [Loading] at the end takes
+  /// the room that is left.
   final List<Widget> rest;
 
   @override
   Widget build(BuildContext context) {
+    final nothing = switch (this.rest.isEmpty ? this.sand.lastOrNull : this.rest.last) {
+      final Widget last when last is Nothing || last is Loading => last,
+      _ => null,
+    };
+    final sand = nothing != null && this.rest.isEmpty ? this.sand.sublist(0, this.sand.length - 1) : this.sand;
+    final rest = nothing != null && this.rest.isNotEmpty ? this.rest.sublist(0, this.rest.length - 1) : this.rest;
     final view = LayoutBuilder(
       builder: (context, box) {
         final foot = MediaQuery.paddingOf(context).bottom;
@@ -518,17 +525,17 @@ class Coast extends StatelessWidget {
                       color: Shade.sea,
                       line: 2.6,
                       child: Padding(
-                        padding: EdgeInsets.fromLTRB(12, 12, 12, sand.isEmpty ? 12 + foot : 28),
+                        padding: EdgeInsets.fromLTRB(12, 12, 12, this.sand.isEmpty ? 12 + foot : 28),
                         child: OnSea(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: sea),
                         ),
                       ),
                     ),
-                  if (sand.isNotEmpty)
+                  if (this.sand.isNotEmpty)
                     OnSand(
                       child: Shore(
                         child: Padding(
-                          padding: EdgeInsets.fromLTRB(16, 8, 16, rest.isEmpty ? 24 + foot : 0),
+                          padding: EdgeInsets.fromLTRB(16, 8, 16, rest.isEmpty && nothing == null ? 24 + foot : 0),
                           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: sand),
                         ),
                       ),
@@ -540,17 +547,25 @@ class Coast extends StatelessWidget {
               DecoratedSliver(
                 decoration: const BoxDecoration(color: Shade.sand),
                 sliver: SliverPadding(
-                  padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + foot),
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, nothing == null ? 24 + foot : 0),
                   sliver: SliverList.builder(
                     itemCount: rest.length,
                     itemBuilder: (_, i) => OnSand(child: rest[i]),
                   ),
                 ),
               ),
-            if (sand.isNotEmpty || sea.isNotEmpty)
+            if (this.sand.isNotEmpty || sea.isNotEmpty || nothing != null)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: CustomPaint(painter: _Plain(sand.isEmpty ? Shade.sea : Shade.sand, over: 1)),
+                child: CustomPaint(
+                  painter: _Plain(this.sand.isEmpty && nothing == null ? Shade.sea : Shade.sand, over: 1),
+                  child: nothing == null
+                      ? null
+                      : Padding(
+                          padding: EdgeInsets.fromLTRB(16, nothing is Loading ? 0 : 12, 16, 16 + foot),
+                          child: OnSand(child: nothing),
+                        ),
+                ),
               ),
           ],
         );
@@ -564,25 +579,44 @@ class Coast extends StatelessWidget {
 
 /// Sand that stays where it is below a strip of sky, for what scrolls by itself. What floats at the foot covers its end.
 class Beach extends StatelessWidget {
-  const Beach({super.key, this.refresh, this.color = Shade.sand, required this.child});
+  const Beach({super.key, this.refresh, this.color = Shade.sand, this.above, this.afloat = false, required this.child});
 
   /// Without it the page cannot be pulled down.
   final Future<void> Function()? refresh;
   final Color color;
+
+  /// Stands in the sky.
+  final Widget? above;
+
+  /// Below the [OpenSea] instead of the sky.
+  final bool afloat;
+
+  /// A [Loading] with a scene gets the room for it above the sand, so that the sand stays where it is when the scene comes.
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
+    final body = Padding(padding: const EdgeInsets.only(top: 6), child: child);
     final ground = Shore(
       color: color,
-      child: Padding(padding: const EdgeInsets.only(top: 6), child: child),
+      child: color == Shade.sand ? OnSand(child: body) : OnSea(child: body),
     );
-    return OpenSky(
-      child: Padding(
-        padding: const EdgeInsets.only(top: 18),
-        child: refresh == null ? ground : Pull(refresh!, child: ground),
-      ),
+    final (high, drawn) = switch (child) {
+      Loading(:final scene, :final drawn) when scene > 0 => (scene, drawn),
+      _ => (18.0, null),
+    };
+    final page = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ?above,
+        SizedBox(
+          height: high,
+          child: high < LoadingScene.least ? null : LoadingScene(high, drawn: drawn, afloat: afloat),
+        ),
+        Expanded(child: refresh == null ? ground : Pull(refresh!, child: ground)),
+      ],
     );
+    return afloat ? OpenSea(child: page) : OpenSky(high: high > 18 ? high - 20 : double.infinity, child: page);
   }
 }
 
@@ -659,6 +693,9 @@ class Wicket extends CustomPainter {
   const Wicket(this.ground, {this.down = false, this.sky = false});
   final Color ground;
   final bool down, sky;
+
+  /// The box of that height in whose middle it stands.
+  Size box(double high) => Size(high * (down ? 1.24 : 0.86), high);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1472,22 +1509,6 @@ class Disc extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// The dotted way from the [Disc] of a row, which hides its beginning, down to that of the next one.
-class Onward extends CustomPainter {
-  const Onward();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final dot = Paint()..color = Shade.onSand;
-    for (var y = 30.0; y < size.height + 6; y += 7) {
-      canvas.drawCircle(Offset(18, y), 1.4, dot);
-    }
-  }
-
-  @override
-  bool shouldRepaint(Onward old) => false;
 }
 
 /// A row that opens what there is to say about its [title].

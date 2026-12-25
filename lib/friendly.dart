@@ -17,29 +17,6 @@ import 'team_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// A squad with its shirt.
-class SquadPick extends StatelessWidget {
-  const SquadPick(this.label, this.squads, this.value, this.pick, {super.key, this.computer = false});
-  final String label;
-  final bool computer;
-  final List<Json> squads;
-  final String value;
-  final void Function(String id) pick;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.end,
-    spacing: 12,
-    children: [
-      AnimatedSwitcher(
-        duration: Motion.still ? Duration.zero : Motion.long,
-        child: Shirt(squads.firstWhere((s) => s['id'] == value)['jersey'], null, key: ValueKey(value), size: 60, computer: computer),
-      ),
-      Expanded(child: Pick<String>(value, {for (final s in squads) s['id']: s['name']}, pick, label: label)),
-    ],
-  );
-}
-
 class QuickPage extends StatelessWidget {
   const QuickPage({super.key});
 
@@ -48,6 +25,7 @@ class QuickPage extends StatelessWidget {
     title: 'Quick match',
     body: Fetch(
       '/v1/matches/squads',
+      loading: Loading('Loading the teams', const [Pale.cards], scene: MediaQuery.sizeOf(context).height < 700 ? 0 : 124),
       around: (blank) => Beach(child: blank),
       // Inside the page the height of the keyboard is gone.
       (_, answer, _) => _New((answer['squads'] as List).cast(), typing: MediaQuery.viewInsetsOf(context).bottom > 0),
@@ -181,7 +159,7 @@ class _NewState extends State<_New> {
           ],
           _Whose(own['name'], _person ? null : rival['name'], _forRival && !_person, (rival) => setState(() => _forRival = rival)),
           const SizedBox(height: 8),
-          _Shirts(widget.squads, _forRival && !_person ? _rival : _own, _pick),
+          SquadShirts(widget.squads, _forRival && !_person ? _rival : _own, _pick),
           gap,
           _Pitches(_pitch, (p) => setState(() => _pitch = p)),
         ],
@@ -268,8 +246,8 @@ class _Whose extends StatelessWidget {
 }
 
 /// All squads with their names, four in a row.
-class _Shirts extends StatelessWidget {
-  const _Shirts(this.squads, this.value, this.pick);
+class SquadShirts extends StatelessWidget {
+  const SquadShirts(this.squads, this.value, this.pick, {super.key});
   final String value;
   final List<Json> squads;
   final void Function(String id) pick;
@@ -312,44 +290,62 @@ class _Pitches extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4);
-    Widget picture(String pitch, String name) {
-      final ink = pitch == value ? Shade.cream : Shade.dark;
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 6,
-        children: [
-          DecoratedBox(
-            decoration: const BoxDecoration(color: Shade.sand, borderRadius: BorderRadius.all(Radius.circular(8))),
-            child: SizedBox.square(
-              dimension: 38,
-              child: Center(
-                child: pitch.isEmpty
-                    ? Text(
-                        '?',
-                        textScaler: TextScaler.noScaling,
-                        style: big(26, color: Shade.dark),
-                      )
-                    : CustomPaint(size: const Size.square(30), painter: PitchMark(pitch)),
-              ),
+    const cards = [
+      ('', 'Left to chance', 'Seen at the toss'),
+      ('sporting', 'Sporting', 'Fair to both'),
+      ('flat', 'Flat', 'Good for batters'),
+      ('green', 'Green', 'Helps pace'),
+      ('dry', 'Crumbling', 'Helps spin'),
+    ];
+    Widget card(String pitch, String name, String text) {
+      final on = pitch == value;
+      return _Card(
+        'Pitch: $name. $text',
+        on,
+        () => pick(pitch),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(2, 6, 2, 6),
+          // The chosen one stands above in the letters one has chosen.
+          child: MediaQuery.withNoTextScaling(
+            child: Column(
+              children: [
+                DecoratedBox(
+                  decoration: const BoxDecoration(color: Shade.sand, borderRadius: BorderRadius.all(Radius.circular(8))),
+                  child: SizedBox.square(
+                    dimension: 36,
+                    child: Center(
+                      child: pitch.isEmpty
+                          ? Text('?', style: big(25, color: Shade.dark))
+                          : CustomPaint(size: const Size.square(28), painter: PitchMark(pitch)),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                // The longest is one word, which must not break on a narrow phone.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    name.replaceFirst(' to ', ' to\n'),
+                    textAlign: TextAlign.center,
+                    style: bold.copyWith(fontSize: 12, height: 1.15, color: on ? Shade.cream : Shade.dark),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  text,
+                  textAlign: TextAlign.center,
+                  style: sandText.copyWith(fontSize: 12, height: 1.15, color: on ? Shade.onSea : Shade.onSand),
+                ),
+              ],
             ),
           ),
-          Text(
-            name,
-            textScaler: scaler,
-            style: bold.copyWith(fontSize: 14, color: ink),
-          ),
-        ],
+        ),
       );
     }
 
-    final cards = [
-      ('', 'Left to chance', 'Any'),
-      for (final MapEntry(:key, value: (name, _)) in pitches.entries) (key, name, name.split(' ').first),
-    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 5,
+      spacing: 6,
       children: [
         ExcludeSemantics(
           child: Text.rich(
@@ -365,28 +361,7 @@ class _Pitches extends StatelessWidget {
             ),
           ),
         ),
-        SizedBox(
-          height: 52,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            itemCount: cards.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 6),
-            itemBuilder: (_, i) {
-              final (key, name, short) = cards[i];
-              return _Card(
-                'Pitch: $name',
-                key == value,
-                () => pick(key),
-                SizedBox(
-                  width: 64 + scaler.scale(66),
-                  child: Center(child: picture(key, short)),
-                ),
-              );
-            },
-          ),
-        ),
-        Text(pitches[value]?.$2 ?? 'Any of the four, drawn when the match begins.', style: sandText.copyWith(fontSize: 14)),
+        Grid(columns: cards.length, gap: 5, children: [for (final (pitch, name, text) in cards) card(pitch, name, text)]),
       ],
     );
   }
@@ -409,20 +384,7 @@ class _YourTeam extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: [
-        // The page above needs the room when the letters are large.
-        MediaQuery.withClampedTextScaling(
-          maxScaleFactor: 1.3,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(changed ? 'Changed by you' : 'Your usual eleven', style: big(20, color: Shade.cream)),
-                Text('Captain ${who('captain')}, keeper ${who('keeper')}', style: seaText.copyWith(fontSize: 14)),
-              ],
-            ),
-          ),
-        ),
+        FootWords(changed ? 'Changed by you' : 'Your usual eleven', 'Captain ${who('captain')}, keeper ${who('keeper')}'),
         Abreast([
           FilledButton(
             style: Around.of(context).second,
@@ -434,6 +396,29 @@ class _YourTeam extends StatelessWidget {
       ],
     );
   }
+}
+
+/// What the buttons below it are about, in the bar at the foot.
+class FootWords extends StatelessWidget {
+  const FootWords(this.title, this.text, {super.key});
+  final String title, text;
+
+  @override
+  Widget build(BuildContext context) =>
+      // The page above needs the room when the letters are large.
+      MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.3,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: big(20, color: Shade.cream)),
+              Text(text, style: seaText.copyWith(fontSize: 14)),
+            ],
+          ),
+        ),
+      );
 }
 
 /// The two shirts on the shore, and between them the pitch once it is chosen.

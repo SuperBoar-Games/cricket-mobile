@@ -339,7 +339,8 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
     if (sheet == null) {
       return ScenePage(
         title: 'Your team',
-        body: Beach(child: _error == null ? const Blank.loading() : Blank(_error!, retry: _begin)),
+        about: 'Against ${widget.rival}',
+        body: Beach(child: _error == null ? const Loading('Loading your team', [Pale.list], scene: 72) : Blank(_error!, retry: _begin)),
       );
     }
     return PlanPage(

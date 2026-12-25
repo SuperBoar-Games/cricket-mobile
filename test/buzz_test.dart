@@ -225,6 +225,28 @@ void main() {
     }
   }
 
+  testWidgets('with rivalries off their page turns them on again, or leads to the newsroom', (tester) async {
+    var muted = true;
+    final api = FakeApi({
+      'GET /v1/cups/1/buzz': (_) => _buzz(more: {'muted': muted}),
+      'PUT /v1/cups/1/buzz/mute': (body) => muted = body!['muted'],
+    });
+    final r = await show(tester, api);
+    await tab(tester, 'Rivalries');
+    await tester.ensureVisible(find.text('Read the newsroom'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Read the newsroom'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rivalries are off').hitTestable(), findsNothing);
+    await tab(tester, 'Rivalries');
+    await tester.tap(find.text('Turn them on'));
+    await tester.pumpAndSettle();
+    expect(muted, isFalse);
+    expect(find.text('Rivalries are off'), findsNothing);
+    expect(find.textContaining('Fierce rivalry'), findsWidgets);
+    await end(tester, r);
+  });
+
   testWidgets('a page keeps its place while another is read', (tester) async {
     final r = await show(tester, answering(_buzz()));
     await tester.drag(list(), const Offset(0, -700));

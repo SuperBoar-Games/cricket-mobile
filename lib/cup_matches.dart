@@ -224,8 +224,24 @@ class RoundCard extends StatelessWidget {
 /// The shirts on their line between two bats, under the sky of the hour, and on the dark below it what there is to know and
 /// to do.
 class StageCard extends StatelessWidget {
-  const StageCard(this.shirts, this.night, this.rows, {super.key, this.signs = const [], this.onTap, this.bare = false});
-  final List<(String, String)> shirts;
+  const StageCard(
+    this.shirts,
+    this.night,
+    this.rows, {
+    super.key,
+    this.signs = const [],
+    this.onTap,
+    this.bare = false,
+    this.size = 1,
+    this.wicket,
+  });
+  final List<(String, String?)> shirts;
+
+  /// Of the drawing, for a card that shares the first screen with a list.
+  final double size;
+
+  /// Where there are no shirts to hang on a line: the stumps alone, [Wicket.down] or not.
+  final Wicket? wicket;
 
   /// [bare] is for a sheet, which is as dark as the card: there the picture is round by itself.
   final bool night, bare;
@@ -243,7 +259,7 @@ class StageCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const round = BorderRadius.all(Radius.circular(18));
-    final picture = LayoutBuilder(builder: (_, box) => _scene(unitOf(box.maxWidth, 1.15)));
+    final picture = LayoutBuilder(builder: (_, box) => _scene(unitOf(box.maxWidth, 1.15) * size));
     final card = ClipRRect(
       borderRadius: round,
       child: ColoredBox(
@@ -280,48 +296,53 @@ class StageCard extends StatelessWidget {
       child: RepaintBoundary(
         child: CustomPaint(
           painter: _Ground(night, u),
-          child: OverflowBox(
-            alignment: Alignment.bottomCenter,
-            minHeight: _high * u,
-            maxHeight: _high * u,
-            minWidth: size.width,
-            maxWidth: size.width,
-            child: Stack(
-              children: [
-                CustomPaint(
-                  size: size,
-                  painter: Bats(rope: night ? Shade.cream : Shade.dark, shade: const Color(0x40502c1c)),
-                ),
-                for (final (i, (jersey, emblem)) in shirts.indexed)
-                  Positioned(
-                    left: middle(i) - wide / 2,
-                    top: (two ? 66 : 70) * u,
-                    child: ExcludeSemantics(
-                      child: Transform.rotate(
-                        alignment: Alignment.topCenter,
-                        angle: two ? (i == 0 ? 0.07 : -0.07) : 0,
-                        child: Shirt(jersey, emblem, size: wide * 310 / 272),
+          child: wicket != null
+              ? Align(
+                  alignment: const Alignment(0, 0.72),
+                  child: CustomPaint(size: wicket!.box(162.5 * u), painter: wicket),
+                )
+              : OverflowBox(
+                  alignment: Alignment.bottomCenter,
+                  minHeight: _high * u,
+                  maxHeight: _high * u,
+                  minWidth: size.width,
+                  maxWidth: size.width,
+                  child: Stack(
+                    children: [
+                      CustomPaint(
+                        size: size,
+                        painter: Bats(rope: night ? Shade.cream : Shade.dark, shade: const Color(0x40502c1c)),
                       ),
-                    ),
-                  ),
-                CustomPaint(size: size, painter: Pegs(shirts.length)),
-                for (final (i, sign) in signs.indexed)
-                  if (sign != null)
-                    Positioned(
-                      left: middle(i) - room / 2,
-                      width: room,
-                      top: 214 * u,
-                      child: FractionalTranslation(
-                        translation: const Offset(0, -0.5),
-                        child: Center(
-                          heightFactor: 1,
-                          child: FittedBox(fit: BoxFit.scaleDown, child: sign),
+                      for (final (i, (jersey, emblem)) in shirts.indexed)
+                        Positioned(
+                          left: middle(i) - wide / 2,
+                          top: (two ? 66 : 70) * u,
+                          child: ExcludeSemantics(
+                            child: Transform.rotate(
+                              alignment: Alignment.topCenter,
+                              angle: two ? (i == 0 ? 0.07 : -0.07) : 0,
+                              child: Shirt(jersey, emblem, size: wide * 310 / 272),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-              ],
-            ),
-          ),
+                      CustomPaint(size: size, painter: Pegs(shirts.length)),
+                      for (final (i, sign) in signs.indexed)
+                        if (sign != null)
+                          Positioned(
+                            left: middle(i) - room / 2,
+                            width: room,
+                            top: 214 * u,
+                            child: FractionalTranslation(
+                              translation: const Offset(0, -0.5),
+                              child: Center(
+                                heightFactor: 1,
+                                child: FittedBox(fit: BoxFit.scaleDown, child: sign),
+                              ),
+                            ),
+                          ),
+                    ],
+                  ),
+                ),
         ),
       ),
     );
@@ -437,12 +458,9 @@ class _Won extends StatelessWidget {
 }
 
 class NextMatch extends StatelessWidget {
-  const NextMatch(this.room, this.fixture, {super.key, this.watch});
+  const NextMatch(this.room, this.fixture, {super.key});
   final Room room;
   final Fixture fixture;
-
-  /// Opens a match for somebody without an account.
-  final void Function(int match)? watch;
 
   @override
   Widget build(BuildContext context) {
@@ -476,7 +494,8 @@ class NextMatch extends StatelessWidget {
           [
             stageText(f),
             f.ground,
-            '${const {'flat': 'Flat', 'green': 'Green', 'dry': 'Crumbling'}[f.pitch] ?? 'Sporting'} pitch, ${f.day ? 'in daylight' : 'under lights'}',
+            '${const {'flat': 'Flat', 'green': 'Green', 'dry': 'Crumbling'}[f.pitch] ?? 'Sporting'} pitch',
+            atGround(context, f.start),
           ].join('\n'),
           textAlign: TextAlign.center,
           style: seaText,
@@ -539,14 +558,7 @@ class NextMatch extends StatelessWidget {
       ),
     );
     if (_live(f)) {
-      return button(
-        yours ? 'Go to the match' : 'Watch the match',
-        () => match == null
-            ? page()
-            : watch != null
-            ? watch!(match)
-            : openMatch(context, match),
-      );
+      return button(yours ? 'Go to the match' : 'Watch the match', () => match == null ? page() : openMatch(context, match));
     }
     if (p != null && p.can('declineMove')) {
       Future<void> answer(String a) =>

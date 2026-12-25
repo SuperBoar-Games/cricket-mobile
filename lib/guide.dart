@@ -7,31 +7,19 @@ import 'dart:ui' show ImageByteFormat, instantiateImageCodec;
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart' show Refused;
+import 'cups.dart';
 import 'frame.dart';
 import 'gullyverse.dart';
-import 'legacy.dart';
+import 'map.dart' show Island, Tap, Units;
 import 'motion.dart';
 import 'scene.dart';
 import 'session.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'world.dart' show FriendlyIsland, sampleTeams;
 
 /// Each rule has its sentences, one text below the other. The same rules as in the web's How to play.
 const _guide = <(String, List<(String, List<String>)>)>[
-  (
-    'Ways to play',
-    [
-      ('Glory', ['Your franchise climbs the divisions against other managers, with players who stay from season to season.']),
-      (
-        'Immortal',
-        ['Your franchise takes the crown of one region after the other from its legendary franchise. The Gullyverse page explains both.'],
-      ),
-      (
-        'Friendly',
-        ['A Gully Cup is one auction and one cup, with friends, other managers or computer teams. The next cup begins with a new squad.'],
-      ),
-    ],
-  ),
   (
     'A Gully Cup from start to end',
     [
@@ -204,9 +192,6 @@ class GuidePage extends StatelessWidget {
   const GuidePage({super.key});
 
   static const _pictures = <String, Widget>{
-    'Glory': Icon(Icons.flag),
-    'Immortal': Image(image: AssetImage(Crown.gold), width: 24, excludeFromSemantics: true),
-    'Friendly': Icon(Icons.groups),
     'Register': Icon(Icons.how_to_reg),
     'Auction': Art('auction'),
     'Trading': Icon(Icons.swap_horiz),
@@ -233,9 +218,8 @@ class GuidePage extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) => ScenePage(
-    title: 'How to play',
-    body: SandList('guide', [
+  Widget build(BuildContext context) {
+    final parts = [
       for (final (title, rows) in _guide)
         SandPart(title, [
           for (final (name, texts) in rows)
@@ -268,8 +252,112 @@ class GuidePage extends StatelessWidget {
               ),
             ),
         ]),
-    ]),
-  );
+    ];
+    return ScenePage(
+      title: 'How to play',
+      body: Coast('guide', refresh: null, afloat: true, scene: (_, _) => const _Lands(), sand: [parts.first], rest: parts.sublist(1)),
+    );
+  }
+}
+
+/// The three ways to play as their parts of the map, each of which leads there.
+class _Lands extends StatelessWidget {
+  const _Lands();
+
+  static const _wide = 96.0, _high = 60.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final frame = Frame.of(context);
+    void verse(int part) => frame == null ? open<void>(context, GullyversePage(part: part)).ignore() : frame.verse(part);
+    final lands = [
+      (
+        'Glory',
+        'Climb the divisions with a franchise whose players stay from season to season.',
+        const CustomPaint(size: Size(_high * 390 / 264, _high), painter: _Peak()) as Widget,
+        () => verse(0),
+      ),
+      (
+        'Immortal',
+        'Take the crown of one region after the other from its legendary franchise.',
+        SizedBox(
+          width: _wide,
+          height: _high,
+          child: Stack(
+            children: [
+              Positioned(left: 0, bottom: 0, child: Island.picture('rudrakot', 0.4)),
+              Positioned(right: 0, top: 0, child: Island.picture('mayavan', 0.46)),
+            ],
+          ),
+        ),
+        () => verse(1),
+      ),
+      (
+        'Friendly',
+        'One auction and one cup, with friends or computer teams. Every cup begins with a new squad.',
+        const Units(0.48, child: FriendlyIsland(sampleTeams)),
+        () => frame == null ? open<void>(context, const FriendlyPage()).ignore() : frame.go(Place.friendly),
+      ),
+    ];
+    final large = largeText(context);
+    Widget land(String name, String text, Widget picture) {
+      final title = Text(name, style: big(21, color: Shade.cream, height: 1.15));
+      final words = Text(text, style: seaText.copyWith(fontSize: 15, height: 1.35));
+      final row = Row(
+        spacing: 14,
+        children: [
+          RepaintBoundary(
+            child: SizedBox(
+              width: _wide,
+              child: Center(child: picture),
+            ),
+          ),
+          Expanded(
+            child: large ? title : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [title, words]),
+          ),
+          const Icon(Icons.chevron_right, color: Shade.cream),
+        ],
+      );
+      return large ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [row, words]) : row;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 26),
+      child: Column(
+        spacing: 12,
+        children: [for (final (name, text, picture, go) in lands) Tap(label: '$name. $text', onTap: go, child: land(name, text, picture))],
+      ),
+    );
+  }
+}
+
+/// The mountain of Glory with the sun beside it, in a box of 390 by 264.
+class _Peak extends CustomPainter {
+  const _Peak();
+
+  static final _rock = Path()
+    ..addPolygon(const [
+      Offset(20, 252), Offset(96, 148), Offset(128, 168), Offset(206, 8), Offset(262, 92), Offset(286, 76), Offset(384, 250), //
+    ], true);
+  static final _shade = Path()
+    ..addPolygon(const [
+      Offset(206, 8), Offset(262, 92), Offset(286, 76), Offset(384, 250), Offset(236, 252), Offset(214, 166), Offset(232, 116), //
+    ], true);
+  static final _snow = Path()
+    ..addPolygon(const [
+      Offset(206, 8), Offset(238, 56), Offset(222, 66), Offset(212, 52), Offset(200, 68), Offset(188, 50), Offset(184, 53), //
+    ], true);
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas
+    ..scale(size.width / 390)
+    ..drawCircle(const Offset(330, 70), 44, Paint()..color = Shade.sun)
+    ..drawPath(_rock, Paint()..color = const Color(0xff7a3a55))
+    ..drawPath(_shade, Paint()..color = const Color(0xff54284a))
+    ..drawPath(_snow, Paint()..color = const Color(0xfffff4e0));
+
+  @override
+  bool shouldRepaint(_Peak old) => false;
 }
 
 /// The dotted way from sign to sign. Only the sign knows where it stands beside a title of two lines, so the way goes on
@@ -397,21 +485,14 @@ class _BugPageState extends State<BugPage> {
       scene: bay(130, const Guard(down: true)),
       sand: [
         if (_done case final number?)
-          SandPart('Thank you', [
-            const SizedBox(height: 6),
-            Text('Your report was sent as number $number.', style: sandText.copyWith(fontSize: 16)),
-            const SizedBox(height: 14),
-            Give(FilledButton(onPressed: _leave, child: const Text('Done'))),
-            const SizedBox(height: 12),
-            Give(
-              FilledButton(
-                style: secondOnSand,
-                onPressed: () => setState(() => _done = null),
-                child: const Text('Report another bug', textAlign: TextAlign.center),
-              ),
-            ),
-            const SizedBox(height: 6),
-          ])
+          Nothing(
+            'Thank you',
+            'Your report was sent as number $number.',
+            trophy: true,
+            button: 'Done',
+            go: _leave,
+            second: ('Report another bug', () => setState(() => _done = null)),
+          )
         else ...[
           SandPart('What went wrong?', [
             const SizedBox(height: 6),

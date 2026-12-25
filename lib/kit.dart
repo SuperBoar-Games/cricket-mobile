@@ -1,33 +1,33 @@
 /// The jerseys, emblems and home grounds a team can choose, by the names the server knows. Made by tool/assets.py.
 library;
 
-typedef Jersey = ({String name, int base, int trim});
+typedef Jersey = ({String name, int base, int trim, int text, int cuff});
 
 const jerseys = <String, Jersey>{
-  'mantas': (name: 'Sundarban Tigers', base: 0xff0fa3a8, trim: 0xfff39a33),
-  'outlaws': (name: 'Jhansi Rebels', base: 0xffc4572b, trim: 0xff2b1a14),
-  'rhinos': (name: 'Kaziranga Rhinos', base: 0xff2f3944, trim: 0xffe9e2d0),
-  'nomads': (name: 'Jaisalmer Dunes', base: 0xfff0b62f, trim: 0xff7a1633),
-  'chariots': (name: 'Hampi Chariots', base: 0xffa3172a, trim: 0xfff3c766),
-  'stags': (name: 'Gwalior Fort Guards', base: 0xff14532d, trim: 0xfff1e6c8),
-  'langurs': (name: 'Tirupati Eagles', base: 0xffdfe8fb, trim: 0xff3b3fb6),
-  'yetis': (name: 'Spiti Yetis', base: 0xfff5f9fc, trim: 0xff2c5f86),
-  'backwaters': (name: 'Backwaters', base: 0xfff07b5f, trim: 0xff1d2733),
-  'jacaranda': (name: 'Jacaranda', base: 0xffa99bd6, trim: 0xff2e2457),
-  'mist': (name: 'Mist', base: 0xffa9c6c0, trim: 0xff2c4b45),
-  'palash': (name: 'Palash', base: 0xff2b2a3a, trim: 0xfff06a1d),
-  'grove': (name: 'Grove', base: 0xff164b4f, trim: 0xfff6d38a),
-  'pines': (name: 'Pines', base: 0xff5f7a96, trim: 0xffe9eef3),
-  'tea': (name: 'Tea', base: 0xfff6d48b, trim: 0xff2e5a2a),
-  'chinar': (name: 'Chinar', base: 0xff1d2a4a, trim: 0xffe8582a),
-  'grid': (name: 'Grid', base: 0xff240046, trim: 0xffff4d6d),
-  'neon': (name: 'Pink City', base: 0xffe23d78, trim: 0xff5e1244),
-  'aurora': (name: 'Aurora', base: 0xff071a2b, trim: 0xff7cf29a),
-  'savanna': (name: 'Savanna', base: 0xfff9d29d, trim: 0xff2b1a10),
-  'maple': (name: 'Maple', base: 0xfff2d0a4, trim: 0xff9a031e),
-  'basalt': (name: 'Basalt', base: 0xffa7b4c2, trim: 0xff1f2a33),
-  'flow': (name: 'Peacock feather', base: 0xff0d2350, trim: 0xffd9b24a),
-  'shards': (name: 'Wave', base: 0xff2a9be0, trim: 0xffffffff),
+  'mantas': (name: 'Sundarban Tigers', base: 0xff0fa3a8, trim: 0xfff39a33, text: 0xffffffff, cuff: 0xfff39a33),
+  'outlaws': (name: 'Jhansi Rebels', base: 0xffc4572b, trim: 0xff2b1a14, text: 0xfffff3e0, cuff: 0xff2b1a14),
+  'rhinos': (name: 'Kaziranga Rhinos', base: 0xff2f3944, trim: 0xffe9e2d0, text: 0xffffffff, cuff: 0xffe9e2d0),
+  'nomads': (name: 'Jaisalmer Dunes', base: 0xfff0b62f, trim: 0xff7a1633, text: 0xff7a1633, cuff: 0xff7a1633),
+  'chariots': (name: 'Hampi Chariots', base: 0xffa3172a, trim: 0xfff3c766, text: 0xffffffff, cuff: 0xfff3c766),
+  'stags': (name: 'Gwalior Fort Guards', base: 0xff14532d, trim: 0xfff1e6c8, text: 0xfff1e6c8, cuff: 0xfff1e6c8),
+  'langurs': (name: 'Tirupati Eagles', base: 0xffdfe8fb, trim: 0xff3b3fb6, text: 0xff2a2d8f, cuff: 0xff3b3fb6),
+  'yetis': (name: 'Spiti Yetis', base: 0xfff5f9fc, trim: 0xff2c5f86, text: 0xff1d4462, cuff: 0xffd63c3c),
+  'backwaters': (name: 'Backwaters', base: 0xfff07b5f, trim: 0xff1d2733, text: 0xffffffff, cuff: 0xff1d2733),
+  'jacaranda': (name: 'Jacaranda', base: 0xffa99bd6, trim: 0xff2e2457, text: 0xff2e2457, cuff: 0xff2e2457),
+  'mist': (name: 'Mist', base: 0xffa9c6c0, trim: 0xff2c4b45, text: 0xff24403a, cuff: 0xff2c4b45),
+  'palash': (name: 'Palash', base: 0xff2b2a3a, trim: 0xfff06a1d, text: 0xfff8d3b0, cuff: 0xfff06a1d),
+  'grove': (name: 'Grove', base: 0xff164b4f, trim: 0xfff6d38a, text: 0xfff6efe0, cuff: 0xfff6d38a),
+  'pines': (name: 'Pines', base: 0xff5f7a96, trim: 0xffe9eef3, text: 0xffffffff, cuff: 0xffe9eef3),
+  'tea': (name: 'Tea', base: 0xfff6d48b, trim: 0xff2e5a2a, text: 0xff2e5a2a, cuff: 0xff2e5a2a),
+  'chinar': (name: 'Chinar', base: 0xff1d2a4a, trim: 0xffe8582a, text: 0xffffffff, cuff: 0xffe8582a),
+  'grid': (name: 'Grid', base: 0xff240046, trim: 0xffff4d6d, text: 0xffffffff, cuff: 0xffff4d6d),
+  'neon': (name: 'Pink City', base: 0xffe23d78, trim: 0xff5e1244, text: 0xffffffff, cuff: 0xffffc46b),
+  'aurora': (name: 'Aurora', base: 0xff071a2b, trim: 0xff7cf29a, text: 0xffffffff, cuff: 0xff7cf29a),
+  'savanna': (name: 'Savanna', base: 0xfff9d29d, trim: 0xff2b1a10, text: 0xff2b1a10, cuff: 0xff2b1a10),
+  'maple': (name: 'Maple', base: 0xfff2d0a4, trim: 0xff9a031e, text: 0xff9a031e, cuff: 0xff003d5b),
+  'basalt': (name: 'Basalt', base: 0xffa7b4c2, trim: 0xff1f2a33, text: 0xff1f2a33, cuff: 0xfff2f4f3),
+  'flow': (name: 'Peacock feather', base: 0xff0d2350, trim: 0xffd9b24a, text: 0xffffffff, cuff: 0xffd9b24a),
+  'shards': (name: 'Wave', base: 0xff2a9be0, trim: 0xffffffff, text: 0xffffffff, cuff: 0xffffffff),
 };
 
 /// Each emblem with the colour of its disc.

@@ -231,6 +231,9 @@ extension type const Fixture(Json j) implements Object {
   String get stage => j['stage'];
   int get round => j['round'];
   bool get day => j['slot'] == 'day';
+
+  /// The hour of the first ball at the ground, which the time the managers agree on does not change.
+  double get start => day ? 15.5 : 19.5;
   int get home => j['home'];
   int get away => j['away'];
   int get host => j['host'];
@@ -305,7 +308,7 @@ extension type const Preparation(Json j) implements Object {
 
 extension type const Condition(Json j) implements Object {
   int get team => j['team'];
-  String get morale => j['morale']['text'];
+  num get morale => j['morale']['rating'];
   List<String> get lifts => _list(j['lifts']);
   List<Fitness> get players => _list(j['players']);
 }
@@ -316,6 +319,9 @@ extension type const Fitness(Json j) implements Object {
   String get band => j['band']['name'];
   String get form => j['form'];
   String? get injury => j['injury']?['text'];
+
+  /// Can be picked.
+  bool get plays => j['plays'] ?? injury == null;
   num get batting => j['batting'];
   num get bowling => j['bowling'];
 
@@ -494,8 +500,29 @@ extension type const Message(Json j) implements Object {
   int get id => j['id'];
   String get title => j['title'];
   String get body => j['body'];
-  int? get cup => j['data']?['cup'];
-  int? get match => j['data']?['match'];
+  String get kind => j['kind'] ?? '';
+  int? get cup => _about('cup');
+  int? get match => _about('match');
+  int? get fixture => _about('fixture');
+
+  /// A match without a cup comes with a 0 for it.
+  int? _about(String what) => switch (j['data']?[what]) {
+    final int id when id > 0 => id,
+    _ => null,
+  };
+
+  /// The team on the other side of the match, or who wrote or wants something.
+  String? get rival => j['data']?['rival'];
+  String? get who => j['data']?['who'];
+  String? get jersey => j['data']?['jersey'];
+  bool? get won => j['data']?['won'];
+
+  /// The two teams of a trade, where the message names them.
+  String? get team => j['data']?['team'];
+  String? get otherTeam => j['data']?['otherTeam'];
+
+  /// Opens a private cup.
+  String? get code => j['data']?['code'];
 
   /// The moment that [body] names in UTC.
   DateTime? get named => _time(j['data']?['at']);
@@ -550,6 +577,14 @@ extension type const MyFixture(Json j) implements Object {
     String of(Json s) => total(s['runs'], s['wickets'], s['balls'], s['allOut']);
     return score == null ? null : (you: of(score['you']), them: of(score['them']));
   }
+
+  /// The same without the overs.
+  ({String you, String them})? get totals => switch (score) {
+    null => null,
+    (:final you, :final them) => (you: you.split(' ').first, them: them.split(' ').first),
+  };
+
+  bool get home => j['home'] ?? false;
 }
 
 /// How good a squad is next to the others of its cup, and to usual ones.

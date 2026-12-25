@@ -7,7 +7,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'frame.dart';
-import 'scene.dart' show Shade, nameGround;
+import 'scene.dart' show Shade, largeText, nameGround;
 import 'theme.dart';
 
 class Sections extends StatelessWidget {
@@ -65,13 +65,15 @@ class _KeptState extends State<Kept> with AutomaticKeepAliveClientMixin {
 
 /// How [names] in one row share its [room], with [beside] free on both sides of each: every name as wide as the others, or
 /// wider where it needs that. All letters have one size, less than wanted if they must. Before they get smaller than without
-/// large text, a row that [moves] rather gets wider than its room. When all are [alike] no name is wider than another.
+/// large text, or than [least] of that, a row that [moves] rather gets wider than its room. When all are [alike] no name is
+/// wider than another.
 ({List<double> widths, TextScaler scaler}) shareRow(
   BuildContext context,
   List<String> names,
   TextStyle style,
   double room, {
   double beside = 8,
+  double least = 1,
   bool moves = true,
   bool alike = false,
 }) {
@@ -89,7 +91,7 @@ class _KeptState extends State<Kept> with AutomaticKeepAliveClientMixin {
   // A row that is wider by a rounding error could be moved.
   final space = room - 0.01, most = alike ? lengths.reduce(max) * names.length : sum(lengths);
   final fit = min(wanted, wanted * (space - 2 * beside * names.length) / most);
-  if (moves && fit < min(1, wanted)) return (widths: [for (final l in lengths) l + 28], scaler: scaler);
+  if (moves && fit < min(least, wanted)) return (widths: [for (final l in lengths) l + 28], scaler: scaler);
   final needs = [for (final l in lengths) l * fit / wanted + 2 * beside];
   var even = space / names.length;
   for (final _ in names) {
@@ -123,7 +125,16 @@ class NameBar extends StatelessWidget {
       height: height + _marker,
       child: LayoutBuilder(
         builder: (context, box) {
-          final (:widths, :scaler) = shareRow(context, names, Theme.of(context).tabBarTheme.labelStyle!, box.maxWidth);
+          // Six stand closer together. In large text they move all the same.
+          final close = names.length > 5 && !largeText(context);
+          final (:widths, :scaler) = shareRow(
+            context,
+            names,
+            Theme.of(context).tabBarTheme.labelStyle!,
+            box.maxWidth,
+            beside: close ? 4 : 8,
+            least: close ? 0.85 : 1,
+          );
           return TabBar(
             controller: controller,
             indicatorWeight: _marker,

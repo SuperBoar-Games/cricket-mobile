@@ -29,6 +29,8 @@ class BuzzPage extends StatefulWidget {
 }
 
 class _BuzzPageState extends State<BuzzPage> {
+  static const _loading = Loading('Loading Gully Buzz', [Pale.match, Pale.list]);
+
   /// What was chosen, opened or typed: a new answer of the server, another part of the page or scrolling leaves it as it is.
   final _kept = <String, Object?>{};
   late final _parts = {'Newsroom': _news, 'Rivalries': _rivalries, 'Press room': _press, 'Legacy': _legacy};
@@ -45,19 +47,20 @@ class _BuzzPageState extends State<BuzzPage> {
       Widget page(Widget Function(String name) part) =>
           ScenePage.parts({for (final name in _parts.keys) name: part(name)}, title: 'Gully Buzz');
       if (!room.loaded) {
-        final blank = room.error == null
-            ? const Blank.loading()
-            : Blank.failed(room.error!, gone: room.gone, again: () => room.link.catchUp(room));
+        final blank = room.error == null ? _loading : Blank.failed(room.error!, gone: room.gone, again: () => room.link.catchUp(room));
         return page((_) => Beach(child: blank));
       }
-      return Fetch('/v1/cups/${room.id}/buzz', version: room.news.value, around: (blank) => page((_) => Beach(child: blank)), (
-        context,
-        answer,
-        again,
-      ) {
-        final v = BuzzView(room, answer, again, _kept, _keep);
-        return page((name) => SandList(name, _parts[name]!(context, v), refresh: again));
-      });
+      return Fetch(
+        '/v1/cups/${room.id}/buzz',
+        version: room.news.value,
+        loading: _loading,
+        around: (blank) => page((_) => Beach(child: blank)),
+        (context, answer, again) {
+          final v = BuzzView(room, answer, again, _kept, _keep);
+          // Below the page, so that a part can lead to another one.
+          return page((name) => Builder(builder: (context) => SandList(name, _parts[name]!(context, v), refresh: again)));
+        },
+      );
     },
   );
 }
@@ -624,26 +627,30 @@ List<Widget> _rivalries(BuildContext context, BuzzView v) {
   final of = teams.any((t) => t.id == asked) ? asked : teams.firstOrNull?.id;
   final rivals = [...all.where((r) => has(r, of))]..sort((a, b) => (b['intensity'] as int).compareTo(a['intensity']));
   final want = v.kept<bool?>('banter', null);
+  Future<void> turn(bool on) async {
+    v.keep('banter', on);
+    await attempt(context, () => v.write('PUT', 'mute', {'muted': !on}));
+    v.keep('banter', null);
+  }
+
   return [
     SandCard([
       SandSwitch(
         'Rivalries and banter',
         want ?? !v.muted,
-        want != null
-            ? null
-            : (on) async {
-                v.keep('banter', on);
-                await attempt(context, () => v.write('PUT', 'mute', {'muted': !on}));
-                v.keep('banter', null);
-              },
+        want != null ? null : turn,
         about: 'Rivals, and what managers and fans say',
         last: true,
       ),
     ]),
     if (v.muted)
-      const Nothing(
+      Nothing(
         'Rivalries are off',
-        'You see no rivalries, and nothing of what managers and fans say. The switch above brings them back.',
+        'You see no rivalries, and nothing of what managers and fans say.',
+        broken: true,
+        button: 'Turn them on',
+        go: want != null ? null : () => turn(true),
+        second: ('Read the newsroom', () => DefaultTabController.of(context).animateTo(0)),
       )
     else if (lead == null)
       const Nothing('No rivals yet', 'Rivalries begin when two managers bid for the same player, and grow with every match.')

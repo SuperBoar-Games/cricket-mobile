@@ -1,14 +1,17 @@
-/// What stays of a franchise: its trophies, its chronicle, the records, and its place among the others.
+/// What stays of a franchise: its trophies, the records, and its place among the others.
 library;
 
+import 'dart:math';
+
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
+import 'chronicle.dart';
 import 'cup.dart';
 import 'frame.dart';
 import 'gullyverse.dart';
 import 'models.dart';
 import 'motion.dart';
-import 'pages.dart';
 import 'scene.dart';
 import 'session.dart';
 import 'statistics.dart';
@@ -41,66 +44,279 @@ String placeText(int rank) => switch (rank) {
   _ => '${rank}th',
 };
 
-/// "today" or "14 Dec 2026", in a sentence.
-String _day(BuildContext context, DateTime at) => dayText(context, at).replaceFirstMapped(RegExp('^(To|Yes)'), (m) => m[0]!.toLowerCase());
-
-/// On the sand: the titles, the crowns and every tournament played, and the way to the rest.
+/// On the sand: what was won on boards, the places reached over the years, and the way to the rest.
 List<Widget> legacy(BuildContext context, Verse v) {
-  final f = v.career.franchise!, all = v.career.tournaments, taken = [...v.world.regions.where((r) => v.career.crowns.contains(r.id))];
-  final won = [...all.where((t) => t.champion)], over = [...all.where((t) => t.finishedAt != null || t.status == 'closed')];
-  SandRow way(String title, Widget page, {bool last = false}) => SandRow(title, onTap: () => open<void>(context, page), last: last);
+  final placed = [...v.career.tournaments.reversed.where((t) => t.finishedAt != null && t.status != 'closed' && t.rank != null)];
+  final frame = Frame.of(context);
+  SandRow way(String title, IconData sign, Widget page, {bool last = false}) =>
+      SandRow(title, lead: Disc(Icon(sign)), onTap: () => open<void>(context, page), last: last);
   return [
-    SandPart('Titles', aside: won.isEmpty ? null : Text('${won.length}'), [
-      if (won.isEmpty) const SandLine(last: true, child: Text('No title won yet.', style: sandText)),
-      for (final t in won)
-        SandRow(
-          v.world.region(t.region)?.crown ?? 'Champions',
-          about: [
-            '${t.name}${t.difficulty == null ? '' : ', ${levels[t.difficulty]!.toLowerCase()}'}',
-            'Won ${t.won} of ${count(t.played, 'match', 'matches')}, ${_day(context, t.finishedAt!)}',
-            if (t.best != null) 'Best player: ${t.best}',
-          ].join('\n'),
-          lead: Shirt(f.jersey, f.emblem, size: 56),
-          onTap: () => v.open(t.cup),
-          last: t == won.last,
-        ),
+    const SizedBox(height: 14),
+    _Shelf(v),
+    if (placed.isNotEmpty) _Places(placed, v.open),
+    const SizedBox(height: 16),
+    SandCard([
+      way('Chronicle', Icons.menu_book, ChroniclePage(verse: v)),
+      way('News', Icons.article, const NewsPage()),
+      way('Rivals', Icons.swap_horiz, const RivalsPage()),
+      way('Records', Icons.star, RecordsPage(v.world)),
+      way('Hall of fame', Icons.emoji_events, HallOfFamePage(v.world), last: true),
     ]),
-    SandPart('Your story', [
-      way('Chronicle', const ChroniclePage()),
-      way('News', const NewsPage()),
-      way('Rivals', const RivalsPage(), last: true),
-    ]),
-    SandPart('The Gullyverse', [way('Hall of fame', HallOfFamePage(v.world)), way('Records', RecordsPage(v.world), last: true)]),
-    if (taken.isNotEmpty)
-      SandPart('Crowns', aside: Text('${taken.length} of ${v.world.regions.length}'), [
-        for (final r in taken) SandRow(r.crown, about: r.name, lead: const Crown(true, size: 36), last: r == taken.last),
-      ]),
-    if (over.isNotEmpty)
-      SandPart('Tournaments', aside: Text('${over.length}'), [
-        for (final t in over)
-          SandRow(
-            t.name,
-            onTap: () => v.open(t.cup),
-            about: t.status == 'closed'
-                ? 'Cancelled'
-                : [
-                    if (t.difficulty != null) levels[t.difficulty]! else 'Season ${t.cycle}',
-                    'won ${t.won} of ${t.played}',
-                    if (t.nextDivision case final next? when next != t.division) next < t.division! ? 'went up' : 'went down',
-                  ].join(', '),
-            end: t.rank == null ? null : Text(placeText(t.rank!), style: big(20)),
-            last: t == over.last,
-          ),
-      ]),
+    if (placed.isEmpty) ...[
+      const SizedBox(height: 16),
+      Nothing(
+        'No tournament finished yet',
+        'Your place in each of them is kept here.',
+        trophy: true,
+        button: frame == null ? null : 'To Glory',
+        go: frame == null ? null : () => frame.verse(0),
+      ),
+    ],
   ];
+}
+
+/// The crowns of the regions, those to come in outline, and the cups of the titles in Glory.
+class _Shelf extends StatelessWidget {
+  const _Shelf(this.verse);
+  final Verse verse;
+
+  @override
+  Widget build(BuildContext context) {
+    final regions = verse.world.regions, crowns = verse.career.crowns, large = largeText(context);
+    final cups = [
+      ...verse.career.tournaments.where((t) => t.champion && const {'division', 'champions'}.contains(t.kind)),
+    ];
+    Widget board(String title, String? aside, List<Widget> prizes) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(title, style: big(21, color: Shade.cream)),
+              ),
+            ),
+            if (aside != null) Text(aside, style: seaText),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Grid(columns: large ? 2 : 4, children: prizes),
+      ],
+    );
+    Widget prize(Widget picture, String name, String about, {VoidCallback? onTap}) => MergeSemantics(
+      child: Semantics(
+        button: onTap != null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Column(
+            children: [
+              SizedBox(height: 52, child: Center(child: picture)),
+              const SizedBox(height: 4),
+              Text(
+                name,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 13, height: 1.2, fontWeight: FontWeight.w600, color: Shade.cream),
+              ),
+              Text(about, textAlign: TextAlign.center, style: seaText.copyWith(fontSize: 12.5, height: 1.25)),
+            ],
+          ),
+        ),
+      ),
+    );
+    Widget cup(bool won) => ExcludeSemantics(
+      child: CustomPaint(
+        size: const Size(78, 50.7),
+        painter: Trophy.gold(won: won),
+      ),
+    );
+    return RepaintBoundary(
+      child: Night(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 18,
+          children: [
+            board('Crowns', '${crowns.length} of ${regions.length}', [
+              for (final r in regions) prize(Crown(crowns.contains(r.id), size: 54), r.crown, r.name),
+            ]),
+            board('Trophies', cups.isEmpty ? null : '${cups.length}', [
+              if (cups.isEmpty) prize(cup(false), 'None yet', 'Win your division'),
+              for (final t in cups)
+                prize(
+                  cup(true),
+                  t.kind == 'champions' ? 'Champions League' : 'Division ${t.division}',
+                  'Season ${t.cycle}',
+                  onTap: () => verse.open(t.cup),
+                ),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One stop for each tournament, the higher the better its place: as many as fit, the latest at the right, and the earlier
+/// ones by a button.
+class _Places extends StatefulWidget {
+  const _Places(this.all, this.open);
+
+  /// The earliest first.
+  final List<Tournament> all;
+  final void Function(int cup) open;
+
+  @override
+  State<_Places> createState() => _PlacesState();
+}
+
+class _PlacesState extends State<_Places> {
+  /// How many later ones are out of sight.
+  int _later = 0;
+
+  /// The lowest place the line has room for, as many as a group has teams.
+  static const _least = 8, _high = 92.0, _stop = 42.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final all = widget.all, large = largeText(context);
+      final fit = min(all.length, max(1, (box.maxWidth - 2 * SandCard.margin) ~/ (large ? 144 : 100)));
+      final later = min(_later, all.length - fit), first = all.length - fit - later;
+      final lowest = all.fold(_least, (n, t) => max(n, t.rank!));
+      double down(Tournament t) => _stop / 2 + (_high - _stop) * (t.rank! - 1) / (lowest - 1);
+      final shown = all.sublist(first, first + fit);
+      Widget turn(String name, IconData sign, int? to) => IconButton(
+        style: IconButton.styleFrom(
+          backgroundColor: Shade.dark,
+          foregroundColor: Shade.cream,
+          disabledBackgroundColor: const Color(0x292f2531),
+          disabledForegroundColor: Shade.onSand,
+          fixedSize: const Size.square(40),
+          padding: EdgeInsets.zero,
+        ),
+        tooltip: name,
+        onPressed: to == null ? null : () => setState(() => _later = to),
+        icon: Icon(sign, size: 26),
+      );
+      return SandPart(
+        'Your places',
+        aside: fit == all.length
+            ? null
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('${first + 1} to ${first + fit} of ${all.length}'),
+                  const SizedBox(width: 6),
+                  turn('Earlier tournaments', Icons.chevron_left_rounded, first == 0 ? null : later + min(fit, first)),
+                  turn('Later tournaments', Icons.chevron_right_rounded, later == 0 ? null : max(0, later - fit)),
+                ],
+              ),
+        [
+          LayoutBuilder(
+            builder: (context, room) {
+              final each = room.maxWidth / fit;
+              return CustomPaint(
+                painter: _Line([
+                  for (final (i, t) in all.indexed)
+                    if (i >= first - 1 && i <= first + fit) Offset((i - first + 0.5) * each, down(t)),
+                ]),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [for (final t in shown) SizedBox(width: each, child: _place(t, down(t) - _stop / 2))],
+                ),
+              );
+            },
+          ),
+        ],
+      );
+    },
+  );
+
+  Widget _place(Tournament t, double down) => MergeSemantics(
+    child: Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => widget.open(t.cup),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: Column(
+            children: [
+              SizedBox(
+                height: _high,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: down),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: t.champion ? Shade.gold : Shade.dark, shape: BoxShape.circle),
+                      child: SizedBox.square(
+                        dimension: _stop,
+                        child: Center(
+                          child: Text(
+                            placeText(t.rank!),
+                            textScaler: TextScaler.noScaling,
+                            style: big(17, color: t.champion ? Shade.dark : Shade.cream, height: 1),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                t.kind == 'division' ? 'Division ${t.division}' : t.name,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w600, color: Shade.dark),
+              ),
+              Text(
+                [
+                  if (t.difficulty != null) levels[t.difficulty]! else 'Season ${t.cycle}',
+                  'Won ${t.won} of ${t.played}',
+                  if (t.nextDivision case final next? when t.division != null && next != t.division)
+                    next < t.division! ? 'Went up' : 'Went down',
+                ].join('\n'),
+                textAlign: TextAlign.center,
+                style: sandText.copyWith(fontSize: 13, height: 1.3),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// From stop to stop, also to those beyond the edges.
+class _Line extends CustomPainter {
+  const _Line(this.stops);
+  final List<Offset> stops;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas
+    ..clipRect(Offset.zero & size)
+    ..drawPath(
+      Path()..addPolygon(stops, false),
+      Paint()
+        ..color = const Color(0xffa08a6c)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..strokeJoin = StrokeJoin.round,
+    );
+
+  @override
+  bool shouldRepaint(_Line old) => !listEquals(old.stops, stops);
 }
 
 // ---------- Long lists ----------
 
 /// A list the server gives in pages, the latest first. [list] names the entries, and the older ones are asked for at the end.
 class Paged extends StatelessWidget {
-  const Paged(this.path, this.list, this.parts, {super.key, this.sand = false});
+  const Paged(this.path, this.list, this.parts, {super.key, required this.loading, this.sand = false});
   final String path, list;
+  final Loading loading;
   final List<Widget> Function(BuildContext context, List<Json> pages) parts;
 
   /// Its rows lie on the sand, or else its cards on the ground of the page.
@@ -110,6 +326,7 @@ class Paged extends StatelessWidget {
   Widget build(BuildContext context) => Fetch(
     path,
     version: Visit.of(context),
+    loading: loading,
     around: sand ? (blank) => Beach(child: blank) : null,
     (context, answer, again) => _Pages(this, answer, again, key: ValueKey((answer[list] as List).firstOrNull?['id'])),
   );
@@ -161,84 +378,6 @@ class _PagesState extends State<_Pages> {
   }
 }
 
-// ---------- The chronicle ----------
-
-class ChroniclePage extends StatelessWidget {
-  const ChroniclePage({super.key});
-
-  @override
-  Widget build(BuildContext context) => ScenePage(
-    title: 'Chronicle',
-    body: Paged('/v1/gullyverse/chronicle', 'events', sand: true, (context, pages) {
-      final days = <String, List<Json>>{};
-      for (final page in pages) {
-        for (final Json e in page['events'] as List) {
-          days.putIfAbsent(dayText(context, DateTime.parse(e['at']).toLocal()), () => []).add(e);
-        }
-      }
-      return [
-        if (days.isEmpty) const Nothing('Nothing has happened yet', null),
-        for (final MapEntry(key: day, value: events) in days.entries)
-          SandPart(day, [for (final e in events) _event(context, e, last: e == events.last)]),
-      ];
-    }),
-  );
-
-  static const _marks = {
-    'founded': Icons.flag,
-    'auctionStarted': Icons.gavel,
-    'campaignStarted': Icons.sailing,
-    'championsDrawn': Icons.shuffle,
-    'matchPlayed': Icons.sports_cricket,
-    'legendBeaten': Icons.star,
-    'milestone': Icons.star,
-    'injury': Icons.healing,
-    'training': Icons.fitness_center,
-    'promoted': Icons.arrow_upward,
-    'relegated': Icons.arrow_downward,
-    'divisionWon': Icons.emoji_events,
-    'qualified': Icons.check,
-    'championsWon': Icons.emoji_events,
-    'retired': Icons.logout,
-    'cupCompleted': Icons.done_all,
-  };
-
-  static Widget _event(BuildContext context, Json e, {required bool last}) {
-    final String kind = e['kind'];
-    final large = largeText(context), time = Text(timeText(context, DateTime.parse(e['at']).toLocal()), style: sandText);
-    return CustomPaint(
-      painter: last ? null : const Onward(),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 12,
-          children: [
-            if (kind == 'crownWon' || kind == 'immortalityWon')
-              const Disc(ExcludeSemantics(child: Crown(true, size: 26)))
-            else
-              Disc(Icon(_marks[kind] ?? Icons.menu_book), won: const {'divisionWon', 'championsWon', 'legendBeaten'}.contains(kind)),
-            Expanded(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 36),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(e['detail'], style: const TextStyle(fontSize: 15, height: 1.35)),
-                    if (large) time,
-                  ],
-                ),
-              ),
-            ),
-            if (!large) Padding(padding: const EdgeInsets.only(top: 8), child: time),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 // ---------- The hall of fame ----------
 
 /// Every franchise in the server's order: the first three on rocks, and all of them in a list.
@@ -249,41 +388,57 @@ class HallOfFamePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ScenePage(
     title: 'Hall of fame',
-    body: Fetch('/v1/gullyverse/franchises', version: Visit.of(context), around: (blank) => Beach(child: blank), (context, answer, again) {
-      final all = (answer['franchises'] as List).cast<Json>(), rocks = all.isNotEmpty && !largeText(context);
-      return Coast(
-        'hall',
-        refresh: again,
-        high: rocks ? Podium.high(context) : double.infinity,
-        scene: (context, room) => rocks
-            ? Podium('hall', [
-                for (final (i, f) in all.take(3).indexed)
-                  (
-                    rank: i + 1,
-                    jersey: f['jersey'],
-                    emblem: f['emblem'],
-                    figure: 'Division ${f['division']}',
-                    name: f['name'],
-                    label: '${f['name']}, Division ${f['division']}',
-                    onTap: () => _show(context, f),
-                  ),
-              ], room.width)
-            : const SizedBox(height: 18),
-        sand: [const SizedBox(height: 8), if (all.isEmpty) const Nothing('Nobody here yet', 'The best franchises of the Gullyverse.')],
-        rest: [
-          if (all.isNotEmpty) FigureTable('', _columns, above: 0, [for (final (i, f) in all.indexed) _row(context, i + 1, f)]),
-        ],
-      );
-    }),
+    body: Fetch(
+      '/v1/gullyverse/franchises',
+      version: Visit.of(context),
+      loading: Podium.loading(context, 'Loading the hall of fame', Pale.table, above: 0),
+      around: (blank) => Beach(child: blank),
+      (context, answer, again) {
+        final all = (answer['franchises'] as List).cast<Json>(), rocks = all.isNotEmpty && !largeText(context);
+        return Coast(
+          'hall',
+          refresh: again,
+          high: rocks ? Podium.high(context) : double.infinity,
+          scene: (context, room) => rocks
+              ? Podium('hall', [
+                  for (final (i, f) in all.take(3).indexed)
+                    Best(
+                      rank: i + 1,
+                      shirt: (size) => Shirt(f['jersey'], f['emblem'], size: size),
+                      figure: count(f['won'], 'win'),
+                      name: f['name'],
+                      about: _reached(f),
+                      label: '${f['name']}, ${count(f['won'], 'win')} in Glory, ${_reached(f)}',
+                      onTap: () => _show(context, f),
+                    ),
+                ], room.width)
+              : const SizedBox(height: 18),
+          sand: [const SizedBox(height: 8), if (all.isEmpty) const Nothing('Nobody here yet', 'The best franchises of the Gullyverse.')],
+          rest: [
+            if (all.isNotEmpty) FigureTable('', _columns, above: 0, [for (final (i, f) in all.indexed) _row(context, i + 1, f)]),
+          ],
+        );
+      },
+    ),
   );
 
-  static const Columns _columns = [('Division', 58), ('Crowns', 56), ('Titles', 48)];
+  static String _reached(Json f) =>
+      ['Division ${f['division']}', if (f['championsLeagues'] > 0) count(f['championsLeagues'], 'Champions League')].join('\n');
+
+  /// In the order that decides the place. Crowns and titles only count where these are equal.
+  static const Columns _columns = [('Division', 58), ('Leagues', 56), ('Wins', 42)];
 
   Widget _row(BuildContext context, int place, Json f) => FigureRow(
     f['name'],
     _columns,
-    ['${f['division']}', '${f['crowns']}', '${f['titles']}'],
-    about: f['you'] ? 'Yours' : f['manager'],
+    ['${f['division']}', '${f['championsLeagues']}', '${f['won']}'],
+    main: 2,
+    lines: 3,
+    about: [
+      f['you'] ? 'Yours' : f['manager'],
+      if (f['crowns'] > 0) count(f['crowns'], 'crown'),
+      if (f['titles'] > 0) count(f['titles'], 'title'),
+    ].join(', '),
     lead: Ranked(place, Shirt(f['jersey'], f['emblem'], size: 40)),
     own: f['you'],
     onTap: () => _show(context, f),
@@ -356,12 +511,26 @@ class _OwnState extends State<_Own> with AutomaticKeepAliveClientMixin {
   }
 }
 
-class _Records extends StatelessWidget {
+/// The best with the bat on rocks, and below them the other records, five of each kind of tournament until all are asked for.
+class _Records extends StatefulWidget {
   const _Records(this.of, {required this.nothing, this.above});
   final String of, nothing;
   final Widget? above;
 
-  static const _figure = ('Figure', 92.0);
+  @override
+  State<_Records> createState() => _RecordsState();
+}
+
+/// Those who share a record.
+typedef _Shared = List<Json>;
+
+class _RecordsState extends State<_Records> {
+  final _whole = <String>{};
+
+  static const _figure = ('Figure', 92.0), _first = 5, _named = 3;
+
+  /// The titles of the server.
+  static const _rocks = ['Most runs (Orange Cap)', 'Highest score', 'Longest six'];
   static const _kinds = {
     'division': 'Divisions',
     'champions': 'Champions League',
@@ -371,32 +540,114 @@ class _Records extends StatelessWidget {
   static const _phases = {'qualifier': 'qualifiers', 'group': 'groups', 'quarter': 'quarterfinals', 'semi': 'semifinals', 'final': 'final'};
 
   @override
-  Widget build(BuildContext context) => Listed(key: ValueKey(of), '/v1/gullyverse/records?mode=$of', _formats, above: above);
-
-  List<Widget> _formats(BuildContext context, Json answer) {
-    final formats = (answer['formats'] as List).cast<Json>();
-    return [
-      if (formats.isEmpty) Nothing('No records yet', nothing),
-      for (final f in formats) ...[
-        FigureTable(
-          '${_kinds[f['kind']]}${f['phase'] == null ? '' : ', ${_phases[f['phase']]}'}',
-          const [_figure],
-          [
-            for (final r in (f['records'] as List).cast<Json>())
-              FigureRow(
-                r['title'],
-                const [_figure],
-                [r['text']],
-                about: [
-                  if ((r['players'] as List).isNotEmpty) (r['players'] as List).map((p) => p['name']).join(' and '),
-                  '${r['teamName']}, ${r['name']}',
-                ].join('\n'),
-                lines: 4,
-                onTap: () => open<void>(context, CupPage(CupLink(r['cup']))),
-              ),
+  Widget build(BuildContext context) {
+    final path = '/v1/gullyverse/records?mode=${widget.of}', above = widget.above;
+    final pick = above == null ? null : Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: above);
+    return Fetch(
+      key: ValueKey(path),
+      path,
+      version: Visit.of(context),
+      loading: Podium.loading(context, 'Loading the records', Pale.table),
+      around: (blank) => Beach(above: pick, child: blank),
+      (context, answer, again) {
+        final formats = [for (final Json f in answer['formats'] as List) (name: _nameOf(f), all: _share((f['records'] as List).cast()))];
+        final best = formats.isEmpty
+            ? const <_Shared>[]
+            : [for (final title in _rocks) ...formats.first.all.where((s) => s.first['title'] == title)].take(3).toList();
+        // Large words have no room on the rocks.
+        final rocks = best.isNotEmpty && !largeText(context);
+        return Coast(
+          path,
+          refresh: again,
+          high: rocks ? 12 + Podium.high(context) + (pick == null ? 0 : 56) : double.infinity,
+          scene: (context, room) => Column(
+            children: [
+              ?pick,
+              if (rocks)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Podium(path, title: '${formats.first.name}: batting', [
+                    for (final (i, s) in best.indexed) _onRock(context, i + 1, s),
+                  ], room.width),
+                )
+              else
+                const SizedBox(height: 18),
+            ],
+          ),
+          sand: [const SizedBox(height: 8), if (formats.isEmpty) Nothing('No records yet', widget.nothing)],
+          rest: [
+            for (final f in formats) ..._list(context, f.name, [...f.all.where((s) => !rocks || !best.contains(s))]),
           ],
-        ),
-      ],
-    ];
+        );
+      },
+    );
   }
+
+  static String _nameOf(Json f) => '${_kinds[f['kind']]}${f['phase'] == null ? '' : ', ${_phases[f['phase']]}'}';
+
+  static List<_Shared> _share(List<Json> records) {
+    final rows = <(Object?, Object?), _Shared>{};
+    for (final r in records) {
+      (rows[(r['title'], r['text'])] ??= []).add(r);
+    }
+    return [...rows.values];
+  }
+
+  static String _holders(Json r) => (r['players'] as List).map((p) => p['name']).join(' and ');
+
+  static Widget _shirt(Json r, double size) => Shirt(r['jersey'] ?? '', r['emblem'], size: size);
+
+  void _open(Json r) => open<void>(context, CupPage(CupLink(r['cup']))).ignore();
+
+  Best _onRock(BuildContext context, int place, _Shared same) {
+    final r = same.first, title = (r['title'] as String).replaceFirst(RegExp(r' \(.*\)$'), '');
+    final about = same.length > 1 ? 'Shared by ${same.length}' : _holders(r);
+    return Best(
+      rank: place,
+      ranked: false,
+      shirt: (size) => _shirt(r, size),
+      figure: r['text'],
+      name: title,
+      about: about,
+      label: '$title, ${r['text']}, $about',
+      onTap: () => _open(r),
+    );
+  }
+
+  List<Widget> _list(BuildContext context, String name, List<_Shared> all) => [
+    if (all.isNotEmpty)
+      FigureTable(
+        name,
+        const [_figure],
+        [
+          for (final same in _whole.contains(name) ? all : all.take(_first))
+            FigureRow(
+              '${same.first['title']}${same.length > 1 ? ', shared' : ''}',
+              const [_figure],
+              // "178 from 80 balls"
+              [(same.first['text'] as String).replaceFirstMapped(RegExp(r' from (\d+) balls?$'), (m) => ' (${m[1]})')],
+              main: 0,
+              about: same.length > 1
+                  ? '${same.take(_named).map((r) => _holders(r).isEmpty ? r['teamName'] : _holders(r)).join(', ')}'
+                        '${same.length > _named ? ' and ${same.length - _named} more' : ''}'
+                  : [
+                      if (_holders(same.first).isNotEmpty) _holders(same.first),
+                      '${same.first['teamName']}, ${same.first['name']}',
+                    ].join('\n'),
+              lines: 4,
+              lead: _shirt(same.first, 40),
+              onTap: () => _open(same.first),
+            ),
+        ],
+      ),
+    if (all.length > _first && !_whole.contains(name))
+      Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: FilledButton(
+          style: secondOnSand,
+          onPressed: () => setState(() => _whole.add(name)),
+          child: Text('All ${all.length} records', semanticsLabel: '$name: all ${all.length} records'),
+        ),
+      ),
+  ];
 }

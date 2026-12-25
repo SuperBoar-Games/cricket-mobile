@@ -183,7 +183,7 @@ class _CupsState extends State<_Cups> {
       ],
       rest: [
         if (cups == null)
-          _error == null ? const Blank.loading() : Blank(_error!, retry: _load)
+          _error == null ? const Loading.part('Loading the cups', [Pale.list]) : Nothing.failed(_error!, again: _load)
         else if (cups.isEmpty)
           find.isEmpty
               ? const Nothing('No Gully Cup yet', 'Create one, and send your friends its link.', trophy: true)

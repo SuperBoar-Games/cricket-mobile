@@ -221,10 +221,13 @@ def kit() -> None:
         "/// The jerseys, emblems and home grounds a team can choose, by the names the server knows. Made by tool/assets.py.",
         "library;",
         "",
-        "typedef Jersey = ({String name, int base, int trim});",
+        "typedef Jersey = ({String name, int base, int trim, int text, int cuff});",
         "",
         "const jerseys = <String, Jersey>{",
-        *(f"  '{i}': (name: '{j['name']}', base: {colour(j['base'])}, trim: {colour(j['trim'])})," for i, j in art["jerseys"].items()),
+        *(
+            f"  '{i}': (name: '{j['name']}', " + ", ".join(f"{k}: {colour(j[k])}" for k in ("base", "trim", "text", "cuff")) + "),"
+            for i, j in art["jerseys"].items()
+        ),
         "};",
         "",
         "/// Each emblem with the colour of its disc.",
