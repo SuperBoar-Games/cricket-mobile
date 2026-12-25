@@ -18,6 +18,9 @@ extension type const Game(Json j) implements Object {
   String get status => j['status'];
   int? get cup => j['cup'];
   int? get fixture => j['fixture'];
+
+  /// That of its fixture: league, q1, elim, q2 or final. Null in a friendly match and where the server does not say it.
+  String? get stage => j['stage'];
   List<Side> get teams => _list(j['teams']);
   Json? get day => j['day'];
   List<num> get edge => _list(day!['ground']['edge']);
@@ -55,7 +58,11 @@ extension type const Side(Json j) implements Object {
   /// Who manages it; a computer team need not have a name for that.
   String get runner => !computer ? manager ?? '' : (manager?.isEmpty ?? true ? 'Computer' : '$manager, computer');
   String get jersey => j['jersey'];
+  String? get emblem => j['emblem'];
   List<String> get squad => _list(j['squad']);
+
+  /// How its players look and move, by id.
+  Json get styles => j['styles'] ?? const <String, dynamic>{};
 }
 
 extension type const Play(Json j) implements Object {

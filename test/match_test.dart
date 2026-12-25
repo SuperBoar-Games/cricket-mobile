@@ -1270,6 +1270,15 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  test('a match says its stage, and a friendly match none', () {
+    for (final stage in ['league', 'final']) {
+      final room = MatchRoom(FakeApi(), DeadLink(), 7)..receive({...whole, 'cup': 3, 'fixture': 9, 'stage': stage});
+      expect(room.game.stage, stage);
+      room.dispose();
+    }
+    expect(Game({...whole}..remove('stage')).stage, isNull);
+  });
+
   test('players who share a surname are told apart', () {
     expect(callNames({'a': 'Orlo Fenwick', 'b': 'Dax Merrow', 'c': 'Milo Merrow', 'd': 'Tavi Thorn', 'e': 'Tomas Thorn'}).values, [
       'Fenwick',

@@ -95,6 +95,9 @@ class MatchRoom extends ChangeNotifier implements Watcher {
   /// The last event that was seen at its own time, for what is celebrated.
   final moment = ValueNotifier<Event?>(null);
 
+  /// What the server has told already of the time to come: the next event and the next stop. It must not be shown.
+  final ahead = ValueNotifier<(Event?, Json?)>((null, null));
+
   final _coming = <Event>[];
   final _held = <Json>[];
   int _known = 0, _shown = 0, _turn = -1;
@@ -132,11 +135,15 @@ class MatchRoom extends ChangeNotifier implements Watcher {
     if (m['turn'] >= _wanted) _heard = null;
     if (!loaded) {
       if (m['type'] != 'match') return;
-      _game = Game(m);
+      // Sent before the ball that led to it is over, the stop has to wait for that
+      final early = (Game(m).stopFrom?.millisecondsSinceEpoch ?? 0) > link.now;
+      _game = Game(early ? {...m, 'break': null, 'endsAt': null} : m);
       _known = _shown = game.event;
       _turn = game.turn;
       error = null;
+      if (early) _held.add(m);
       if (game.play != null) _recent().ignore();
+      _go();
       return notifyListeners();
     }
     error = null;
@@ -235,6 +242,7 @@ class MatchRoom extends ChangeNotifier implements Watcher {
       next = null;
       changed = true;
     }
+    ahead.value = (_coming.where((e) => e.at > now).firstOrNull, _held.map((m) => m['break'] as Json?).nonNulls.firstOrNull);
     if (next != null) _timer = Timer(Duration(milliseconds: max(1, next - now)), _go);
     if (changed) notifyListeners();
   }
@@ -409,6 +417,7 @@ class MatchRoom extends ChangeNotifier implements Watcher {
     film.dispose();
     shown.dispose();
     moment.dispose();
+    ahead.dispose();
     super.dispose();
   }
 }

@@ -53,6 +53,10 @@ class Match3d(private val context: Context, engine: FlutterEngine) : MethodChann
                     ball(view, numbers, (seconds + passed / pace).toFloat(), pace, (lasts - passed).toFloat())
                 }
             }
+            "soon" -> {
+                val numbers = call.arguments as FloatArray
+                order { soon(view, numbers) }
+            }
             "see" -> {
                 val sees = call.arguments as Boolean
                 order { see(view, sees) }
@@ -134,6 +138,7 @@ class Match3d(private val context: Context, engine: FlutterEngine) : MethodChann
     private external fun open(assets: AssetManager, level: Int): Long
     private external fun window(view: Long, surface: Surface?, width: Int, height: Int)
     private external fun ball(view: Long, numbers: FloatArray, seconds: Float, pace: Float, lasts: Float)
+    private external fun soon(view: Long, numbers: FloatArray)
     private external fun see(view: Long, sees: Boolean)
     private external fun close(view: Long)
 
