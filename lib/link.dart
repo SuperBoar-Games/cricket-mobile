@@ -20,8 +20,8 @@ abstract interface class Watcher {
   Json get request;
   void receive(Json message);
 
-  /// Whether the error in [message] stays. These two pass by themselves; the socket gives no status to tell by.
-  static bool lasting(Json message) => !const {'internal', 'too_many_cups'}.contains(message['error']['code']);
+  /// Whether the error in [message] stays. These pass by themselves; the socket gives no status to tell by.
+  static bool lasting(Json message) => !const {'internal', 'too_many_cups', 'try_again'}.contains(message['error']['code']);
 }
 
 class Link extends ChangeNotifier {
