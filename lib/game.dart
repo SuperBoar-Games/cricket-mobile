@@ -195,6 +195,60 @@ extension type const Event(Json j) implements Object {
   int get innings => j['innings'];
   Ball? get ball => j['ball'];
   Json? part(String name) => j[name];
+
+  /// The figures after this ball: both batters, and who bowled.
+  List<Batted> get bat => _list(j['bat']);
+  Bowled? get bowl => j['bowl'];
+
+  /// The fifty or hundred the batter reached with this ball.
+  ({int mark, int runs, int balls})? get reached {
+    final b = ball, own = bat.where((l) => l.player == b?.batter).firstOrNull;
+    if (b == null || own == null) return null;
+    final mark = const [100, 50].where((n) => own.runs >= n && own.runs - b.bat < n).firstOrNull;
+    return mark == null ? null : (mark: mark, runs: own.runs, balls: own.balls);
+  }
+
+  // The rest is added by [told].
+  String? get arrival => j['arrival'];
+  Ball? get after => j['after'];
+  Batted? get bestBat => j['bestBat'];
+  Bowled? get bestBowl => j['bestBowl'];
+}
+
+/// The events of one innings with what the commentary says besides: who comes in, how a side stands at a timeout, and who did best.
+List<Event> told(List<Event> events) {
+  final said = <Event>[], bats = <String, Batted?>{}, bowls = <String, Bowled>{};
+  Ball? last;
+  final first = events.where((e) => e.ball != null).firstOrNull?.ball;
+  final whole = first?.over == 0 && first?.number == 0;
+  for (final e in events) {
+    if (e.ball case final b?) {
+      for (final line in e.bat) {
+        if (last != null && !bats.containsKey(line.player)) {
+          said.add(Event({'number': e.number, 'innings': e.innings, 'arrival': line.player}));
+        }
+        bats[line.player] = line;
+      }
+      if (e.bowl case final line?) bowls[line.player] = line;
+      last = b;
+    }
+    // Who comes in for somebody retired is named with it.
+    if (e.part('retired') case final r?) bats.putIfAbsent(r['in'], () => null);
+    if (e.part('timeout') != null) {
+      said.add(Event({...e.j, 'after': last}));
+    } else if (e.part('inningsEnd') != null && whole) {
+      final bat = bats.values.nonNulls
+          .where((b) => b.runs > 0)
+          .fold<Batted?>(null, (a, b) => a == null || b.runs > a.runs || b.runs == a.runs && b.balls < a.balls ? b : a);
+      final bowl = bowls.values
+          .where((b) => b.wickets > 0)
+          .fold<Bowled?>(null, (a, b) => a == null || b.wickets > a.wickets || b.wickets == a.wickets && b.runs < a.runs ? b : a);
+      said.add(Event({...e.j, 'bestBat': bat, 'bestBowl': bowl}));
+    } else {
+      said.add(e);
+    }
+  }
+  return said;
 }
 
 typedef Happened = ({double x, double y, double z, double seconds});
@@ -226,6 +280,9 @@ extension type const Ball(Json j) implements Object {
   int get score => j['score'];
   int get wickets => j['wickets'];
   int get balls => j['balls'];
+
+  /// 0 when setting one.
+  int get target => j['target'] ?? 0;
   Json? get out => j['dismissal'];
   Json? get review => j['review'];
   Json get fielding => j['fielding'] ?? const <String, dynamic>{};

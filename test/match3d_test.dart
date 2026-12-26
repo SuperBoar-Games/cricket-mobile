@@ -7,10 +7,13 @@ import 'dart:math';
 
 import 'package:cricket/ball_view.dart';
 import 'package:cricket/game.dart';
+import 'package:cricket/live.dart';
+import 'package:cricket/match.dart';
 import 'package:cricket/match3d.dart';
 import 'package:cricket/match_room.dart';
 import 'package:cricket/models.dart';
 import 'package:cricket/session.dart';
+import 'package:cricket/theme.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -251,6 +254,347 @@ void main() {
     expect(room.film.value!.event.number, number, reason: 'nothing of it is shown yet');
     await tester.pumpWidget(const SizedBox());
     room.dispose();
+  });
+
+  group('from the record of a match', () {
+    final record = [
+      for (final line in const LineSplitter().convert(utf8.decode(gzip.decode(File('test/friendly.jsonl.gz').readAsBytesSync()))))
+        jsonDecode(line) as Json,
+    ];
+    Json copy(Json m) => jsonDecode(jsonEncode(m));
+    int ms(Object? time) => DateTime.parse(time as String).millisecondsSinceEpoch;
+    var now = 0;
+    final buzzed = <Object?>[], heard = <Object?>[];
+
+    setUp(() {
+      buzzed.clear();
+      heard.clear();
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(const MethodChannel('cricket/phone'), (call) async {
+        if (call.method == 'play') heard.add(call.arguments);
+        return null;
+      });
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate') buzzed.add(call.arguments);
+        return null;
+      });
+    });
+
+    Future<void> pass(WidgetTester tester, int time) async {
+      for (final end = now + time; now < end;) {
+        now += 50;
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    Session own() => session(FakeApi())
+      ..players = {
+        for (final t in record.first['teams'] as List)
+          for (final id in t['squad'] as List) id: Player(player(id, name: 'Orlo $id')),
+      };
+
+    /// The view alone, with the match up to the message [last].
+    Future<MatchRoom> alone(WidgetTester tester, int last, {bool calm = false}) async {
+      now = ms(record.first['now']);
+      final room = MatchRoom(FakeApi(), DeadLink(device: () => now), 2);
+      addTearDown(room.dispose);
+      for (final m in record.take(last + 1)) {
+        now = max(now, ms(m['now']));
+        room.receive(copy(m));
+      }
+      await tester.pumpWidget(
+        SessionScope(
+          session: own(),
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: calm),
+                child: Match3d(room, const SizedBox.expand(key: Key('flat'))),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      return room;
+    }
+
+    List<double> numbers() => (asked.lastWhere((c) => c.method == 'ball').arguments['numbers'] as List).cast<double>();
+    double seconds() => asked.lastWhere((c) => c.method == 'ball').arguments['seconds'];
+
+    /// Everybody in his place, with the wicket whole.
+    void rests() {
+      final n = numbers();
+      expect([n[4], n[5], n[6], n[7], n[73]], [0, 0, 0, 0, 0]);
+      expect(n[12], greaterThan(0));
+      expect(seconds(), greaterThanOrEqualTo(20));
+      expect(flat(), findsNothing);
+      expect(find.byType(Texture), findsOneWidget);
+    }
+
+    testWidgets('after the scene of a wicket the picture goes on, with the new batter', (tester) async {
+      final room = await alone(tester, 57);
+      await tell(tester, 0, 0);
+      await pass(tester, 300);
+      room.receive(copy(record[58]));
+      await pass(tester, 300);
+      expect(numbers()[73], 5);
+      expect(find.bySemanticsLabel('Skip the scene'), findsOneWidget);
+      await pass(tester, 12000);
+      expect(find.bySemanticsLabel('Skip the scene'), findsNothing);
+      rests();
+      final b = room.film.value!.event.ball!, crease = room.game.play!.now, rest = restOf(room.film.value!, room.game).event.ball!;
+      expect({rest.batter, rest.nonStriker}, {crease.striker, crease.nonStriker});
+      expect([rest.batter, rest.nonStriker], isNot(contains(b.out!['batter'])));
+      expect([rest.score, rest.wickets, rest.runs], [b.score, b.wickets, 0]);
+
+      room.receive(copy({...record[57], 'number': 50, 'at': DateTime.fromMillisecondsSinceEpoch(now, isUtc: true).toIso8601String()}));
+      await pass(tester, 50);
+      expect(numbers()[6], isNot(0), reason: 'the next ball is the ball itself again');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a scene that is skipped gives way to the same picture', (tester) async {
+      final room = await alone(tester, 57);
+      await tell(tester, 0, 0);
+      await pass(tester, 300);
+      room.receive(copy(record[58]));
+      await pass(tester, 300);
+      await tester.tap(find.bySemanticsLabel('Skip the scene'));
+      await tester.pump();
+      rests();
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('who comes in a break whose scene is over sees 3D at once', (tester) async {
+      final room = await alone(tester, 58);
+      now += 20000;
+      await tester.pumpWidget(const SizedBox());
+      asked.clear();
+      await tester.pumpWidget(
+        SessionScope(
+          session: own(),
+          child: MaterialApp(home: Match3d(room, const SizedBox.expand(key: Key('flat')))),
+        ),
+      );
+      expect(flat(), findsNothing);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      await tell(tester, 0, 0);
+      rests();
+      expect([
+        for (final a in asked)
+          if (a.method == 'see') a.arguments,
+      ], isNot(contains(false)));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('between two innings and after the match the picture goes on too', (tester) async {
+      for (final (last, ended) in [(175, 1), (350, 2)]) {
+        asked.clear();
+        final room = await alone(tester, last);
+        await tell(tester, 0, 0);
+        await pass(tester, 400);
+        expect(asked.where((c) => c.method == 'ball').map((c) => (c.arguments['numbers'] as List)[73]), contains(ended));
+        await pass(tester, 8000);
+        rests();
+        if (ended == 1) {
+          room.receive({
+            ...copy(record[175]),
+            'turn': room.game.turn + 1,
+            'break': {'kind': 'rain', 'from': DateTime.fromMillisecondsSinceEpoch(now, isUtc: true).toIso8601String()},
+          });
+          await pass(tester, 100);
+          expect(numbers()[12], 0, reason: 'rain has its covers, also after a scene');
+          expect(flat(), findsNothing);
+          room.receive({...copy(record[175]), 'turn': room.game.turn + 1});
+          await pass(tester, 100);
+          rests();
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('before the first ball they stand ready as soon as it is told, and nothing is told of it', (tester) async {
+      final room = await alone(tester, 0);
+      expect(flat(), findsOneWidget, reason: 'without a ball there is nobody to draw');
+      final first = {
+        ...copy(record[2]),
+        'at': DateTime.fromMillisecondsSinceEpoch(now + 3000, isUtc: true).toIso8601String(),
+        'takes': 8000,
+      };
+      room.receive(copy(record[1]));
+      await pass(tester, 100);
+      room.receive(first);
+      await tester.pump();
+      expect(flat(), findsNothing);
+      await tell(tester, 0, 0);
+      expect(room.film.value, isNull);
+      rests();
+      final told = Film(Event(first)), rest = restOf(told, room.game, before: true).event.ball!;
+      expect([rest.score, rest.wickets, rest.batter], [0, 0, told.event.ball!.batter]);
+      await pass(tester, 3100);
+      expect(room.film.value, isNotNull);
+      expect(seconds(), lessThan(1));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    test('before the first picture the ground has the colour of its hour and weather', () {
+      final ball = record.firstWhere((m) => m['ball'] != null);
+      Color bare(num start, num clock, num cloud, {bool raining = false}) => bareOf(
+        Film(Event({...copy(ball), 'clock': clock})),
+        Game({
+          'day': {
+            'start': start,
+            'forecast': {'cloud': cloud, 'raining': raining},
+          },
+        }),
+      );
+      expect(bare(15.5, 0, 0.1), isSameColorAs(const Color(0xff597434)));
+      expect(bare(15.5, 0, 0.9), isSameColorAs(const Color(0xff4b6a35)));
+      expect(bare(15.5, 0, 0.1, raining: true), isSameColorAs(const Color(0xff4b6a35)));
+      expect(bare(19.5, 0, 0.1), isSameColorAs(const Color(0xff2a5014)));
+      expect(bare(15.5, 3600 * 3.1, 0.1), isSameColorAs(const Color(0xff426224), threshold: 0.004));
+    });
+
+    testWidgets('the first picture comes up over the bare ground, and at once without animations', (tester) async {
+      double seen() =>
+          tester.widget<FadeTransition>(find.ancestor(of: find.byType(Texture), matching: find.byType(FadeTransition)).first).opacity.value;
+      final room = await alone(tester, 40);
+      final colour = bareOf(room.shown.value!, room.game);
+      Finder bare() => find.byWidgetPredicate(
+        (w) => w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).color == colour,
+      );
+      expect(bare(), findsOneWidget);
+      await tell(tester, 0, 0);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(seen(), inExclusiveRange(0.2, 0.8));
+      expect(bare(), findsOneWidget);
+      await pass(tester, 150);
+      expect(seen(), 1);
+      expect(bare(), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+
+      await alone(tester, 40, calm: true);
+      expect(bare(), findsOneWidget);
+      await tell(tester, 0, 0);
+      expect(seen(), 1);
+      expect(bare(), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the bare ground waits two seconds for the first picture, and again after the app was away', (tester) async {
+      await alone(tester, 40);
+      expect(flat(), findsNothing);
+      await pass(tester, 1500);
+      expect(flat(), findsNothing);
+      await pass(tester, 500);
+      expect(flat(), findsOneWidget);
+      await tell(tester, 0, 0);
+      expect(flat(), findsNothing);
+      for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+      expect(find.byType(Texture), findsNothing);
+      expect(flat(), findsNothing);
+      await pass(tester, 400);
+      expect(calls().where((c) => c == 'open').length, 2);
+      await tell(tester, 0, 0);
+      expect(find.byType(Texture), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('without animations the last picture of the wicket stays', (tester) async {
+      final room = await alone(tester, 57, calm: true);
+      await tell(tester, 0, 0);
+      room.receive(copy(record[58]));
+      await pass(tester, 13000);
+      expect(numbers()[73], 0);
+      expect(numbers()[6], isNot(0));
+      expect(flat(), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('behind another part of the page one view stays, still and silent, and shows the ball that is on when it is back', (
+      tester,
+    ) async {
+      scene3d = Match3d.new;
+      addTearDown(() => scene3d = null);
+      tester.view
+        ..physicalSize = const Size(780, 1688)
+        ..devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      now = ms(record.first['now']);
+      final s = Session(FakeApi(), FakeAccounts(), link: DeadLink(device: () => now))
+        ..user = User({'id': 1, 'name': 'me'})
+        ..players = own().players;
+      await tester.pumpWidget(
+        SessionScope(
+          session: s,
+          child: MaterialApp(theme: theme, home: const MatchPage(2)),
+        ),
+      );
+      final room = (s.link as DeadLink).watcher as MatchRoom;
+      Future<void> hear(int from, int to) async {
+        for (final m in record.sublist(from, to)) {
+          await pass(tester, max(0, ms(m['now']) - now));
+          room.receive(copy(m));
+        }
+        await pass(tester, 300);
+      }
+
+      Future<void> part(String name) async {
+        final there = find.descendant(of: find.byType(TabBar), matching: find.text(name));
+        await tester.ensureVisible(there);
+        await pass(tester, 400);
+        await tester.tap(there);
+        await pass(tester, 700);
+      }
+
+      // Read from the tree that the screen reader gets
+      final semantics = tester.ensureSemantics(), over = find.semantics.byLabel(RegExp(r'^Over \d+$'));
+      await hear(0, 12);
+      expect(over, findsOne);
+      await tell(tester, 0, 0);
+      expect(find.byType(Texture), findsOneWidget);
+      var from = 12;
+      for (final name in ['Scorecard', 'Shots', 'Commentary']) {
+        await part(name);
+        expect(asked.last.method, 'see');
+        expect(asked.last.arguments, isFalse);
+        final live = find.byType(LiveTab, skipOffstage: false);
+        expect(live, findsOneWidget);
+        expect(live.hitTestable(), findsNothing);
+        expect(over, findsNothing, reason: 'nor is it read out');
+        final before = asked.length;
+        buzzed.clear();
+        heard.clear();
+        await hear(from, from += 26);
+        expect(room.events.where((e) => (e.ball?.boundary ?? 0) > 0 || e.ball?.out != null), isNotEmpty);
+        expect(asked.length, before, reason: 'nothing is planned or drawn behind $name');
+        // The bar for the orders stays in sight, and with it the ticking of its last seconds
+        expect([...buzzed, ...heard.where((s) => s != 'tick')], isEmpty);
+
+        await part('Live');
+        expect(find.byType(Texture), findsOneWidget);
+        final back = asked.sublist(before);
+        expect(back.first.method, 'see');
+        expect(back.first.arguments, isTrue);
+        expect(back.where((c) => c.method == 'ball'), isNotEmpty);
+        expect(numbers()[11] ~/ 6, room.film.value!.event.ball!.over);
+        expect(over, findsOne);
+      }
+      semantics.dispose();
+      expect(calls().where((c) => c == 'open').length, 1);
+      expect(calls(), isNot(contains('close')));
+      await tester.pumpWidget(const SizedBox());
+      expect(calls().where((c) => c == 'close').length, 1);
+    });
   });
 
   // Last, for the app does not try again once a phone was too slow

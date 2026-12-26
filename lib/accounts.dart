@@ -40,7 +40,7 @@ class Accounts {
     final verifier = _secret();
     final Json answer = await _post('/oauth/authorize-challenge', {
       'response_type': 'code',
-      'scope': 'openid profile email offline_access',
+      'scope': 'openid profile offline_access',
       'code_challenge': _plain(sha256.convert(ascii.encode(verifier)).bytes),
       'code_challenge_method': 'S256',
       'username': name,

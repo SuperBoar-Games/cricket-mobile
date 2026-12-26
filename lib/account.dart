@@ -1,5 +1,5 @@
-/// The person's account: what they have won, their name and email, leaving the game, and which messages they want. The name, the
-/// email, the password and the devices are changed on the pages of Accounts.
+/// The person's account: what they have won, their name, leaving the game, and which messages they want. Their email, password
+/// and devices are known to Accounts alone, where the name is changed too.
 library;
 
 import 'package:material_ui/material_ui.dart';
@@ -28,7 +28,7 @@ class AccountPage extends StatelessWidget {
         body: Beach(child: blank),
       ),
       (context, me, again) {
-        final String name = session.user?.name ?? '', email = me['email'];
+        final String name = session.user?.name ?? '';
         final since = DateTime.tryParse(me['createdAt'] ?? '')?.toLocal();
         return ScenePage(
           title: _title,
@@ -38,10 +38,9 @@ class AccountPage extends StatelessWidget {
             const _Won(),
             SandPart('Your details', [
               SandRow('Username', about: name),
-              SandRow('Email', about: email),
               SandRow(
-                'Change name, email or password',
-                about: 'On the page of your account, with your devices. The game takes a new name when you sign in again.',
+                'Your Superboar account',
+                about: 'Your name, email, password and devices. The game takes a new name when you sign in again.',
                 onTap: () => session.browse(me['accountPage']),
               ),
               SandRow(

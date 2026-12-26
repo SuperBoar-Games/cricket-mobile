@@ -155,7 +155,7 @@ class _MatchPageState extends State<MatchPage> {
   Widget _play(Game g) {
     final batting = battingIn(g);
     final parts = <String, Widget>{
-      'Live': LiveTab(_room),
+      'Live': Kept(_InFront(LiveTab(_room))),
       'Scorecard': CardTab(_room),
       'Commentary': Kept(CommentaryTab(_room)),
       'Shots': Kept(ShotsTab(_room)),
@@ -446,6 +446,22 @@ class _MatchPageState extends State<MatchPage> {
         FilledButton(style: secondOnSand, onPressed: () => _change(g, you!), child: const Text('Change team')),
       if (eleven.isNotEmpty) _Eleven(eleven, you!.sheet!['leaders'] ?? const <String, dynamic>{}),
     ];
+  }
+}
+
+/// The first part of the page, which stays as it is behind the others: nothing in it moves, sounds or is drawn while none of it is seen.
+class _InFront extends StatelessWidget {
+  const _InFront(this.child);
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final place = DefaultTabController.of(context).animation!;
+    return AnimatedBuilder(
+      animation: place,
+      builder: (_, child) => TickerMode(enabled: place.value < 1, child: child!),
+      child: child,
+    );
   }
 }
 

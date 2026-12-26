@@ -10,7 +10,6 @@ import 'ball_view.dart';
 import 'game.dart';
 import 'live_facts.dart';
 import 'match_room.dart';
-import 'models.dart';
 import 'motion.dart';
 import 'oval.dart';
 import 'players.dart';
@@ -199,7 +198,7 @@ class ScoreLine extends StatelessWidget {
   }
 }
 
-/// In the corners that the ground leaves free: the part of the innings, and what makes the next ball a special one.
+/// In the corners that the ground leaves free: what makes the next ball a special one.
 class _Now extends StatelessWidget {
   const _Now(this.play);
   final Play play;
@@ -212,7 +211,7 @@ class _Now extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Sign(phaseText(play)),
+          if (play.superOver || play.now.fieldPhase == 0) Sign(phaseText(play)),
           const Spacer(),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -563,9 +562,18 @@ class _BandState extends State<_Band> with SingleTickerProviderStateMixin {
     widget.room.moment.addListener(_look);
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Behind another part of the page it would stand still, and go on when it is long out of date
+    if (_big == null || TickerMode.valuesOf(context).enabled) return;
+    _play.stop();
+    _big = null;
+  }
+
   void _look() {
     final e = widget.room.moment.value, what = e == null ? null : _of(e);
-    if (what == null) return;
+    if (what == null || !TickerMode.valuesOf(context).enabled) return;
     setState(() => _big = (e!, what));
     _play.forward(from: 0);
     context.session.buzz(e!.ball?.out != null ? HapticFeedback.heavyImpact : HapticFeedback.mediumImpact);
@@ -575,10 +583,8 @@ class _BandState extends State<_Band> with SingleTickerProviderStateMixin {
     final b = e.ball;
     if (b == null) return null;
     if (b.out != null) return ('Wicket', outText(b, context.who), Tone.dangerFill);
-    final line = ((e.j['bat'] as List?) ?? const []).cast<Json>().where((l) => l['player'] == b.batter).firstOrNull;
-    final int runs = line?['runs'] ?? 0;
-    for (final (mark, word) in const [(100, 'Century'), (50, 'Half-century')]) {
-      if (runs >= mark && runs - b.bat < mark) return (word, '${context.who(b.batter)}, $runs from ${line!['balls']}', Shade.dark);
+    if (e.reached case (:final mark, :final runs, :final balls)?) {
+      return (mark == 100 ? 'Century' : 'Half-century', '${context.who(b.batter)}, $runs from $balls', Shade.dark);
     }
     return switch (b.boundary) {
       6 => ('Six', context.who(b.batter), Shade.dark),

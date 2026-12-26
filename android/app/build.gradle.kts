@@ -8,9 +8,11 @@ plugins {
 }
 
 // Flutter hands over its --dart-define values, so that the app and its permissions cannot disagree.
-val updates = (findProperty("dart-defines") as String?).orEmpty().split(",")
-    .map { String(Base64.getDecoder().decode(it)) }
-    .any { it.startsWith("RELEASES=") && it != "RELEASES=" }
+val defines = (findProperty("dart-defines") as String?).orEmpty().split(",").map { String(Base64.getDecoder().decode(it)) }
+val updates = defines.any { it.startsWith("RELEASES=") && it != "RELEASES=" }
+
+// The live server alone has https. Any other build is an app of its own, which stands beside the real one on a phone.
+val live = defines.any { it.startsWith("API=https://") }
 
 val signing = Properties().apply {
     File(System.getProperty("user.home"), ".cricket/key.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
@@ -32,8 +34,11 @@ android {
     }
 
     defaultConfig {
-        // The real id is still to be chosen.
-        applicationId = "com.example.cricket"
+        // Never to be changed: Android takes another id for another app.
+        applicationId = "com.superboar.cricket"
+        if (!live) applicationIdSuffix = ".dev"
+        manifestPlaceholders["label"] = if (live) "Cricket Dynasty" else "Cricket Dev"
+        manifestPlaceholders["icon"] = if (live) "@mipmap/ic_launcher" else "@mipmap/ic_launcher_dev"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -47,9 +52,9 @@ android {
 
     buildTypes {
         release {
-            val key = signing("CRICKET_KEY")
+            val key = if (live) signing("CRICKET_KEY") else null
             signingConfig = if (key == null) {
-                logger.warn("WARNING: signed with this computer's debug key. Phones refuse it as an update of a released app. See README.md, Releases.")
+                if (live) logger.warn("WARNING: signed with this computer's debug key. Phones refuse it as an update of a released app. See README.md, Releases.")
                 signingConfigs.getByName("debug")
             } else {
                 signingConfigs.create("release") {

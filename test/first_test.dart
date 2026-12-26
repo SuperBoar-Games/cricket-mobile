@@ -61,6 +61,7 @@ class _Server {
         : {
             'user': {'id': 9, 'name': 'nila'},
           },
+    'GET /v1/sign-in/new': (_) => lost ? throw const NoAnswer() : {'waits': pending},
     'GET /v1/gullyverse': (_) => _career(franchise),
     'GET /v1/gullyverse/world': (_) => _world,
     'GET /v1/cups?limit=50': (_) => {'cups': <Json>[], 'more': false},
@@ -179,8 +180,16 @@ void main() {
       tester.view.viewInsets = FakeViewPadding.zero;
       expect(find.text('Waiting for approval'), findsOneWidget);
       expect(s.waiting, 'nila');
+      await tester.pumpAndSettle();
+      final asked = server.asked;
+      await tester.ensureVisible(button('Check again'));
+      await tester.tap(button('Check again'));
+      await tester.pump();
+      expect(server.asked, asked + 1);
+      expect(find.text('Waiting for approval'), findsOneWidget);
       server.pending = false;
-      await tester.pump(const Duration(seconds: 5));
+      await tester.ensureVisible(button('Check again'));
+      await tester.tap(button('Check again'));
       await tester.pumpAndSettle();
       expect(s.waiting, isNull);
       expect(find.byType(FirstPage), findsNothing);
@@ -389,6 +398,25 @@ void main() {
       await tap(tester, button('Sign in'));
       expect(find.byType(FirstPage), findsNothing);
       expect(find.byType(Frame), findsOneWidget);
+      await end(tester, s);
+    });
+  }
+
+  for (final (name, pending, lost, invite, says) in [
+    ('the game is closed', true, false, null, true),
+    ('the game is open', false, false, null, false),
+    ('they came with a link', true, false, 'tester', false),
+    ('nobody answers', true, true, null, false),
+  ]) {
+    testWidgets('a new account hears of the approval before it is made: $name', (tester) async {
+      final server = _Server()
+        ..pending = pending
+        ..lost = lost;
+      final s = await show(tester, server, invite: invite);
+      await tester.pumpAndSettle();
+      if (invite != null) await tap(tester, find.byTooltip('Back'));
+      await tap(tester, button('Create account'));
+      expect(find.textContaining('approves new people first'), says ? findsOneWidget : findsNothing);
       await end(tester, s);
     });
   }

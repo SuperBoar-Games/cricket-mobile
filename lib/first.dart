@@ -171,6 +171,7 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
   void _to(_Stage stage) {
     FocusScope.of(context).unfocus();
     _light.currentState?.home(top: true);
+    if (stage == _Stage.join) _askWaits().ignore();
     setState(() {
       _seen = null;
       _stage = stage;
@@ -202,6 +203,15 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
   static const _immortal = 'Eight regions, each with a champion to beat. Win all eight crowns.';
 
   // ---------- The account ----------
+
+  /// Somebody new has to be approved first. It is not said while the server has not answered.
+  bool _waits = false;
+
+  Future<void> _askWaits() async {
+    if (_session.invite != null) return;
+    final answer = await _session.api.call('GET', '/v1/sign-in/new');
+    if (mounted) setState(() => _waits = answer['waits']);
+  }
 
   Future<void> _join() async {
     await _session.accounts.create(_name.text.trim(), _email.text.trim());
@@ -376,10 +386,10 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
         ),
       ),
     );
-    // Over everything in the opening, and under the panel once it is the button.
+    // Over everything in the opening, and under the panel once it is the mark at the top left.
     final night = IgnorePointer(
       child: RepaintBoundary(
-        child: CustomPaint(painter: Night(bowl, _shut, MediaQuery.viewPaddingOf(context).top), size: Size.infinite),
+        child: CustomPaint(painter: Night(bowl, _shut, MediaQuery.viewPaddingOf(context).top, menu: false), size: Size.infinite),
       ),
     );
     return PopScope(
@@ -461,6 +471,7 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
       _line(_name, 'Username', AutofillHints.newUsername),
       _line(_email, 'Email', AutofillHints.email, TextInputType.emailAddress),
       Text('We send you a link to choose a password. The account opens every Superboar game.', style: soft),
+      if (_waits && _session.invite == null) Text('An administrator approves new people first.', style: soft),
     ]),
     _Stage.mailed => PanelCard(
       key: const ValueKey(_Stage.mailed),
@@ -495,7 +506,15 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
     ),
     _Stage.waiting => PanelCard(
       key: const ValueKey(_Stage.waiting),
-      foot: FilledButton(style: second, onPressed: _forget, child: const Text('Use another account')),
+      foot: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Go('Check again', _check),
+          FilledButton(style: second, onPressed: _forget, child: const Text('Use another account')),
+        ],
+      ),
       children: [
         const PanelTitle('Waiting for approval'),
         Text(

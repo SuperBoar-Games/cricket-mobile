@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cricket Dev: the mark on a night sky, so that nobody takes it for the real app -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/dev_sky" />
+    <foreground android:drawable="@drawable/ic_foreground" />
+    <monochrome android:drawable="@drawable/ic_monochrome" />
+</adaptive-icon>

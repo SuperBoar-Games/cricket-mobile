@@ -16,7 +16,8 @@ import 'package:cricket/models.dart';
 import 'package:cricket/motion.dart' show Press;
 import 'package:cricket/orders.dart';
 import 'package:cricket/report.dart';
-import 'package:cricket/scorecard.dart' show FigureLine;
+import 'package:cricket/scene.dart' show Sign;
+import 'package:cricket/scorecard.dart' show CardTab, FigureLine;
 import 'package:cricket/session.dart';
 import 'package:cricket/settings.dart';
 import 'package:cricket/theme.dart';
@@ -648,6 +649,23 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('over the picture the part of the innings is named only while it has rules of its own', (tester) async {
+    Future<void> look(int over, int fieldPhase, String? label, {Json? powerplay}) async {
+      final Json message = copy(_at(null));
+      (message['play'] as Json)['powerplay'] = powerplay;
+      (message['play']['now'] as Json).addAll({'over': over, 'fieldPhase': fieldPhase, 'pressure': 0.0, 'freeHit': false});
+      await show(tester, message);
+      final signs = [for (final s in tester.widgetList<Sign>(find.byType(Sign))) s.text];
+      expect(signs, label == null ? isEmpty : [label], reason: 'over $over');
+      await tester.pumpWidget(const SizedBox());
+    }
+
+    await look(3, 0, 'Powerplay', powerplay: {'over': 4, 'of': 6});
+    await look(10, 1, null);
+    await look(10, 0, 'Power Surge', powerplay: {'over': 1, 'of': 2, 'surge': true});
+    await look(18, 2, null);
+  });
+
   for (final text in [1.0, 2.0]) {
     /// The last state while both innings are known.
     Json chase() {
@@ -692,7 +710,12 @@ void main() {
         await tester.tap(total.first);
         await tester.pump(const Duration(seconds: 1));
         final Json batter = (card['bat'] as List).first;
-        final row = find.byWidgetPredicate((w) => w is FigureLine && w.who == batter['player'], skipOffstage: false);
+        // The live part stays behind it, with figures of its own
+        final row = find.descendant(
+          of: find.byType(CardTab),
+          matching: find.byWidgetPredicate((w) => w is FigureLine && w.who == batter['player'], skipOffstage: false),
+          skipOffstage: false,
+        );
         expect(row, findsWidgets, reason: 'innings $i');
         expect(tester.widget<FigureLine>(row.first).figures.first, '${batter['runs']}');
       }
@@ -712,6 +735,33 @@ void main() {
       expect(older, findsNothing);
       await tester.scrollUntilVisible(find.textContaining('Over 1,'), 400, scrollable: list.first, maxScrolls: 200);
       await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the commentary says who comes in, how a side stands and who did best, text x$text', (tester) async {
+      final message = copy(states['finished']!), cards = message['play']['cards'] as List, said = <String>{};
+      for (final Json card in cards) {
+        await show(tester, copy(message), text: text);
+        await part(tester, 'Commentary');
+        await tester.tap(find.bySemanticsLabel(RegExp('^${message['teams'][card['batting']]['name']}')).hitTestable().first);
+        await tester.pump(const Duration(seconds: 1));
+        final place = tester.state<ScrollableState>(list.first).position;
+        for (var end = false; !end;) {
+          end = place.pixels >= place.maxScrollExtent;
+          said.addAll([for (final t in tester.widgetList<RichText>(find.byType(RichText))) t.text.toPlainText()]);
+          place.jumpTo(min(place.pixels + 300, place.maxScrollExtent));
+          await tester.pump();
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+      for (final words in [
+        r'^First Name\w+ comes in\.$|^Name\w+ comes in\.$',
+        r'^After \d+ overs, run rate \d+\.\d\d\. .+ in \d',
+        r'^Strategic timeout, .+ are \d+/\d+ after [\d.]+ overs',
+        r' end on .+ made \d+ from \d+ balls, .+ took \d for \d+\.',
+        r'^.+ won by \d+ (run|wicket)s?\.$',
+      ]) {
+        expect(said.where(RegExp(words).hasMatch), isNotEmpty, reason: words);
+      }
     });
 
     testWidgets('the best of both sides stand on the finished scorecard, text x$text', (tester) async {

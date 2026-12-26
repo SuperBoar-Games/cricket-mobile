@@ -123,7 +123,7 @@ void main() {
 
   testWidgets('the game is deleted once the name is typed, and signs out', (tester) async {
     final api = FakeApi({
-      'GET /v1/me': (_) => {'email': 'me@example.com', 'accountPage': 'https://accounts.example/account'},
+      'GET /v1/me': (_) => {'accountPage': 'https://accounts.example/account'},
       'POST /v1/me/delete': (body) => body!['username'] == 'me' ? null : throw const Refused(400, 'wrong_name', 'Type your username.'),
     });
     final s = session(api);

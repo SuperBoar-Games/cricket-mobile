@@ -37,7 +37,7 @@ class Match3d(private val context: Context, engine: FlutterEngine) : MethodChann
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
-            "open" -> return result.success(open(call.argument("width")!!, call.argument("height")!!, call.argument("level")!!))
+            "open" -> return result.success(open(call.argument<Int>("width")!!, call.argument<Int>("height")!!, call.argument<Int>("level")!!))
             "size" -> producer?.let {
                 it.setSize(call.argument("width")!!, call.argument("height")!!)
                 surface()
@@ -86,8 +86,8 @@ class Match3d(private val context: Context, engine: FlutterEngine) : MethodChann
             }
             main.post {
                 if (mine != turn) return@post
-                if (!loaded) return@post said(BROKEN, 0)
-                view = open(context.assets, level)
+                if (!loaded) return@post said(mine, BROKEN, 0)
+                view = open(context.assets, level, mine)
                 surface()
                 waiting.forEach { it() }
                 waiting.clear()
@@ -123,10 +123,9 @@ class Match3d(private val context: Context, engine: FlutterEngine) : MethodChann
         producer = null
     }
 
-    /** From the view's own thread. */
+    /** From the thread of the view that was opened as `from`. */
     @Keep
-    private fun said(word: Int, number: Int) {
-        val from = turn
+    private fun said(from: Int, word: Int, number: Int) {
         main.post {
             if (from != turn) return@post
             // It drew, so what was noted before opening it was no crash
@@ -135,7 +134,7 @@ class Match3d(private val context: Context, engine: FlutterEngine) : MethodChann
         }
     }
 
-    private external fun open(assets: AssetManager, level: Int): Long
+    private external fun open(assets: AssetManager, level: Int, turn: Int): Long
     private external fun window(view: Long, surface: Surface?, width: Int, height: Int)
     private external fun ball(view: Long, numbers: FloatArray, seconds: Float, pace: Float, lasts: Float)
     private external fun soon(view: Long, numbers: FloatArray)

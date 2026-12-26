@@ -1,5 +1,6 @@
 /// The ball in 3D, drawn by a native library on a thread of its own into a texture. This only says which ball is on and when it
-/// began; the flat view shows until the first picture is there, and again whenever the library stops.
+/// began. Between two balls the picture goes on; the flat view shows only before a ball is known, when the library is slow to come,
+/// and once it has stopped.
 library;
 
 import 'dart:async';
@@ -25,6 +26,11 @@ enum _Word { shown, slow, broken, level }
 /// How good the pictures can be on this phone, found out while drawing; 0 is the flat view for as long as the app runs.
 int _level = 3;
 
+/// The bare ground shows so long in the place of the first picture, before the flat view does.
+const _patience = Duration(seconds: 2);
+
+const _fade = Duration(milliseconds: 200);
+
 class Match3d extends StatefulWidget {
   const Match3d(this.room, this.flat, {super.key});
   final MatchRoom room;
@@ -37,12 +43,21 @@ class Match3d extends StatefulWidget {
 class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
   int? _texture;
   bool _opening = false, _shown = false, _away = false, _covered = false;
-  Size _pixels = Size.zero;
-  Timer? _start, _resize, _scene;
 
-  /// The scene that is on, as [endedOf] has it, and whether there was one: the flat view shows then until the next ball.
+  /// Whether the picture has come up fully and needs nothing behind it.
+  bool _full = false;
+  Size _pixels = Size.zero;
+  Timer? _start, _resize, _scene, _waits;
+
+  /// Whether the first picture let the viewer wait longer than [_patience].
+  bool _late = false;
+
+  /// The scene that is on, as [endedOf] has it, and whether there was one: until the next ball they stand about as in [restOf].
   int _ended = 0;
   bool _rests = false;
+
+  /// The batters in the picture between two balls.
+  (String, String?)? _middle;
 
   /// Until when rain stops play, as the library was last told; 0 without rain.
   int _rain = 0;
@@ -70,10 +85,29 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
     _covered = covered;
     if (!covered) _find();
     _see();
-    if (!covered) _send();
+    if (covered) return;
+    _hope(again: true);
+    _send();
+    _soon();
   }
 
-  void _see() => _call('see', !_covered && !_rests);
+  void _see() => _call('see', !_covered);
+
+  /// The first ball of the match, once the server has told it.
+  Film? get _first => switch (_room.ahead.value) {
+    (final e?, _) when _room.shown.value == null && e.ball != null => Film(e),
+    _ => null,
+  };
+
+  /// From here on the first picture may come, once for each opening of the view.
+  void _hope({bool again = false}) {
+    if (again) _waits?.cancel();
+    if (_shown || _level == 0 || (_waits != null && !again) || (_room.shown.value ?? _first) == null) return;
+    _late = false;
+    _waits = Timer(_patience, () {
+      if (mounted && !_shown) setState(() => _late = true);
+    });
+  }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -84,6 +118,7 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
   /// Opens the view a moment after the page was drawn, so that it takes nothing from the page's own first pictures.
   void _want() {
     if (_level == 0 || _away || _opening || _texture != null || _pixels.isEmpty) return;
+    _hope();
     _start ??= Timer(const Duration(milliseconds: 250), _open);
   }
 
@@ -100,26 +135,29 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
     _opening = false;
     if (texture == null) {
       _level = 0;
+      if (mounted) setState(() {});
       return;
     }
     if (!mounted || _away) return _call('close');
     setState(() => _texture = texture);
     if (size != _pixels) _tellSize();
     _find();
-    if (_covered || _rests) _see();
+    if (_covered) _see();
     _send();
     _soon();
   }
 
   void _close() {
     _start?.cancel();
-    _start = null;
+    _waits?.cancel();
+    _start = _waits = null;
+    _late = false;
     if (_texture == null) return;
     _call('close');
     if (mounted) {
       setState(() {
         _texture = null;
-        _shown = false;
+        _shown = _full = false;
       });
     }
   }
@@ -128,7 +166,11 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
     final [int word, int number] = call.arguments as List;
     switch (_Word.values[word]) {
       case .shown:
-        if (mounted && _texture != null) setState(() => _shown = true);
+        if (!mounted || _texture == null) return;
+        setState(() {
+          _shown = true;
+          _full = MediaQuery.disableAnimationsOf(context);
+        });
       case .slow || .broken:
         _level = 0;
         _close();
@@ -144,8 +186,8 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
   void _tellSize() => _call('size', {'width': _pixels.width.round(), 'height': _pixels.height.round()});
 
   void _sized(Size box) {
-    // More than 2.5 pixels to a point cannot be seen at arm's length, but have to be drawn
-    final pixels = box * min(2.5, MediaQuery.devicePixelRatioOf(context));
+    // More than 2.2 pixels to a point cannot be seen at arm's length, but have to be drawn, and warm the phone
+    final pixels = box * min(2.2, MediaQuery.devicePixelRatioOf(context));
     if (pixels == _pixels || pixels.isEmpty) return;
     final first = _pixels.isEmpty;
     _pixels = pixels;
@@ -157,24 +199,22 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
   /// Another ball is in the picture, and with it any scene is over.
   void _next() {
     _scene?.cancel();
-    final rested = _rests;
-    if (_ended > 0 || rested) {
-      setState(() {
-        _ended = 0;
-        _rests = false;
-      });
-    }
+    setState(() {
+      _ended = 0;
+      _rests = false;
+      _hope();
+    });
     _find();
-    if (rested || _rests) _see();
     _send();
   }
 
-  /// A break begins or ends without a new ball.
+  /// A break begins or ends without a new ball, or the next batter is known.
   void _change() {
     _stage();
-    if (_ended > 0 || _rests) return;
+    final film = _room.shown.value;
+    if (film == null || _ended > 0) return;
     final rain = _rainUntil(_room.link.now);
-    if (rain != _rain || rain > 0 && _falls != _fell) _send();
+    if (rain != _rain || (rain > 0 ? _falls != _fell : _rests && _middle != middleOf(film.event.ball!, _room.game))) _send();
   }
 
   bool get _falls {
@@ -184,7 +224,7 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
 
   void _stage() {
     if (!_find()) return;
-    _rests ? _see() : _send();
+    _send();
     _soon();
   }
 
@@ -213,13 +253,18 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
         _ended = 0;
         _rests = true;
       });
-      _see();
+      _send();
+      _soon();
     }
   }
 
   /// What the library has to show next, as far as the server has told it: this ball's scene or the next ball. It plans that
   /// while the picture before it goes on, and shows nothing of it.
   void _soon() {
+    if (_first != null && _middle == null) {
+      setState(_hope);
+      _send();
+    }
     if (_texture == null || _covered || MediaQuery.disableAnimationsOf(context)) return;
     final film = _room.film.value;
     final (event, stop) = _room.ahead.value;
@@ -239,12 +284,24 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
   }
 
   void _send() {
-    final film = _room.shown.value;
-    if (film == null || _texture == null || _covered || _rests) return;
+    final first = _first, film = _room.shown.value ?? first;
+    if (film == null || _texture == null || _covered) return;
     final now = _room.link.now, left = (film.event.at + film.event.takes - now) / 1000;
     final staged = _ended > 0, calm = MediaQuery.disableAnimationsOf(context);
     _rain = staged ? 0 : _rainUntil(now);
     _fell = _falls;
+    _middle = null;
+    if (first != null || _rests && _rain == 0) {
+      final rest = restOf(film, _room.game, before: first != null), b = rest.event.ball!;
+      _middle = (b.batter, b.nonStriker);
+      return _call('ball', {
+        'numbers': numbersOf(rest, _room.game, context.session, 0, now),
+        // By then everybody is back in his place
+        'seconds': max(20.0, rest.seconds(now)),
+        'pace': 1.0,
+        'lasts': calm ? 1.5 : 1e5,
+      });
+    }
     // The scene is the same ball again, which goes on where it was over and at the clock's own pace
     _call('ball', {
       'numbers': numbersOf(film, _room.game, context.session, _ended, now),
@@ -277,6 +334,7 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
     _scene?.cancel();
     _start?.cancel();
     _resize?.cancel();
+    _waits?.cancel();
     if (_texture != null) _call('close');
     _texture = null;
     super.dispose();
@@ -287,29 +345,43 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
     builder: (context, box) {
       final size = Size(max(0, box.maxWidth - 24), box.maxHeight);
       _sized(size);
+      final film = _room.shown.value ?? _first;
+      final bare = film != null && (_shown ? !_full : !_late && _level > 0);
       return Stack(
         fit: StackFit.expand,
         children: [
-          Offstage(offstage: _shown && !_rests, child: widget.flat),
+          Offstage(offstage: _shown || bare, child: widget.flat),
+          if (bare)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: bareOf(film, _room.game), borderRadius: BorderRadius.circular(18)),
+              ),
+            ),
           if (_texture != null)
             Offstage(
-              offstage: !_shown || _rests,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Texture(textureId: _texture!),
-                      ValueListenableBuilder(valueListenable: _room.shown, builder: (_, film, _) => _ReviewWords(_room, film)),
-                      if (_ended > 0)
-                        Semantics(
-                          button: true,
-                          label: 'Skip the scene',
-                          child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _leave),
-                        ),
-                    ],
+              offstage: !_shown,
+              child: AnimatedOpacity(
+                opacity: _shown ? 1 : 0,
+                duration: _full ? Duration.zero : _fade,
+                onEnd: _full ? null : () => setState(() => _full = true),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Texture(textureId: _texture!),
+                        ValueListenableBuilder(valueListenable: _room.shown, builder: (_, film, _) => _ReviewWords(_room, film)),
+                        if (_ended > 0)
+                          Semantics(
+                            button: true,
+                            label: 'Skip the scene',
+                            child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _leave),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -462,12 +534,77 @@ int endedOf(Film film, Iterable<Event> since, Game game) {
   return result['winner'] == e.ball!.batting ? 2 : 3;
 }
 
+/// Who bats when the next ball comes, the one at the striker's end of this ball first. The server tells who comes in after a wicket
+/// a little later than the wicket.
+@visibleForTesting
+(String, String?) middleOf(Ball b, Game game) {
+  final now = game.play?.now, striker = now?.striker, other = now?.nonStriker;
+  if (now == null || now.batting != b.batting || striker == null || other == null) return (b.batter, b.nonStriker);
+  return now.over == b.over ? (striker, other) : (other, striker);
+}
+
+/// This ball as one that was let go, for the picture between two balls: all of them in their places, the wicket whole, and the
+/// score as it is after the ball, or as it was [before] it.
+@visibleForTesting
+Film restOf(Film film, Game game, {bool before = false}) {
+  final b = film.event.ball!;
+  final (batter, other) = before ? (b.batter, b.nonStriker) : middleOf(b, game);
+  final spins = b.track('speed') < 27;
+  return Film(
+    Event({
+      ...film.event.j,
+      'ball': {
+        for (final key in const ['over', 'batting', 'bowler', 'field', 'balls', 'target', 'legal']) key: b.j[key],
+        'number': b.number + (before || !b.legal ? 0 : 1),
+        'batter': batter,
+        'nonStriker': other,
+        'shot': 'leave',
+        'contact': 'none',
+        for (final key in const ['runs', 'bat', 'wides', 'noBalls', 'byes', 'legByes', 'penalty', 'boundary', 'crossings']) key: 0,
+        'swapped': false,
+        'freeHit': false,
+        'score': b.score - (before ? b.runs : 0),
+        'wickets': b.wickets - (before && b.out != null ? 1 : 0),
+        'fielding': {'stopped': game.play?.side(1 - b.batting)['keeper']},
+        'tracking': {
+          'speed': spins ? 23 : 36,
+          'pitched': true,
+          'length': 6,
+          'bounceX': 0.44,
+          'bounceY': 6,
+          'batX': 0.59,
+          'batZ': 0.57,
+          'padX': 0.59,
+          'stumpX': 0.65,
+          'stumpZ': 0.71,
+          'endX': 1.3,
+          'endY': -17.2,
+          'end': 0.67,
+        },
+      },
+    }),
+  );
+}
+
 /// Whether the match stands still for rain with this ball over. One that is watched again is of a later time than the stop.
 bool _coveredAfter(Film film, Game game, int? now) {
   if (game.stop != 'rain') return false;
   final from = DateTime.parse(game.j['break']['from']).millisecondsSinceEpoch;
   // Who comes in the middle has the stop before the ball that led to it is over
   return from >= film.event.at + film.event.takes && from <= (now ?? from);
+}
+
+/// The hour at the ground, of the match's own clock, which counts breaks and rain too.
+double _hourAt(Film film, Game game) => ((game.day?['start'] as num?) ?? 19.5) + ((film.event.j['clock'] as num?) ?? 0) / 3600;
+
+/// The grass in the light of a ball, before the library has drawn it: measured in its pictures, and the same on the website.
+@visibleForTesting
+Color bareOf(Film film, Game game) {
+  final sky = game.day?['forecast'];
+  final num cloud = sky?['cloud'] ?? 0.2;
+  final dull = sky?['raining'] == true ? 1.0 : ((cloud - 0.55) / 0.35).clamp(0.0, 1.0);
+  final day = Color.lerp(const Color(0xff597434), const Color(0xff4b6a35), dull);
+  return Color.lerp(day, const Color(0xff2a5014), ((_hourAt(film, game) - 18.2) / 0.8).clamp(0.0, 1.0))!;
 }
 
 /// A ball as the library reads it: match3d/scene/app/delivery.cpp has the same order.
@@ -524,8 +661,7 @@ Float32List numbersOf(Film film, Game game, Session session, [int ended = 0, int
     for (final key in const ['exitSpeed', 'exitElevation', 'carry', 'peak', 'endX', 'endY', 'end', 'dead']) t(key),
     (film.settles - film.runUp) / 1000 / film.pace,
     for (final c in [bats.base, bats.trim, fields.base, fields.trim]) ...colour(c),
-    // Of the match's own clock, which counts breaks and rain too
-    (day?['start'] as num? ?? 19.5) + number(film.event.j['clock']) / 3600,
+    _hourAt(film, game),
     (sky?['cloud'] as num? ?? 0.2).toDouble(),
     flag(sky?['raining'] == true),
     at(_pitches, day?['pitch']),

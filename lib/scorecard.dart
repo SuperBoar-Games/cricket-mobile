@@ -312,10 +312,10 @@ class _CommentaryTabState extends State<CommentaryTab> {
     final cards = <(Widget? head, List<Widget Function(BuildContext)> rows)>[];
     final oval = Oval(widget.room.game.edge, false), far = Oval(widget.room.game.edge, true);
     int? over;
-    final all = [
+    final all = told([
       for (final e in widget.room.events)
         if (e.innings == innings) e,
-    ];
+    ]);
     for (final e in all.reversed) {
       if (e.ball case final b?) {
         if (b.over != over) {
@@ -327,10 +327,10 @@ class _CommentaryTabState extends State<CommentaryTab> {
               'Over ${b.over + 1}, ${context.who(b.bowler)}',
               aside: Text('${count(runs, 'run')}, ${widget.room.game.play!.cards[innings].at(last.score, last.wickets, tight: true)}'),
             ),
-            [],
+            [if (b.legal && b.number == 5) (context) => _overSum(context, e, b)],
           ));
         }
-        cards.last.$2.add((context) => _ball(context, b, b.over.isOdd ? far : oval));
+        cards.last.$2.add((context) => _ball(context, e, b, b.over.isOdd ? far : oval));
       } else if (_other(context, e) case final text?) {
         if (cards.isEmpty) cards.add((null, []));
         cards.last.$2.add((_) => Text(text, style: sandText));
@@ -366,7 +366,24 @@ class _CommentaryTabState extends State<CommentaryTab> {
     );
   });
 
-  Widget _ball(BuildContext context, Ball b, Oval oval) => Row(
+  Widget _overSum(BuildContext context, Event e, Ball b) => Text.rich(
+    TextSpan(
+      text: 'After ${count(b.over + 1, 'over')}, run rate ${(b.score * 6 / b.balls).toStringAsFixed(2)}. ',
+      style: bold,
+      children: [
+        TextSpan(
+          text: [
+            for (final l in e.bat)
+              if (l.player != b.out?['batter']) '${context.who(l.player)} ${l.runs} (${l.balls}).',
+            if (e.bowl case final l?) '${context.who(l.player)} ${l.wickets}/${l.runs} in ${oversText(l.balls)}.',
+          ].join(' '),
+          style: _said,
+        ),
+      ],
+    ),
+  );
+
+  Widget _ball(BuildContext context, Event e, Ball b, Oval oval) => Row(
     spacing: 10,
     children: [
       SizedBox(
@@ -390,6 +407,11 @@ class _CommentaryTabState extends State<CommentaryTab> {
                     '${b.out == null ? '' : ' ${outText(b, context.who)}.'}',
                 style: _said,
               ),
+              if (e.reached case (:final mark, :final runs, :final balls)?)
+                TextSpan(
+                  text: ' ${mark == 100 ? 'Century' : 'Half-century'} for ${context.who(b.batter)}, $runs from $balls balls.',
+                  style: bold,
+                ),
             ],
           ),
         ),
@@ -400,7 +422,13 @@ class _CommentaryTabState extends State<CommentaryTab> {
   String? _other(BuildContext context, Event e) {
     final g = widget.room.game;
     String who(Object? id) => context.who(id as String?);
-    if (e.part('timeout') case final t?) return t['side'] == null ? 'Drinks break.' : 'Strategic timeout, ${g.name(t['side'])}.';
+    if (e.arrival case final id?) return '${who(id)} comes in.';
+    if (e.part('timeout') case final t?) {
+      final b = e.after, need = b == null || b.target == 0 ? '' : ' and need ${b.target - b.score} more';
+      return '${t['side'] == null ? 'Drinks break.' : 'Strategic timeout, ${g.name(t['side'])}.'}'
+          '${b == null ? '' : ' ${g.name(b.batting)} are ${b.score}/${b.wickets} after ${countOvers(b.balls)}$need.'}';
+    }
+    if (e.part('result') != null) return '${Outcome(e.part('result')!).text(g)}.';
     if (e.part('injury') case final i?) {
       final hurt = i['hurt'];
       if (hurt == null) return i['backFrom'] == null ? null : '${who(i['player'])} is back.';
@@ -415,7 +443,12 @@ class _CommentaryTabState extends State<CommentaryTab> {
           '${s['target'] == null ? '' : ' The target is ${s['target']}.'}';
     }
     if (e.part('inningsEnd') case final i?) {
-      return '${g.name(i['batting'])} end on ${g.play!.cards[e.innings].at(i['runs'], i['wickets'])}.${i['target'] == null ? '' : ' The target is ${i['target']}.'}';
+      final best = [
+        if (e.bestBat case final b?) '${who(b.player)} made ${b.runs} from ${count(b.balls, 'ball')}',
+        if (e.bestBowl case final b?) '${who(b.player)} took ${b.wickets} for ${b.runs}',
+      ].join(', ');
+      return '${g.name(i['batting'])} end on ${g.play!.cards[e.innings].at(i['runs'], i['wickets'])}.'
+          '${best.isEmpty ? '' : ' $best.'}${i['target'] == null ? '' : ' The target is ${i['target']}.'}';
     }
     if (e.part('fieldMove') case final f?) return '${who(f['fielder'])} moves ${f['deep'] == true ? 'back to the rope' : 'in'}.';
     return null;

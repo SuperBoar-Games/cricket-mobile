@@ -22,6 +22,23 @@ import 'turf.dart';
 /// whenever it cannot; no score, clock or choice waits for it.
 Widget Function(MatchRoom room, Widget flat)? scene3d;
 
+/// The sounds of a ball, each with its second of the film.
+List<(double, String)> soundsOf(Film film, Played p, Object? keeper, int? own) {
+  final b = film.event.ball!, bowled = b.out?['how'] == 'bowled';
+  return [
+    if (p.bounces > 0) (p.bounces, 'pitch'),
+    if (b.contact == 'bat' || b.contact == 'edge') (p.meets, b.contact == 'edge' ? 'bat3' : (b.shot == 'defend' ? 'bat2' : 'bat1')),
+    if ((b.contact == 'none' || b.contact == 'edge') && !bowled && keeper != null && b.fielding['stopped'] == keeper) (p.stops, 'gloves'),
+    // The crowd, once the ball is over the rope, or for a fifty or hundred that was run.
+    if (b.boundary > 0)
+      (p.stops, b.boundary == 6 ? 'six' : 'four')
+    else if (film.event.reached != null && b.out == null)
+      (p.scene.settles, 'four'),
+    // A review keeps every other wicket until its end.
+    if (b.out != null) (bowled ? p.passes : p.scene.settles, b.batting == own ? 'wicketAgainst' : 'wicket'),
+  ];
+}
+
 class BallView extends StatefulWidget {
   const BallView(this.room, {super.key});
   final MatchRoom room;
@@ -81,7 +98,7 @@ class _BallViewState extends State<BallView> with SingleTickerProviderStateMixin
           );
     if (film != null && played != null && last?.film != film) {
       _heard = film.seconds(now);
-      _sounds = _soundsOf(film, played, keeper, _room.game.own);
+      _sounds = soundsOf(film, played, keeper, _room.game.own);
     }
     int skin(String id) => [for (final t in teams) ?t.j['styles']?[id]?['look']?['skin'] as int?].firstOrNull ?? 4;
     setState(() {
@@ -138,21 +155,6 @@ class _BallViewState extends State<BallView> with SingleTickerProviderStateMixin
   /// How far into the ball its [_sounds] were played, in the seconds of the film.
   double _heard = 0;
   var _sounds = const <(double, String)>[];
-
-  static List<(double, String)> _soundsOf(Film film, Played p, Object? keeper, int? own) {
-    final b = film.event.ball!, bowled = b.out?['how'] == 'bowled';
-    return [
-      if (p.bounces > 0) (p.bounces, 'pitch'),
-      if (b.contact == 'bat' || b.contact == 'edge')
-        (p.meets, b.contact == 'edge' ? 'bat3' : (b.shot == 'defend' ? 'bat2' : 'bat1'))
-      else if (b.contact == 'none' && !bowled && keeper != null && b.fielding['stopped'] == keeper)
-        (p.stops, 'gloves'),
-      // The crowd, once the ball is over the rope.
-      if (b.boundary > 0) (p.stops, b.boundary == 6 ? 'six' : 'four'),
-      // A review keeps every other wicket until its end.
-      if (b.out != null) (bowled ? p.passes : p.scene.settles, b.batting == own ? 'wicketAgainst' : 'wicket'),
-    ];
-  }
 
   @override
   void dispose() {

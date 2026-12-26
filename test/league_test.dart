@@ -289,7 +289,6 @@ void main() {
       },
       'GET /v1/me': (_) => {
         'user': {'id': 1, 'name': 'me'},
-        'email': 'somebody.with.a.long.name@example.com',
       },
       'GET /v1/push': (_) => {
         'groups': [

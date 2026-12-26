@@ -2,9 +2,9 @@
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="Cricket Dynasty"
+        android:label="${label}"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="${icon}"
         android:allowBackup="false">
         <activity
             android:name=".MainActivity"

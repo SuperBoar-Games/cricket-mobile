@@ -32,12 +32,6 @@ jobs:
               with:
                   fetch-depth: 0
                   persist-credentials: false
-            - name: The id is final
-              run: |
-                  if grep -E 'applicationId *= *"com\.example' android/app/build.gradle.kts; then
-                      echo "::error::Choose the final applicationId first: a changed id is another app to Android."
-                      exit 1
-                  fi
             - name: What to release
               id: what
               env:

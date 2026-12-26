@@ -47,10 +47,21 @@ The code can be read but is not open source, see [LICENSE](LICENSE). What is not
 
 | What | Where |
 | --- | --- |
-| the id on Android | `applicationId` in `android/app/build.gradle.kts`. The Kotlin package and `namespace` can stay |
+| the id on Android | `applicationId` in `android/app/build.gradle.kts`, `com.superboar.cricket`. Not to be changed after the first release. The Kotlin package and `namespace` can stay |
 | the id on iPhone | Bundle Identifier of the target Runner, in Xcode |
-| the name shown | `appName` in `lib/theme.dart`, `android:label` in `AndroidManifest.xml`, `CFBundleDisplayName` in `ios/Runner/Info.plist`, and `LICENSE` |
+| the name shown | `appName` in `lib/theme.dart`, `label` in `android/app/build.gradle.kts`, `CFBundleDisplayName` in `ios/Runner/Info.plist`, and `LICENSE` |
 | the holder of the rights | `LICENSE` |
+
+## Cricket Dynasty and Cricket Dev
+
+The address in a build decides which app it is, so both can be on one Android phone, each with its own sign-in and settings:
+
+| `API` | App | Id | Key |
+| --- | --- | --- | --- |
+| `https://...`, the live server | Cricket Dynasty | `com.superboar.cricket` | that of the releases |
+| `http://...` or none, a server for development | Cricket Dev, with a blue icon | `com.superboar.cricket.dev` | the computer's debug key |
+
+People get Cricket Dynasty alone, and choose stable or nightly versions in Settings. On an iPhone there is one app for both.
 
 ## Releases
 
@@ -80,20 +91,19 @@ The app does not update itself on an iPhone, and has no Updates group there.
 
 ### Once, before the first release
 
-1. Set the final id, as above. Android takes a changed id for another app, so the workflow publishes nothing while it begins with `com.example`.
-2. Make the key. Give the password when asked:
+1. Make the key. Give the password when asked:
 
        mkdir -p ~/.cricket
        keytool -genkeypair -keystore ~/.cricket/release.keystore -storetype PKCS12 -alias cricket -keyalg RSA -keysize 4096 -validity 10000
 
-3. Keep a copy of the file and the password in two safe places. **Without them nobody can update any more**: everyone would have to remove the app and install it afresh. Never put them into a repository.
-4. To sign on your own computer, write `~/.cricket/key.properties` (or set the same names in the environment):
+2. Keep a copy of the file and the password in two safe places. **Without them nobody can update any more**: everyone would have to remove the app and install it afresh. Never put them into a repository.
+3. To sign on your own computer, write `~/.cricket/key.properties` (or set the same names in the environment):
 
        CRICKET_KEY=/home/you/.cricket/release.keystore
        CRICKET_KEY_PASSWORD=...
 
    Without a key a release build is signed with the debug key, with a warning, and `tool/release.sh` refuses it.
-5. In the settings of the repository, under Environments, make `release`. Under "Deployment branches and tags" allow only the branch `main` and the tags `v*`, and add two secrets there, not to the repository as a whole:
+4. In the settings of the repository, under Environments, make `release`. Under "Deployment branches and tags" allow only the branch `main` and the tags `v*`, and add two secrets there, not to the repository as a whole:
 
    | Secret | Value |
    | --- | --- |
@@ -101,6 +111,6 @@ The app does not update itself on an iPhone, and has no Updates group there.
    | `CRICKET_KEY_PASSWORD` | the password |
 
    A reviewer for the environment would also have to approve every nightly version.
-6. Under Rules, let only the people who may release push to `main` and make tags `v*`: whoever can do that can sign a version.
-7. Under Secrets and variables, Actions, add the variables `API`, the address of the server (`https://...`), and `ACCOUNTS`, that of the sign-in service. Without `API` the workflow does nothing.
-8. Install the first released file by hand on each phone. An app signed with the debug key has to be removed first.
+5. Under Rules, let only the people who may release push to `main` and make tags `v*`: whoever can do that can sign a version.
+6. Under Secrets and variables, Actions, add the variables `API`, the address of the server (`https://...`), and `ACCOUNTS`, that of the sign-in service. Without `API` the workflow does nothing.
+7. Install the first released file by hand on each phone. An app signed with the debug key has to be removed first.

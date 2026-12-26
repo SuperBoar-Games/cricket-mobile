@@ -56,25 +56,29 @@ mixin Bowls<T extends StatefulWidget> on State<T>, TickerProviderStateMixin<T> {
 }
 
 /// The standing stumps of the start screen, exactly where Android and the iPhone show them. [bowl] sends the ball in, which
-/// makes them the mark. With [shut] the dark around it draws together to the round button at the top left, the menu of the
-/// home page.
+/// makes them the mark. With [shut] the dark around it draws together to the top left: to the round button there, the menu of
+/// the home page, or, without a [menu], to the mark alone.
 class Night extends CustomPainter {
-  Night(this.bowl, this.shut, this.top) : super(repaint: Listenable.merge([bowl, shut]));
+  Night(this.bowl, this.shut, this.top, {this.menu = true}) : super(repaint: Listenable.merge([bowl, shut]));
   final Animation<double> bowl, shut;
+  final bool menu;
 
   /// Height of the status bar.
   final double top;
 
-  /// The mark of drawable/mark.xml and of the iPhone's LaunchImage, in the middle of the screen, and in the round button.
-  static const _scale = 2.4, _small = 0.56;
+  /// The mark of drawable/mark.xml and of the iPhone's LaunchImage, in the middle of the screen.
+  static const _scale = 2.4;
 
   @override
   void paint(Canvas canvas, Size size) {
     final t = shut.value, middle = size.center(Offset.zero);
-    final button = Rect.fromLTWH(12, top + 8, 48, 48);
+    final button = Rect.fromLTWH(12, top + 8, 48, 48), small = menu ? 0.56 : 48 / 64;
     final hole = RRect.lerp(
       RRect.fromRectAndRadius(Offset.zero & size, Radius.zero),
-      RRect.fromRectAndRadius(button, const Radius.circular(24)),
+      // Half a pixel inside the mark, or the dark would show as a rim around it
+      menu
+          ? RRect.fromRectAndRadius(button, const Radius.circular(24))
+          : RRect.fromRectAndRadius(button.deflate(0.5), const Radius.circular(11.5)),
       t,
     )!;
     canvas
@@ -96,7 +100,7 @@ class Night extends CustomPainter {
     final at = Offset.lerp(middle, button.center, t)!;
     canvas
       ..translate(at.dx, at.dy)
-      ..scale(lerpDouble(_scale, _small, t)!)
+      ..scale(lerpDouble(_scale, small, t)!)
       ..translate(-32, -32);
     drawMark(canvas, bowl.value);
   }
