@@ -56,6 +56,7 @@ class _GullyversePageState extends State<GullyversePage> {
   void initState() {
     super.initState();
     _session.link.addListener(_back);
+    _session.api.held.changed.addListener(_load);
   }
 
   static const _says = 'Opening the Gullyverse';
@@ -66,6 +67,7 @@ class _GullyversePageState extends State<GullyversePage> {
   @override
   void dispose() {
     _session.link.removeListener(_back);
+    _session.api.held.changed.removeListener(_load);
     super.dispose();
   }
 
@@ -90,16 +92,16 @@ class _GullyversePageState extends State<GullyversePage> {
 
   Future<void> _load() async {
     try {
-      await _ask();
+      await _ask(again: false);
     } on Exception catch (e) {
       if (mounted) setState(() => _error = '$e');
     }
   }
 
-  Future<void> _ask() async {
+  Future<void> _ask({bool again = true}) async {
     final asked = ++_asked;
-    final world = _world ?? World(await _session.api.call('GET', '/v1/gullyverse/world'));
-    final career = Career(await _session.api.call('GET', '/v1/gullyverse'));
+    final world = _world ?? World(await _session.api.get('/v1/gullyverse/world'));
+    final career = Career(await _session.api.get('/v1/gullyverse', again: again));
     if (!mounted || asked != _asked) return;
     setState(() {
       _world = world;

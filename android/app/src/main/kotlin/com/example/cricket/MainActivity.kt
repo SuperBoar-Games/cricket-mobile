@@ -68,6 +68,12 @@ class MainActivity : FlutterActivity() {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.arguments as String)))
                 } catch (_: ActivityNotFoundException) {
                 }
+                "share" -> {
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, call.arguments as String)
+                    startActivity(Intent.createChooser(send, null))
+                    result.success(true)
+                    return@setMethodCallHandler
+                }
                 "picture" -> {
                     pick(result)
                     return@setMethodCallHandler

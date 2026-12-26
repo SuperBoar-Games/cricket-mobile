@@ -328,6 +328,7 @@ void main() {
     final whole = mountain(tester);
     for (final name in ['Glory', 'Immortal']) {
       final before = asked.length;
+      s.api.held.forget();
       await tap(tester, name);
       expect(find.byType(GullyversePage), findsOneWidget);
       expect(asked.length, greaterThan(before));

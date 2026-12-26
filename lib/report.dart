@@ -34,7 +34,7 @@ Future<Json?> _ask(Future<Json?> Function() read, bool Function() here, {bool al
 Future<Json?> awardsOf(MatchRoom room, bool Function() here) => _ask(
   () async {
     final path = room.awards;
-    return path == null ? null : await room.api.call('GET', path);
+    return path == null ? null : await room.api.get(path);
   },
   here,
   always: true,
@@ -147,8 +147,9 @@ class ReportTab extends StatefulWidget {
 }
 
 class _ReportTabState extends State<ReportTab> with AutomaticKeepAliveClientMixin {
-  Json? _analysis;
-  bool _asked = false, _lost = false;
+  late Json? _analysis = widget.room.had('analysis');
+  late bool _asked = _analysis != null;
+  bool _lost = false;
 
   @override
   bool get wantKeepAlive => true;
@@ -163,7 +164,7 @@ class _ReportTabState extends State<ReportTab> with AutomaticKeepAliveClientMixi
   /// The story of the match is there only once its last ball was shown to everybody, so without it this asks once more.
   Future<void> _analyse() async {
     for (var i = 0; i < 2; i++) {
-      final found = await _ask(() async => await widget.room.read('analysis'), () => mounted, lost: () => _lost = true);
+      final found = await _ask(() async => await widget.room.read('analysis', again: i > 0), () => mounted, lost: () => _lost = true);
       if (!mounted) return;
       setState(() {
         _analysis = found ?? _analysis;

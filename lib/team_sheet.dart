@@ -303,7 +303,7 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
   Future<void> _begin() async {
     setState(() => _error = null);
     try {
-      final tactics = (await context.session.api.call('GET', '/v1/matches/squads'))['tactics'];
+      final tactics = (await context.session.api.get('/v1/matches/squads'))['tactics'];
       if (mounted) setState(() => _sheet = Sheet11.of({...?widget.from, 'tactics': tactics}, widget.players));
     } on Exception catch (e) {
       if (mounted) setState(() => _error = '$e');

@@ -11,13 +11,12 @@ import 'session.dart';
 
 class Mine extends ChangeNotifier {
   Mine(this.session) {
-    _life = AppLifecycleListener(onResume: load);
     session.link.unread.addListener(load);
     session.link.addListener(_back);
+    session.api.held.changed.addListener(_changed);
   }
 
   final Session session;
-  late final AppLifecycleListener _life;
   static const _followed = 6, _shown = 3;
 
   /// Null until the server has answered.
@@ -55,12 +54,16 @@ class Mine extends ChangeNotifier {
     if (error != null && !session.link.offline) load();
   }
 
+  void _changed() {
+    if (session.user != null) load();
+  }
+
   @override
   void dispose() {
     _over = true;
-    _life.dispose();
     session.link.unread.removeListener(load);
     session.link.removeListener(_back);
+    session.api.held.changed.removeListener(_changed);
     for (final r in rooms.values) {
       r.dispose();
     }
@@ -69,7 +72,7 @@ class Mine extends ChangeNotifier {
 
   Future<void> load() async {
     try {
-      await ask();
+      await ask(again: false);
     } on Exception catch (e) {
       if (_over) return;
       error = '$e';
@@ -87,22 +90,22 @@ class Mine extends ChangeNotifier {
     return now;
   }
 
-  Future<void> ask() async {
+  Future<void> ask({bool again = true}) async {
     final asked = ++_asked;
-    Future<Json?> maybe(String path) async {
+    Future<Json?> maybe(String path, {required bool again}) async {
       try {
-        return await session.api.call('GET', path);
+        return await session.api.get(path, again: again);
       } on Exception {
         return null;
       }
     }
 
     final more = Future.wait([
-      for (final path in ['matches', 'me/fixtures', 'me/results', if (world == null) 'gullyverse/world']) maybe('/v1/$path'),
+      for (final path in ['matches', 'me/fixtures', 'me/results', if (world == null) 'gullyverse/world']) maybe('/v1/$path', again: again),
     ]);
     final [Json answer, Json career] = await Future.wait<dynamic>([
-      session.api.call('GET', '/v1/cups?limit=50'),
-      session.api.call('GET', '/v1/gullyverse'),
+      session.api.get('/v1/cups?limit=50', again: again),
+      session.api.get('/v1/gullyverse', again: again),
     ]);
     final [played, coming, results, ...rest] = await more;
     if (_over || asked != _asked || session.user == null) return;
@@ -111,9 +114,11 @@ class Mine extends ChangeNotifier {
     if (rest.firstOrNull case final got?) world = World(got);
     for (final id in [..._tournaments, ...yours.where((c) => c.status != 'finished').take(_followed).map((c) => c.id)]) {
       final known = rooms[id];
-      known == null
-          ? rooms[id] = (Room(session.api, session.link, id, me: session.user!.id)..addListener(notifyListeners))
-          : session.link.catchUp(known);
+      if (known == null) {
+        rooms[id] = Room(session.api, session.link, id, me: session.user!.id)..addListener(notifyListeners);
+      } else if (again) {
+        session.link.catchUp(known);
+      }
     }
     matches = (played?['matches'] as List?)?.cast() ?? matches;
     if (coming != null) {
@@ -125,7 +130,7 @@ class Mine extends ChangeNotifier {
     notifyListeners();
     final on = matches.where(isOn).take(_shown).toList();
     if (on.isEmpty && scores.isEmpty) return;
-    final states = await Future.wait([for (final m in on) maybe('/v1/matches/${m['id']}')]);
+    final states = await Future.wait([for (final m in on) maybe('/v1/matches/${m['id']}', again: true)]);
     if (_over || asked != _asked) return;
     scores = {
       for (final (i, state) in states.indexed)

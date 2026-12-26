@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'ball_view.dart' show no3d;
 import 'game.dart';
 import 'kit.dart';
 import 'match_room.dart';
@@ -135,6 +136,7 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
     _opening = false;
     if (texture == null) {
       _level = 0;
+      no3d.value = .cannot;
       if (mounted) setState(() {});
       return;
     }
@@ -171,8 +173,9 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
           _shown = true;
           _full = MediaQuery.disableAnimationsOf(context);
         });
-      case .slow || .broken:
+      case final why && (.slow || .broken):
         _level = 0;
+        no3d.value = why == .slow ? .slow : .stopped;
         _close();
       case .level:
         _level = max(1, number);
@@ -470,7 +473,8 @@ class _ReviewWordsState extends State<_ReviewWords> {
     return Align(
       alignment: _fromRight ? Alignment.bottomLeft : Alignment.bottomRight,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        // On the left the switch between 2D and 3D stands before them
+        padding: EdgeInsets.fromLTRB(_fromRight ? 70 : 12, 12, 12, 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

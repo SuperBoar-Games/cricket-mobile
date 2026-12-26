@@ -5,11 +5,12 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'answers.dart';
 import 'api.dart';
 import 'link.dart';
 import 'models.dart';
 
-class Room extends ChangeNotifier implements Watcher {
+class Room extends ChangeNotifier implements Watcher, Rests {
   Room(this.api, this.link, this.id, {this.code, required int me}) {
     chat = Chat(this, me);
     link.watch(this);
@@ -41,6 +42,7 @@ class Room extends ChangeNotifier implements Watcher {
   bool get loaded => _cup != null;
 
   /// Why the cup cannot be shown.
+  @override
   String? error;
 
   /// Whether that stays so.
@@ -63,12 +65,19 @@ class Room extends ChangeNotifier implements Watcher {
       case 'cup' || 'auction' when message['version'] < version:
         return;
       case 'cup':
+        if (loaded && message['version'] > version) {
+          ['/v1/cups/$id', '/v1/cups?', '/v1/me/'].forEach(api.held.forget);
+        }
         _cup = Cup(message['state']);
       case 'auction':
         if (_cup?.auction == null) return;
         // The same version again would put its results into the squads twice.
-        if (message['version'] > version) _merge(message);
+        if (message['version'] > version) {
+          api.held.forget('/v1/cups/$id');
+          _merge(message);
+        }
       case 'statistics' || 'buzz':
+        api.held.forget(message['type'] == 'buzz' ? '/v1/cups/$id' : '');
         news.value++;
         return;
       case 'chatHistory':
@@ -165,6 +174,12 @@ class Room extends ChangeNotifier implements Watcher {
   }
 
   bool _gone = false;
+
+  @override
+  void wake() => link.watch(this);
+
+  @override
+  void rest() => link.unwatch(this);
 
   @override
   void dispose() {

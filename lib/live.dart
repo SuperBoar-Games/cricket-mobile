@@ -67,7 +67,27 @@ class LiveTab extends StatelessWidget {
                       child: Stack(
                         children: [
                           Positioned.fill(top: 54, child: BallView(room)),
-                          if (play != null && play.result == null) Positioned(left: 12, right: 12, bottom: 0, child: _Now(play)),
+                          Positioned(
+                            left: 12,
+                            right: 12,
+                            bottom: 0,
+                            child: ValueListenableBuilder(
+                              valueListenable: no3d,
+                              builder: (context, no, _) => Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                spacing: 8,
+                                children: [
+                                  if (scene3d != null && no != .cannot) _View(no),
+                                  Expanded(
+                                    child: _Now(
+                                      play?.result == null ? play : null,
+                                      no3d: SessionScope.of(context).settings['match3d']! ? no?.text ?? '' : '',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                           Positioned(
                             left: 16,
                             right: 16,
@@ -198,26 +218,73 @@ class ScoreLine extends StatelessWidget {
   }
 }
 
-/// In the corners that the ground leaves free: what makes the next ball a special one.
-class _Now extends StatelessWidget {
-  const _Now(this.play);
-  final Play play;
+/// The switch between 2D and 3D, the same choice as in the settings. Upright, for the batter at the near end stands beside it.
+class _View extends StatelessWidget {
+  const _View(this.no);
+  final No3d? no;
 
   @override
   Widget build(BuildContext context) {
-    final p = play.now.pressure;
+    final session = SessionScope.of(context), on = session.settings['match3d']! && no == null;
+    final tabs = Theme.of(context).tabBarTheme;
+    return Padding(
+      padding: on ? const EdgeInsets.only(left: 12, bottom: 12) : EdgeInsets.zero,
+      child: Material(
+        color: Shade.dark,
+        borderRadius: nameGround.borderRadius,
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (name, chosen) in [('2D', !on), ('3D', on)])
+              Semantics(
+                button: true,
+                selected: chosen,
+                enabled: no == null,
+                inMutuallyExclusiveGroup: true,
+                child: InkWell(
+                  onTap: no == null ? () => session.set('match3d', name == '3D') : null,
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    alignment: Alignment.center,
+                    decoration: chosen ? const Pill(Shade.gold, 11, EdgeInsets.all(3)) : null,
+                    child: Text(name, style: tabs.labelStyle!.copyWith(color: chosen ? Shade.dark : Shade.cream)),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// In the corners that the ground leaves free: what makes the next ball a special one. Why there is [no3d] takes the place of
+/// the phase, for a second line would cover the pitch on a small phone.
+class _Now extends StatelessWidget {
+  const _Now(this.play, {required this.no3d});
+  final Play? play;
+  final String no3d;
+
+  @override
+  Widget build(BuildContext context) {
+    final play = this.play, p = play?.now.pressure ?? 0;
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.2,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (play.superOver || play.now.fieldPhase == 0) Sign(phaseText(play)),
+          if (no3d.isNotEmpty)
+            Semantics(liveRegion: true, child: Sign(no3d))
+          else if (play != null && (play.superOver || play.now.fieldPhase == 0))
+            Sign(phaseText(play)),
           const Spacer(),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             spacing: 4,
             children: [
-              if (play.now.freeHit) const Sign('Free hit', gold: true),
+              if (play?.now.freeHit ?? false) const Sign('Free hit', gold: true),
               if (p >= 0.3) Sign(p < 0.6 ? 'Pressure' : 'High pressure'),
             ],
           ),

@@ -173,7 +173,11 @@ class FakeApi extends Api {
   Future<dynamic> call(String method, String path, {Json? body, Duration within = const Duration(seconds: 10), Kept? kept}) async {
     asked.add(('$method $path', body));
     final answer = answers['$method $path'];
-    return answer == null ? throw const NoAnswer() : answer(body);
+    try {
+      return answer == null ? throw const NoAnswer() : answer(body);
+    } finally {
+      if (method != 'GET') held.forgetAfter(path);
+    }
   }
 }
 

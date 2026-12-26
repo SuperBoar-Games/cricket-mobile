@@ -216,7 +216,7 @@ class SoFar extends StatefulWidget {
 }
 
 class _SoFarState extends State<SoFar> with AutomaticKeepAliveClientMixin {
-  Json? _found;
+  late Json? _found = widget.room.had('analysis');
   bool _lost = false;
   String? _asOf;
 
@@ -240,10 +240,11 @@ class _SoFarState extends State<SoFar> with AutomaticKeepAliveClientMixin {
     if (!play.cards.any((c) => c.balls > 0)) return;
     final asOf = '${play.cards.length} ${play.now.over}';
     if (asOf == _asOf) return;
+    final again = _asOf != null;
     _asOf = asOf;
     Json? found;
     try {
-      found = await widget.room.read('analysis');
+      found = await widget.room.read('analysis', again: again);
     } on Exception catch (_) {}
     if (!mounted || asOf != _asOf) return;
     setState(() {

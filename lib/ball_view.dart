@@ -22,6 +22,18 @@ import 'turf.dart';
 /// whenever it cannot; no score, clock or choice waits for it.
 Widget Function(MatchRoom room, Widget flat)? scene3d;
 
+/// Why it has given up for as long as the app runs, in the words of the website; nothing where the phone never had 3D.
+enum No3d {
+  cannot(''),
+  slow('Too slow for 3D here'),
+  stopped('The 3D stopped');
+
+  const No3d(this.text);
+  final String text;
+}
+
+final no3d = ValueNotifier<No3d?>(null);
+
 /// The sounds of a ball, each with its second of the film.
 List<(double, String)> soundsOf(Film film, Played p, Object? keeper, int? own) {
   final b = film.event.ball!, bowled = b.out?['how'] == 'bowled';

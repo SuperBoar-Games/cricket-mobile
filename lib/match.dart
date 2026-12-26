@@ -11,6 +11,7 @@ import 'cup.dart' show pitches;
 import 'friendly.dart';
 import 'game.dart';
 import 'ground.dart';
+import 'inbox.dart';
 import 'link.dart';
 import 'live.dart';
 import 'live_facts.dart';
@@ -41,9 +42,31 @@ class MatchPage extends StatefulWidget {
   State<MatchPage> createState() => _MatchPageState();
 }
 
+/// Hands on the address of the match on the website: in the phone's own sheet where there is one, or copied.
+class _Share extends StatelessWidget {
+  const _Share(this.room);
+  final MatchRoom room;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: IconButton.filled(
+      style: IconButton.styleFrom(backgroundColor: Shade.dark, foregroundColor: Shade.cream, fixedSize: const Size.square(48)),
+      tooltip: 'Share',
+      icon: const Icon(Icons.ios_share_rounded, size: 24),
+      onPressed: () async {
+        final path = room.code == null ? '/matches/${room.id}' : '/watch/${room.code}?match=${room.id}';
+        final url = '${room.api.base.resolve(path)}';
+        if (!await context.session.share(url) && context.mounted) copy(context, url, 'Match link copied.');
+      },
+    ),
+  );
+}
+
 class _MatchPageState extends State<MatchPage> {
   late final _session = context.session;
-  late final _room = MatchRoom(_session.api, widget.link ?? _session.link, widget.match, code: widget.code, cup: widget.cup);
+  late final _room = widget.link == null && widget.code == null ? _session.matches.enter('${widget.match}', _make) : _make();
+  MatchRoom _make() => MatchRoom(_session.api, widget.link ?? _session.link, widget.match, code: widget.code, cup: widget.cup);
 
   /// The players of a cup may come later than the match.
   late final _news = Listenable.merge([_room, _session]);
@@ -76,7 +99,8 @@ class _MatchPageState extends State<MatchPage> {
   @override
   void dispose() {
     _session.keepAwake(this, false);
-    _room.dispose();
+    _room.moment.removeListener(_ended);
+    widget.link == null && widget.code == null ? _session.matches.leave(_room) : _room.dispose();
     super.dispose();
   }
 
@@ -107,12 +131,22 @@ class _MatchPageState extends State<MatchPage> {
     },
   );
 
-  Widget _over(Game g) => ScenePage.parts({
-    'Scorecard': CardTab(_room, scene: ResultScene(g), said: [_Offline(_room.link), Verdict(g, _awards), ?_back(), ?_best(g)]),
-    'Analysis': ReportTab(_room, _awards),
-    'Commentary': CommentaryTab(_room),
-    'Shots': ShotsTab(_room),
-  }, key: const ValueKey('over'));
+  /// Nobody else may see an invitation, or a match that was closed.
+  List<Widget> _actions(Game g) => [
+    if (const {'toss', 'teams', 'playing', 'finished'}.contains(g.status)) _Share(_room),
+    const InboxButton(),
+  ];
+
+  Widget _over(Game g) => ScenePage.parts(
+    {
+      'Scorecard': CardTab(_room, scene: ResultScene(g), said: [_Offline(_room.link), Verdict(g, _awards), ?_back(), ?_best(g)]),
+      'Analysis': ReportTab(_room, _awards),
+      'Commentary': CommentaryTab(_room),
+      'Shots': ShotsTab(_room),
+    },
+    key: const ValueKey('over'),
+    actions: _actions(g),
+  );
 
   /// Back to the ground and the last over.
   Widget? _back() => _room.film.value == null
@@ -166,6 +200,7 @@ class _MatchPageState extends State<MatchPage> {
       child: ScenePage(
         title: g.name(batting),
         about: 'Against ${g.name(1 - batting)}',
+        actions: _actions(g),
         bar: g.status == 'finished'
             ? NightBar(
                 g.play?.result?.text(g) ?? 'The match is over',
@@ -261,6 +296,7 @@ class _MatchPageState extends State<MatchPage> {
     final may = g.you?.may ?? (_) => false;
     return ScenePage(
       title: g.cup == null ? 'Friendly match' : 'Match',
+      actions: _actions(g),
       bar: _next(g),
       body: Coast(
         'before',

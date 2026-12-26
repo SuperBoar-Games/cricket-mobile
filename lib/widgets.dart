@@ -189,7 +189,8 @@ class Fetch extends StatefulWidget {
 }
 
 class _FetchState extends State<Fetch> {
-  Json? _answer;
+  late final _api = context.session.api;
+  late Json? _answer = _api.held.last(widget.path);
   String? _error;
   bool _gone = false;
   int _asked = 0;
@@ -199,12 +200,14 @@ class _FetchState extends State<Fetch> {
   void initState() {
     super.initState();
     _link.addListener(_back);
+    _api.held.changed.addListener(_load);
     _load();
   }
 
   @override
   void dispose() {
     _link.removeListener(_back);
+    _api.held.changed.removeListener(_load);
     super.dispose();
   }
 
@@ -216,13 +219,16 @@ class _FetchState extends State<Fetch> {
   void didUpdateWidget(Fetch old) {
     super.didUpdateWidget(old);
     // What another path said would stand under the wrong name.
-    if (old.path != widget.path) _answer = _error = null;
+    if (old.path != widget.path) {
+      _answer = _api.held.last(widget.path);
+      _error = null;
+    }
     if (old.version != widget.version || old.path != widget.path) _load();
   }
 
   Future<void> _load() async {
     try {
-      await _ask();
+      await _ask(again: false);
     } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
@@ -232,10 +238,10 @@ class _FetchState extends State<Fetch> {
     }
   }
 
-  Future<void> _ask() async {
+  Future<void> _ask({bool again = true}) async {
     final asked = ++_asked;
-    final Json answer = await context.session.api.call('GET', widget.path);
-    if (!mounted || asked != _asked) return;
+    final Json answer = await _api.get(widget.path, again: again);
+    if (!mounted || asked != _asked || (identical(answer, _answer) && _error == null)) return;
     setState(() {
       _answer = answer;
       _error = null;

@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'answers.dart';
 import 'models.dart';
 
 /// The server said no; [message] is its sentence for the player.
@@ -82,7 +83,28 @@ class Api {
 
   Future<void> sendPicture(String path, Uint8List png) => _call('PUT', path, png, const Duration(minutes: 1), null);
 
+  final held = Answers();
+
+  /// What a page shows: held as long as it is recent, unless it has to be asked for [again].
+  Future<dynamic> get(String path, {bool again = false}) async {
+    try {
+      return await held.ask(path, () => call('GET', path), again: again);
+    } on Refused catch (e) {
+      if (e.gone) held.forget(path);
+      rethrow;
+    }
+  }
+
   Future<dynamic> _call(String method, String path, Object? body, Duration within, Kept? kept) async {
+    try {
+      return await _answer(method, path, body, within, kept);
+    } finally {
+      // Also without an answer: the server may have done it.
+      if (method != 'GET') held.forgetAfter(path);
+    }
+  }
+
+  Future<dynamic> _answer(String method, String path, Object? body, Duration within, Kept? kept) async {
     final own = await token?.call();
     var (status, answer) = await _ask(method, path, body, within, kept, own);
     if (status == 401 && own != null) {

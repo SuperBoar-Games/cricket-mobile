@@ -154,7 +154,9 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(server.asked, asked + 1);
-      await tester.state<FrameState>(find.byType(Frame)).mine.load();
+      final mine = tester.state<FrameState>(find.byType(Frame)).mine;
+      mine.session.api.held.forget();
+      await mine.load();
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       expect(on(find.byType(Notice)), findsOneWidget);

@@ -58,6 +58,7 @@ class _InboxPageState extends State<InboxPage> {
   void initState() {
     super.initState();
     _session.link.unread.addListener(_fresh);
+    if (_session.api.held.last('/v1/inbox') case final Json known) _take(known);
     _load();
   }
 
@@ -72,22 +73,24 @@ class _InboxPageState extends State<InboxPage> {
 
   Future<void> _load({bool older = false}) async {
     try {
-      await _ask(older: older);
+      await _ask(older: older, again: false);
     } on Exception catch (e) {
       if (mounted) setState(() => _error = '$e');
     }
   }
 
-  Future<void> _ask({bool older = false}) async {
-    final Json answer = await _session.api.call('GET', '/v1/inbox${older ? '?before=${_messages.last.id}' : ''}');
-    if (!mounted) return;
+  void _take(Json answer, {bool older = false}) {
     final got = [for (final m in answer['messages'] as List) Message(m)];
-    setState(() {
-      _messages = older ? [..._messages, ...got] : got;
-      _more = answer['more'];
-      _loaded = true;
-      _error = null;
-    });
+    _messages = older ? [..._messages, ...got] : got;
+    _more = answer['more'];
+    _loaded = true;
+    _error = null;
+  }
+
+  Future<void> _ask({bool older = false, bool again = true}) async {
+    final Json answer = await _session.api.get('/v1/inbox${older ? '?before=${_messages.last.id}' : ''}', again: again);
+    if (!mounted) return;
+    setState(() => _take(answer, older: older));
     if (answer['unread'] > 0) {
       await _session.api.call('PUT', '/v1/inbox/read', body: {});
       _session.link.unread.value = 0;
@@ -219,12 +222,16 @@ class _NewestState extends State<_Newest> {
 
   Future<void> _load() async {
     final e = widget.entry, api = context.session.api, code = e.of((m) => m.code);
-    _waits = e.match != null || e.cup != null;
-    if (!_waits) return;
+    if (e.match == null && e.cup == null) return;
+    final path = e.match != null
+        ? '/v1/matches/${e.match}'
+        : '/v1/cups/${e.cup}${code == null ? '' : '?code=${Uri.encodeQueryComponent(code)}'}';
+    List<_Shown> read(Json answer) => e.match != null ? _teams(Game(answer)) : _sides(answer);
+    final Json? known = api.held.last(path);
+    if (known != null) _shown = read(known);
+    _waits = known == null;
     try {
-      final shown = e.match != null
-          ? _teams(Game(await api.call('GET', '/v1/matches/${e.match}')))
-          : _sides(await api.call('GET', '/v1/cups/${e.cup}${code == null ? '' : '?code=${Uri.encodeQueryComponent(code)}'}'));
+      final shown = read(await api.get(path));
       if (mounted) setState(() => _shown = shown);
     } on Refused catch (refused) {
       _gone = refused.gone;

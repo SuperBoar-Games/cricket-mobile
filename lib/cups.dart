@@ -48,8 +48,8 @@ class _Cups extends StatefulWidget {
 class _CupsState extends State<_Cups> {
   static const _page = 20;
   final _find = TextEditingController();
-  late final AppLifecycleListener _life;
   late final _link = context.session.link;
+  late final _api = context.session.api;
   Timer? _typing;
   List<CupSummary>? _cups;
 
@@ -62,10 +62,10 @@ class _CupsState extends State<_Cups> {
   @override
   void initState() {
     super.initState();
-    _life = AppLifecycleListener(onResume: _load);
     _link.addListener(_back);
     // A message is often about a cup: an invitation, or an auction that started.
     _link.unread.addListener(_load);
+    _api.held.changed.addListener(_load);
   }
 
   @override
@@ -79,9 +79,9 @@ class _CupsState extends State<_Cups> {
 
   @override
   void dispose() {
-    _life.dispose();
     _link.removeListener(_back);
     _link.unread.removeListener(_load);
+    _api.held.changed.removeListener(_load);
     _typing?.cancel();
     _find.dispose();
     super.dispose();
@@ -94,16 +94,16 @@ class _CupsState extends State<_Cups> {
 
   Future<void> _load() async {
     try {
-      await _ask();
+      await _ask(again: false);
     } on Exception catch (e) {
       if (mounted) setState(() => _error = '$e');
     }
   }
 
-  Future<void> _ask() async {
+  Future<void> _ask({bool again = true}) async {
     final asked = ++_asked, find = _find.text.trim();
     final query = Uri(queryParameters: {'find': find, 'limit': '$_most'}).query;
-    final Json answer = await context.session.api.call('GET', '/v1/cups?$query');
+    final Json answer = await _api.get('/v1/cups?$query', again: again);
     if (!mounted || asked != _asked) return;
     setState(() {
       final cups = _cups = [for (final c in answer['cups'] as List) CupSummary(c)];

@@ -22,6 +22,7 @@ import UniformTypeIdentifiers
         case "sea": self?.moveSea(call.arguments as! Bool, registrar)
         case "awake": UIApplication.shared.isIdleTimerDisabled = call.arguments as! Bool
         case "browse": URL(string: call.arguments as! String).map { UIApplication.shared.open($0) }
+        case "share": result(Self.share(call.arguments as! String, registrar)); return
         case "picture": self?.pick(result, registrar); return
         case "about": result(Self.about()); return
         default: break
@@ -34,6 +35,16 @@ import UniformTypeIdentifiers
     let app = ["CFBundleShortVersionString", "CFBundleVersion"].map { Bundle.main.object(forInfoDictionaryKey: $0) as? String ?? "?" }
     let phone = UIDevice.current
     return ["\(app[0]) (\(app[1]))", "\(phone.model), \(phone.systemName) \(phone.systemVersion)"]
+  }
+
+  private static func share(_ link: String, _ registrar: FlutterPluginRegistrar) -> Bool {
+    guard let page = registrar.viewController, let url = URL(string: link) else { return false }
+    let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    // An iPad shows it as a bubble, which has to point at something
+    sheet.popoverPresentationController?.sourceView = page.view
+    sheet.popoverPresentationController?.sourceRect = CGRect(x: page.view.bounds.maxX - 96, y: 88, width: 1, height: 1)
+    page.present(sheet, animated: true)
+    return true
   }
 
   private func pick(_ result: @escaping FlutterResult, _ registrar: FlutterPluginRegistrar) {

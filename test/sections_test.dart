@@ -468,8 +468,8 @@ void main() {
     expect(cut.width, lessThanOrEqualTo(60));
   });
 
-  testWidgets('home asks again when what lay on top of it is gone', (tester) async {
-    var asked = 0;
+  testWidgets('home asks again when what lay on top of it is gone, unless it has just asked', (tester) async {
+    var asked = 0, now = 0;
     final cup = {
       'GET /v1/cups?limit=50': (_) {
         asked++;
@@ -478,18 +478,21 @@ void main() {
       'GET /v1/matches': (_) => {'matches': <Json>[]},
       'GET /v1/season': (_) => {'season': null},
     };
-    await show(tester, const Frame(), api: FakeApi(cup));
+    await show(tester, const Frame(), api: FakeApi(cup)..held.clock = () => now);
     await tester.pumpAndSettle();
     expect(asked, 1);
     final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
-    for (var i = 0; i < 2; i++) {
-      navigator.push(MaterialPageRoute<void>(builder: (_) => const Scaffold())).ignore();
+    for (final (later, times) in [(0, 1), (60000, 2)]) {
+      for (var i = 0; i < 2; i++) {
+        navigator.push(MaterialPageRoute<void>(builder: (_) => const Scaffold())).ignore();
+        await tester.pumpAndSettle();
+      }
+      now += later;
+      expect(asked, 1);
+      navigator.popUntil((r) => r.isFirst);
       await tester.pumpAndSettle();
+      expect(asked, times);
     }
-    expect(asked, 1);
-    navigator.popUntil((r) => r.isFirst);
-    await tester.pumpAndSettle();
-    expect(asked, 2);
     await tester.pumpWidget(const SizedBox());
   });
 

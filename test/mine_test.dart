@@ -208,7 +208,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Lantern Lane Larks'), findsOneWidget);
     answers.clear();
-    await frame(tester).mine.load();
+    final mine = frame(tester).mine;
+    mine.session.api.held.forget();
+    await mine.load();
     await tester.pumpAndSettle();
     expect(find.text('Lantern Lane Larks'), findsOneWidget);
     expect(find.widgetWithText(Notice, 'No answer from the server. Check your connection.'), findsOneWidget);

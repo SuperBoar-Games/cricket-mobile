@@ -91,7 +91,10 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _session = context.session;
-    _room = widget.room ?? Room(_session.api, _session.link, widget.link.id, code: widget.link.code, me: _session.user!.id);
+    final CupLink(:id, :code) = widget.link;
+    _room =
+        widget.room ??
+        _session.cups.enter('$id ${code ?? ''}', () => Room(_session.api, _session.link, id, code: code, me: _session.user!.id));
     _unfeel = feel(_room, _session);
   }
 
@@ -108,7 +111,7 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
   void dispose() {
     _unfeel();
     _tabs?.dispose();
-    if (widget.room == null) _room.dispose();
+    if (widget.room == null) _session.cups.leave(_room);
     super.dispose();
   }
 
@@ -119,8 +122,13 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
   void _learn() {
     if (_asked || !_room.cup.gullyverse) return;
     _asked = true;
+    final path = '/v1/gullyverse/cups/${_room.id}';
+    if (_session.api.held.last(path) case final Json known) {
+      _which = Competition(known);
+      return;
+    }
     _session.api
-        .call('GET', '/v1/gullyverse/cups/${_room.id}')
+        .get(path)
         .then((answer) => mounted ? setState(() => _which = Competition(answer)) : null, onError: (_) => _asked = false)
         .ignore();
   }

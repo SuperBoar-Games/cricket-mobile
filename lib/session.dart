@@ -10,9 +10,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'accounts.dart';
+import 'answers.dart';
 import 'api.dart';
 import 'link.dart';
+import 'match_room.dart';
 import 'models.dart';
+import 'room.dart';
 import 'sounds.dart';
 
 class Session extends ChangeNotifier {
@@ -22,7 +25,14 @@ class Session extends ChangeNotifier {
       ..onEnded = _ended;
     accounts.onEnded = _ended;
     this.link = link ?? Link(dial: _dial, onEnded: _ended);
-    this.link.onMessage = (_) => play('message');
+    this.link.onMessage = (_) {
+      api.held.forgetAfter();
+      play('message');
+    };
+    api.held.changed.addListener(() {
+      cups.tidy();
+      matches.tidy();
+    });
   }
 
   final Api api;
@@ -31,6 +41,10 @@ class Session extends ChangeNotifier {
   static const _key = 'cricket';
 
   late final Link link;
+
+  /// Those opened lately, by their number and the code they were opened with.
+  final cups = Shelf<Room>(10);
+  final matches = Shelf<MatchRoom>(3);
 
   Future<WebSocket> _dial() async {
     final url = '${api.base.replace(scheme: api.base.scheme == 'https' ? 'wss' : 'ws', path: '/v1/live')}';
@@ -155,6 +169,9 @@ class Session extends ChangeNotifier {
     accounts.signOut().ignore();
     user = null;
     link.close();
+    api.held.empty();
+    cups.empty();
+    matches.empty();
     _save();
     notifyListeners();
   }
@@ -163,7 +180,10 @@ class Session extends ChangeNotifier {
   void foreground(bool here) {
     if (user == null) return;
     here ? link.open() : link.close();
-    if (here) countUnread().ignore();
+    if (!here) return;
+    // Nobody told what happened meanwhile.
+    api.held.forgetAfter();
+    countUnread().ignore();
   }
 
   // ---------- The player pool ----------
@@ -300,6 +320,15 @@ class Session extends ChangeNotifier {
 
   /// Opens a page of the web in the phone's browser.
   void browse(String url) => _phone.invokeMethod<void>('browse', url).ignore();
+
+  /// Opens the phone's own sheet to hand on [url], and tells whether there is one.
+  Future<bool> share(String url) async {
+    try {
+      return await _phone.invokeMethod<bool>('share', url) ?? false;
+    } on PlatformException catch (_) {
+    } on MissingPluginException catch (_) {}
+    return false;
+  }
 
   /// Lets the person choose one of the phone's pictures. The app sees no other.
   Future<Uint8List?> pickPicture() => _phone.invokeMethod<Uint8List>('picture');

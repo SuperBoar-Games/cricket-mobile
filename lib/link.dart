@@ -127,7 +127,7 @@ class Link extends ChangeNotifier {
   }
 
   void unwatch(Watcher watcher) {
-    _watchers.remove(watcher);
+    if (!_watchers.remove(watcher)) return;
     if (_watchers.every((w) => w.kind != watcher.kind || w.id != watcher.id)) _send({'type': 'unwatch', watcher.kind: watcher.id});
   }
 
@@ -169,8 +169,10 @@ class Link extends ChangeNotifier {
     if (!_known) _setAhead(sent - _device());
     if (message['type'] == 'clock') return _hearClock(message['client'], sent);
     if (message['type'] == 'inbox') {
+      // First, because whoever counts the unread ones asks again for what the message may have changed.
+      onMessage?.call(Message(message['message']));
       unread.value = message['unread'];
-      return onMessage?.call(Message(message['message']));
+      return;
     }
     // Each gets its own copy, because a room changes what it receives. A match names its cup too.
     final kind = message.containsKey('match') ? 'match' : 'cup';

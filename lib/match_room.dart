@@ -7,6 +7,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import 'answers.dart';
 import 'api.dart';
 import 'game.dart';
 import 'link.dart';
@@ -39,7 +40,7 @@ class Film {
   double seconds(int now) => (now - event.at - runUp) / 1000 / pace;
 }
 
-class MatchRoom extends ChangeNotifier implements Watcher {
+class MatchRoom extends ChangeNotifier implements Watcher, Rests {
   MatchRoom(this.api, this.link, this.id, {this.code, this.cup}) {
     film.addListener(replay);
     link.watch(this);
@@ -61,6 +62,7 @@ class MatchRoom extends ChangeNotifier implements Watcher {
   bool get loaded => _game != null;
 
   /// Why the match cannot be shown.
+  @override
   String? error;
 
   /// Whether that stays so.
@@ -119,7 +121,7 @@ class MatchRoom extends ChangeNotifier implements Watcher {
       case 'events':
         _hear([for (final e in message['events'] as List) Event(e)]);
       case 'timeouts':
-        judge();
+        judge(again: true);
       case 'error':
         error = message['error']['message'];
         gone = Watcher.lasting(message);
@@ -146,6 +148,7 @@ class MatchRoom extends ChangeNotifier implements Watcher {
       _go();
       return notifyListeners();
     }
+    if (m['status'] != game.status) api.held.forgetAfter();
     error = null;
     // A stop would give away the ball that led to it, and so would the end of the match.
     if (m['break'] == null && m['status'] == 'playing') _outer(m, early: true);
@@ -301,7 +304,12 @@ class MatchRoom extends ChangeNotifier implements Watcher {
   String get _path => code == null ? '/v1/matches/$id' : '/v1/watch/matches/$id';
   String get _key => code == null ? '' : 'cup=$cup&code=$code';
 
-  Future<dynamic> read(String what) => api.call('GET', '$_path/$what${_key.isEmpty ? '' : '${what.contains('?') ? '&' : '?'}$_key'}');
+  String _at(String what) => '$_path/$what${_key.isEmpty ? '' : '${what.contains('?') ? '&' : '?'}$_key'}';
+
+  Future<dynamic> read(String what, {bool again = false}) => api.get(_at(what), again: again);
+
+  /// What [read] answered last.
+  dynamic had(String what) => api.held.last(_at(what));
 
   /// Where the awards are; only matches of a cup have them.
   String? get awards => switch (game.j['fixture']) {
@@ -313,11 +321,11 @@ class MatchRoom extends ChangeNotifier implements Watcher {
   /// What the person's own time-outs were worth, once the match is over and the server has judged them.
   Json? timeouts;
 
-  Future<void> judge() async {
+  Future<void> judge({bool again = false}) async {
     if (code != null) return;
     try {
       // Refused when it was the match of others.
-      timeouts = await read('timeouts');
+      timeouts = await read('timeouts', again: again);
       if (!_gone) notifyListeners();
     } on Exception catch (_) {}
   }
@@ -333,7 +341,8 @@ class MatchRoom extends ChangeNotifier implements Watcher {
   }
 
   Future<void> _before(int after) async {
-    final List got = (await read('events?after=$after'))['events'];
+    // Kept here, where the balls that follow are added.
+    final List got = (await api.call('GET', _at('events?after=$after')))['events'];
     if (_gone) return;
     final first = events.firstOrNull?.number ?? _shown + 1;
     events.insertAll(0, [
@@ -407,6 +416,27 @@ class MatchRoom extends ChangeNotifier implements Watcher {
   Completer<void>? _heard;
   int _wanted = 0;
   bool _gone = false;
+
+  @override
+  void wake() {
+    link.watch(this);
+    if (loaded) _go();
+  }
+
+  @override
+  void rest() {
+    link.unwatch(this);
+    _timer?.cancel();
+    again = null;
+    replay();
+    moment.value = null;
+    // Or somebody who comes back would be shown the end of this ball as if it happened then.
+    if (!settled) {
+      settled = true;
+      checking = false;
+      film.value = null;
+    }
+  }
 
   @override
   void dispose() {

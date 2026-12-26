@@ -191,6 +191,7 @@ class _PersonFieldState extends State<PersonField> {
   @override
   void initState() {
     super.initState();
+    if (widget.room.api.held.last(_path) case final Json known) _people = (known['people'] as List).cast();
     _load();
   }
 
@@ -200,9 +201,11 @@ class _PersonFieldState extends State<PersonField> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  String get _path => '/v1/cups/${widget.room.id}/people';
+
+  Future<void> _load({bool again = false}) async {
     try {
-      final Json answer = await context.session.api.call('GET', '/v1/cups/${widget.room.id}/people');
+      final Json answer = await widget.room.api.get(_path, again: again);
       if (mounted) setState(() => _people = (answer['people'] as List).cast());
     } on Exception catch (_) {}
   }
@@ -212,7 +215,7 @@ class _PersonFieldState extends State<PersonField> {
     if (!mounted) return;
     _typed.clear();
     setState(() => _name = '');
-    await _load();
+    await _load(again: true);
   }
 
   @override

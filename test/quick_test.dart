@@ -360,17 +360,20 @@ void main() {
       final s = await show(tester, api, const Frame());
       expect(find.text('Go to the match'), findsNothing);
       matches = [...matches, _match(2, 'playing')];
-      s.link.unread.value++;
+      s.link.onMessage!(Message({}));
       await tester.pumpAndSettle();
       expect(find.textContaining('Being played now'), findsOneWidget);
       expect(find.text('Host 2\nv Guest 2'), findsOneWidget);
       matches = [_match(2, 'finished')];
-      tester.binding
-        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
-        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      s
+        ..foreground(false)
+        ..foreground(true);
       await tester.pumpAndSettle();
       expect(find.text('Go to the match'), findsNothing);
+      s.link.close();
       await tester.pumpWidget(const SizedBox());
+      // It gives up dialling only then.
+      await tester.pump(const Duration(seconds: 11));
     });
 
     testWidgets('stands before the finished ones under Quick, also when it began after the page was seen', (tester) async {
@@ -382,6 +385,8 @@ void main() {
       frame.go(Place.home);
       await tester.pumpAndSettle();
       matches = [...matches, _match(2, 'playing')];
+      final now = api.held.clock();
+      api.held.clock = () => now + 60000;
       frame.go(Place.matches);
       await tester.pumpAndSettle();
       expect(find.byType(QuickMatch).hitTestable(), findsNWidgets(2));
