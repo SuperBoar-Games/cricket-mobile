@@ -135,7 +135,7 @@ void main() {
         expect(n[i], closeTo(x['numbers'][i], 0.001), reason: 'number $i');
       }
       if (n.length == from) continue;
-      expect(n.length, from + 2 + 23 * (field + 2));
+      expect(n.length, from + 2 + 24 * (field + 2));
       told++;
     }
     expect(told, 1);

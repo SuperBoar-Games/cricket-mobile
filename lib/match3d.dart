@@ -646,6 +646,7 @@ const _brows = ['straight', 'thin', 'angled'];
 const _hair = ['short', 'bald', 'crop', 'tousled', 'swept', 'curly', 'receding'];
 const _beards = ['none', 'stubble', 'moustache', 'goatee', 'short', 'full', 'long'];
 const _complexions = ['young', 'grown', 'lined', 'freckled'];
+const _kinds = ['fast', 'fast-medium', 'off spin', 'leg spin', 'orthodox', 'wrist spin'];
 
 /// Who the players are, in the order of match3d/scene/app/who.hpp. Nothing when the server told nothing of either team: the
 /// library then has people of its own.
@@ -664,7 +665,7 @@ List<double> _who(Ball b, Game game, Session session) {
 
   List<double> man(Side side, String? id) {
     final Json? style = side.styles[id];
-    if (style == null) return List.filled(23, 0);
+    if (style == null) return List.filled(24, 0);
     final look = style['look'], stance = style['stance'], bowls = style['bowls'], player = session.players[id];
     double number(Object? v) => (v as num).toDouble();
     return [
@@ -684,6 +685,7 @@ List<double> _who(Ball b, Game game, Session session) {
       bowls?['arm'] == 'left' ? 1 : 0,
       for (final part in const ['lift', 'width', 'crouch', 'slips']) number(stance[part]),
       number(bowls?['runUp'] ?? 1),
+      number(_kinds.indexOf('${bowls?['kind']}') + 1),
     ];
   }
 
