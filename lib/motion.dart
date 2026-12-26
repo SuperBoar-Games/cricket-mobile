@@ -677,6 +677,14 @@ class _ArriveState extends State<Arrive> with SingleTickerProviderStateMixin {
   }
 }
 
+/// The children of an [AnimatedSwitcher] that can come back before they are gone: two bids can take turns within a moment, and
+/// two children with one key are an error.
+List<Widget> eachOnce(Iterable<Widget> children) => [
+  ...{for (final c in children) c.key: c}.values,
+];
+
+Widget stacked(Widget? now, List<Widget> before) => Stack(alignment: Alignment.center, children: eachOnce([...before, ?now]));
+
 // ---------- Numbers ----------
 
 /// A number that counts on to its new value. A screen reader hears only where it ends.

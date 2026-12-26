@@ -97,7 +97,7 @@ class _Champions extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Fetch(
     '/v1/records',
-    loading: Podium.loading(context, 'Loading the champions', Pale.list),
+    loading: Podium.loading(context, 'Loading champions', Pale.list),
     around: (blank) => Beach(child: blank),
     (context, answer, again) {
       final champions = (answer['champions'] as List).cast<Json>(), managers = (answer['managers'] as List).cast<Json>();
@@ -232,7 +232,7 @@ class _StatisticsState extends State<_Statistics> {
   Widget build(BuildContext context) => Fetch(
     '${widget.path}$_stage',
     version: widget.version,
-    loading: Podium.loading(context, 'Loading the figures', Pale.table),
+    loading: Podium.loading(context, 'Loading statistics', Pale.table),
     around: (blank) => _page((group) => group == null && blank is Loading ? _Records.loading(widget, _pick) : _calm(_pick, blank)),
     (context, answer, again) {
       final sent = _Sent(context, answer);
@@ -253,7 +253,8 @@ class _StatisticsState extends State<_Statistics> {
 /// A section without tables: [pick] where it also stands above them, and [body] on the sand.
 Widget _calm(Widget? pick, Widget body) => Beach(above: pick, child: body);
 
-Widget _nothing(Future<void> Function() again) => Pull(again, child: const EmptyList(Nothing('No figures yet', null)));
+Widget _nothing(Future<void> Function() again) =>
+    Pull(again, child: const EmptyList(Nothing('No figures yet', 'They start with the first match that is played.')));
 
 // ---------- Tables ----------
 

@@ -146,7 +146,7 @@ class SquadReport extends StatelessWidget {
   Widget build(BuildContext context) => Fetch(
     '/v1/cups/${room.id}/teams/$team/squad-report',
     version: room.version,
-    loading: const Loading.part('Loading the ratings', [Pale.list]),
+    loading: const Loading.part('Loading the squad report', [Pale.list]),
     (context, report, _) {
       final areas = (report['areas'] as List).cast<Json>(), spending = (report['spending'] as List).cast<Json>();
       final gaps = (report['gaps'] as List).cast<String>();
@@ -211,7 +211,7 @@ class TeamCondition extends StatelessWidget {
   Widget build(BuildContext context) => Fetch(
     '/v1/cups/${room.id}/teams/$team/condition',
     version: room.version,
-    loading: const Loading.part('Loading the fitness', [Pale.list]),
+    loading: const Loading.part('Loading the players’ fitness', [Pale.list]),
     (context, answer, _) {
       final condition = Condition(answer), morale = answer['morale'] as Json, pool = context.session.players;
       final history = ((answer['history'] as List?) ?? const []).cast<Json>().indexed.toList();

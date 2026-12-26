@@ -618,7 +618,7 @@ void main() {
     });
     Json paused(int version) => cupMessage(
       version: version,
-      auction: lot(paused: true, problem: 'Two squads cannot be completed.'),
+      auction: lot(paused: true, accelerated: true, round: 1, problem: 'Two squads cannot be completed.'),
       me: you(can: ['pace', 'endAuction']),
     );
     final room = await cup(tester, paused(5), api: api);
@@ -634,7 +634,7 @@ void main() {
     await tester.pumpAndSettle();
     room.receive(paused(6));
     await tester.pump();
-    await tester.tap(find.text('Finish'));
+    await tester.tap(button.last);
     await tester.pump();
     expect(api.asked.single.$2, {'problemSeen': 5});
     room.receive(paused(7));

@@ -55,7 +55,7 @@ class _GullyversePageState extends State<GullyversePage> with Asks {
   @override
   bool get failed => _error != null;
 
-  static const _says = 'Opening the Gullyverse';
+  static const _says = 'Opening Gullyverse';
 
   /// The lines and buttons of the card below the mountain, at least.
   static const _foot = 162.0;

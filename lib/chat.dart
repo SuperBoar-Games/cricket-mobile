@@ -86,7 +86,7 @@ class _ChatPageState extends State<ChatPage> {
           listenable: _chat,
           builder: (context, _) {
             final all = _chat.messages;
-            if (!_chat.loaded) return const Loading('Loading the chat', [Pale.list]);
+            if (!_chat.loaded) return const Loading('Loading messages', [Pale.list]);
             if (all.isEmpty) return const EmptyList(Nothing('No messages yet', null));
             return ListView.builder(
               controller: _scroll,

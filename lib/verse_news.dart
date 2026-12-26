@@ -35,7 +35,7 @@ class NewsPage extends StatelessWidget {
       'stories',
       _stories,
       sand: true,
-      loading: Loading('Loading the headlines', [Pale.match, Pale.list]),
+      loading: Loading('Opening the news', [Pale.match, Pale.list]),
     ),
     'Supporters': Paged(
       '/v1/gullyverse/supporters',
@@ -214,7 +214,7 @@ class RivalsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ScenePage(
     title: 'Rivals',
-    body: Listed('/v1/gullyverse/rivals', loading: const Loading('Loading the rivals', [Pale.match, Pale.list]), (context, answer) {
+    body: Listed('/v1/gullyverse/rivals', loading: const Loading('Looking for your rivals', [Pale.match, Pale.list]), (context, answer) {
       final all = (answer['rivals'] as List).cast<Json>();
       if (all.isEmpty) {
         return const [Nothing('No rivals yet', 'Rivalries grow with every match against the same opponent, and fade without one.')];

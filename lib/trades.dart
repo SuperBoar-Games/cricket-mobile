@@ -275,7 +275,7 @@ class _Offered extends StatelessWidget {
               context,
               title: 'Accept this trade?',
               body: 'You and ${other?.name} exchange these players now. It cannot be undone.',
-              yes: 'Accept',
+              yes: 'Accept trade',
             );
             if (sure) await answer('accept');
           }),
@@ -365,10 +365,9 @@ class _OfferPageState extends State<OfferPage> {
       return DefaultTabController(
         length: 2,
         child: ScenePage(
-          title: widget.offer == null ? 'Make an offer' : 'New terms',
-          about: widget.offer == null ? null : other?.name,
+          title: widget.offer == null ? 'Make an offer' : 'New terms for ${other?.name}',
           body: other == null || own == null
-              ? const SandList('nobody', [Nothing('No other manager to trade with', null)])
+              ? const SandList('nobody', [Nothing('There is no other manager to trade with', 'Computer teams do not trade.')])
               : Beach(
                   child: Column(
                     children: [

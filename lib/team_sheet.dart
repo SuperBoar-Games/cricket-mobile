@@ -253,7 +253,7 @@ class TeamSheetPage extends StatefulWidget {
               yes: 'Save team',
             );
         if (sure) await room.act('saveTeam', 'PUT', path, {'draft': false, 'team': sheet});
-        if (sure && context.mounted) say(context, 'Team saved.');
+        if (sure && context.mounted) say(context, 'Team saved');
         return sure;
       },
     );
@@ -459,7 +459,7 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
       [
         IconButton(
           style: IconButton.styleFrom(fixedSize: const Size(Movable.grip, 48), padding: EdgeInsets.zero),
-          tooltip: plays ? 'Take ${p.name} out of the XI' : 'More about ${p.name}',
+          tooltip: plays ? 'Drop ${p.name}' : 'More about ${p.name}',
           icon: Icon(plays ? Icons.close : Icons.more_horiz, color: Shade.dark),
           onPressed: plays ? () => _change(() => sheet.drop(p.id)) : more,
         ),
@@ -487,9 +487,9 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
             if (plays) ...[
               for (final MapEntry(:key, :value) in _roles.entries)
                 option(value.$1, () => sheet.lead(key, p.id), on: sheet.leaders[key] == p.id),
-              option('Take out of the XI', () => sheet.drop(p.id)),
+              option('Drop from the XI', () => sheet.drop(p.id)),
             ] else ...[
-              Way('Put in the XI', () {
+              Way('Add to the XI', () {
                 Navigator.pop(context);
                 if (_fits(sheet, p.id)) _change(() => sheet.add(p.id));
               }, end: const SizedBox()),
@@ -501,7 +501,7 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
                   about: 'Up to four, and one of them can come in during the match',
                 ),
               option(
-                'Substitute fielder',
+                'Substitute',
                 () => sheet.j['substitute'] = p.id,
                 on: sheet.j['substitute'] == p.id,
                 about: 'Fields when somebody is hurt',
@@ -513,7 +513,7 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
         if (widget.bySkill && plays && state != null && state.training.isNotEmpty) _skill(sheet, p, state),
         if (widget.states.isNotEmpty && !widget.bySkill)
           const Text(
-            'Extra training improves ratings for good and costs fitness: light 0.5%, standard 1%, intense 3%. Up to four players.',
+            'Extra training improves ratings for good and costs fitness: light 0.5%, standard 1%, intensive 3%. Up to four players.',
             style: seaText,
           ),
         if (widget.states.isNotEmpty && !widget.bySkill)
@@ -525,7 +525,7 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
     },
   );
 
-  static const _loads = {'light': 'Light', 'standard': 'Standard', 'intensive': 'Intense'};
+  static const _loads = {'light': 'Light', 'standard': 'Standard', 'intensive': 'Intensive'};
 
   Widget _skill(Sheet11 sheet, Player p, Fitness state) => StatefulBuilder(
     builder: (context, redraw) {

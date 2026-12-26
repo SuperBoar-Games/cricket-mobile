@@ -172,7 +172,7 @@ void main() {
     await finger.up();
     await tester.pumpAndSettle();
     expect(frame.menu.value, 1);
-    for (final name in ['Friendly. Start or join a Gully Cup', 'Statistics and records', 'me, Your account']) {
+    for (final name in ['Friendly. Start or join a Gully Cup', 'Statistics and records', 'me, Account']) {
       expect(
         find.descendant(of: find.byType(Menu), matching: find.bySemanticsLabel(name)),
         findsOneWidget,

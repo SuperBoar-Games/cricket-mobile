@@ -114,7 +114,10 @@ class _MatchesPageState extends State<MatchesPage> with Asks {
 
   Widget _results() {
     final path = '/v1/me/results${_cup == null ? '' : '?cup=$_cup'}';
-    return Paged(path, key: ValueKey(path), 'results', loading: const Loading('Loading the results', [Pale.cards]), (context, pages) {
+    return Paged(path, key: ValueKey(path), 'results', more: 'Show more', loading: const Loading('Loading the results', [Pale.cards]), (
+      context,
+      pages,
+    ) {
       final results = [for (final p in pages) ...(p['results'] as List).cast<MyFixture>()];
       return [
         if (_mine.playedIn.length > 1)
@@ -159,7 +162,7 @@ class _MatchesPageState extends State<MatchesPage> with Asks {
           for (final (i, m) in quick.indexed)
             QuickMatch(m, _leg(i, quick.length), main: i == 0 && Mine.isOn(m), now: _mine.scores[m['id']]),
           if (quick.isEmpty)
-            Nothing('No quick match yet', null, button: 'Play a quick match', go: () => Frame.of(context)?.go(Place.quick))
+            Nothing('No quick matches yet', null, button: 'Play a quick match', go: () => Frame.of(context)?.go(Place.quick))
           else if (quick.length < 3)
             const QuickCard(),
         ]),

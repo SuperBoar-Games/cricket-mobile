@@ -286,8 +286,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(open);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Suggest'));
-    await tester.tap(find.text('Suggest'));
+    await tester.ensureVisible(find.text('Suggest a statement'));
+    await tester.tap(find.text('Suggest a statement'));
     await tester.pumpAndSettle();
     expect(find.text('We are ready.'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'We are ready for you.');

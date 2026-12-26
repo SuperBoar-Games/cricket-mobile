@@ -183,7 +183,7 @@ class HomePage extends StatelessWidget {
             () => open<void>(context, ScenePage(title: 'Prices at the auction', body: AuctionPrices(room))),
             last: !you.organiser && about.isEmpty,
           ),
-          if (you.organiser) _way('Run the cup', null, Icons.tune, () => open<void>(context, OrganisePage(room)), last: about.isEmpty),
+          if (you.organiser) _way('Running the cup', null, Icons.tune, () => open<void>(context, OrganisePage(room)), last: about.isEmpty),
           if (about.isNotEmpty) SandLine(last: true, child: Text(about, style: sandText)),
         ]),
       ],

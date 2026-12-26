@@ -327,7 +327,7 @@ class GroundPage extends StatelessWidget {
                 ),
               SandMore('How a strip wears', last: true, [
                 Text(
-                  'Each home match wears the strip it is played on, and that strip then rests.'
+                  'Each home match wears its strip, which then rests.'
                   '${own ? ' You choose the soil of a strip until it is used for a match.' : ''}',
                   style: sandText,
                 ),

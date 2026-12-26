@@ -823,7 +823,7 @@ void main() {
     expect(find.text('+1 and 20% of the next point'), findsOneWidget);
     await tap(tester, find.text('Timing').last);
     expect(find.text('Brings it to +1 and 45% of the next point\nCosts 1.5 fitness'), findsOneWidget);
-    await tap(tester, find.text('Intense'));
+    await tap(tester, find.text('Intensive'));
     await tester.tapAt(const Offset(180, 20));
     await tester.pumpAndSettle();
     await tap(tester, find.text('Save team'));

@@ -79,11 +79,12 @@ Json lot({
   int? next = 200,
   DateTime? endsAt,
   bool paused = false,
+  bool accelerated = false,
   String? problem,
 }) => {
   'phase': phase,
   'round': round,
-  'accelerated': false,
+  'accelerated': accelerated,
   'set': {'number': 1, 'of': 2, 'name': 'Marquee 1'},
   'player': player,
   'price': price,

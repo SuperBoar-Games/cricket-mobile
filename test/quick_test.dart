@@ -114,7 +114,7 @@ void main() {
     Future<void> change(WidgetTester tester, String squad) async {
       await tap(tester, find.text('Set up your team'));
       expect(find.text('Your usual eleven'), findsOneWidget);
-      await tap(tester, find.byTooltip('Take Man ${squad}3 out of the XI'));
+      await tap(tester, find.byTooltip('Drop Man ${squad}3'));
       await tap(tester, find.text('Man ${squad}11'));
       await tap(tester, find.text('Save team'));
     }
@@ -214,7 +214,7 @@ void main() {
     testWidgets('needs eleven players', (tester) async {
       await show(tester, api, const QuickPage());
       await tap(tester, find.text('Set up your team'));
-      await tap(tester, find.byTooltip('Take Man a3 out of the XI'));
+      await tap(tester, find.byTooltip('Drop Man a3'));
       await tap(tester, find.text('Save team'));
       expect(find.text('Pick 11 players first.'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());

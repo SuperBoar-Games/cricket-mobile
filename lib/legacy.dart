@@ -314,8 +314,8 @@ class _Line extends CustomPainter {
 
 /// A list the server gives in pages, the latest first. [list] names the entries, and the older ones are asked for at the end.
 class Paged extends StatelessWidget {
-  const Paged(this.path, this.list, this.parts, {super.key, required this.loading, this.sand = false});
-  final String path, list;
+  const Paged(this.path, this.list, this.parts, {super.key, required this.loading, this.sand = false, this.more = 'Show older'});
+  final String path, list, more;
   final Loading loading;
   final List<Widget> Function(BuildContext context, List<Json> pages) parts;
 
@@ -358,7 +358,7 @@ class _PagesState extends State<_Pages> {
     final pages = [widget.first, ..._older];
     final parts = [
       ...widget.of.parts(context, pages),
-      if (pages.last['more']) ...[if (widget.of.sand) const SizedBox(height: 16), Go('Show older', _ask, primary: false)],
+      if (pages.last['more']) ...[if (widget.of.sand) const SizedBox(height: 16), Go(widget.of.more, _ask, primary: false)],
     ];
     if (widget.of.sand) return SandList(widget.of.path, parts, refresh: widget.again);
     final padding = listed(context).copyWith(top: 16);
@@ -389,7 +389,7 @@ class HallOfFamePage extends StatelessWidget {
     title: 'Hall of fame',
     body: Fetch(
       '/v1/gullyverse/franchises',
-      loading: Podium.loading(context, 'Loading the hall of fame', Pale.table, above: 0),
+      loading: Podium.loading(context, 'Opening the hall of fame', Pale.table, above: 0),
       around: (blank) => Beach(child: blank),
       (context, answer, again) {
         final all = (answer['franchises'] as List).cast<Json>(), rocks = all.isNotEmpty && !largeText(context);

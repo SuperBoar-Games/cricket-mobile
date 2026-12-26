@@ -17,7 +17,7 @@ class OrganisePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ScenePage(
-    title: 'Run the cup',
+    title: 'Running the cup',
     actions: const [],
     body: ListenableBuilder(
       listenable: room,
@@ -255,6 +255,15 @@ class _Manage extends StatelessWidget {
   final Room room;
   final int id;
 
+  static const _leaves = {
+    'open': 'The place is free again.',
+    'auction': 'Its players go back among the unsold, for the nominated rounds.',
+    'trading': 'Its players are released and its open trade offers are cancelled.',
+    'signing': 'Its players are released.',
+    'league': 'It keeps its results and stays at the foot of the table, and every match it has not started is awarded to its opponent.',
+    'playoffs': 'Every match it has not started is awarded to its opponent.',
+  };
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: room,
@@ -292,11 +301,11 @@ class _Manage extends StatelessWidget {
           Go(
             started ? 'Hand to the computer' : 'Remove from the cup',
             () => sure(
-              started ? 'Hand ${team.name} to the computer?' : 'Remove ${team.manager}?',
+              'Remove ${team.manager}?',
               started
-                  ? '${team.manager} no longer runs the team. The computer goes on with its players and money.'
+                  ? 'The computer takes over ${team.name} with its players and money. This cannot be undone.'
                   : '${team.name} leaves the cup, and the place is free again.',
-              started ? 'Hand over' : 'Remove',
+              'Remove manager',
               'teams/$id/manager',
             ),
             primary: false,
@@ -307,7 +316,7 @@ class _Manage extends StatelessWidget {
             'Remove team',
             () => sure(
               'Remove ${team.name}?',
-              started ? 'The team leaves the cup, and its players go with it.' : 'The place is free again.',
+              '${team.name} leaves${team.manager == null ? '' : ', and ${team.manager} with it'}. ${_leaves[room.cup.status] ?? ''} This cannot be undone.',
               'Remove team',
               'teams/$id',
             ),
