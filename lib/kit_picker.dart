@@ -23,12 +23,15 @@ enum _Part { jersey, backup, emblem }
 
 /// A sliver, for the end of a form.
 class KitPicker extends StatefulWidget {
-  const KitPicker(this.kit, this.change, {super.key, this.worn = const {}, this.both = false});
+  const KitPicker(this.kit, this.change, {super.key, this.worn = const {}, this.wornEmblems = const {}, this.both = false});
   final Kit kit;
   final void Function(Kit) change;
 
   /// Jerseys of other teams.
   final Set<String> worn;
+
+  /// Emblems of other teams, which nobody else can choose.
+  final Set<String> wornEmblems;
 
   /// The backup is not left out.
   final bool both;
@@ -99,8 +102,9 @@ class _KitPickerState extends State<KitPicker> {
             itemCount: names.length,
             itemBuilder: (_, i) {
               final id = names[i], on = id == picked, main = _part == _Part.backup && id == kit.jersey;
+              final gone = emblem && widget.wornEmblems.contains(id);
               final note = emblem
-                  ? id
+                  ? (gone ? 'Taken' : id)
                   : widget.worn.contains(id)
                   ? 'Taken'
                   : main
@@ -109,7 +113,8 @@ class _KitPickerState extends State<KitPicker> {
               return Semantics(
                 button: true,
                 selected: on,
-                label: emblem ? null : jerseys[id]!.name,
+                enabled: !main && !gone,
+                label: emblem ? (gone ? id : null) : jerseys[id]!.name,
                 child: Material(
                   color: Around.of(context).menu,
                   shape: RoundedRectangleBorder(
@@ -118,7 +123,7 @@ class _KitPickerState extends State<KitPicker> {
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
-                    onTap: main ? null : () => _pick(id),
+                    onTap: main || gone ? null : () => _pick(id),
                     child: Stack(
                       fit: StackFit.expand,
                       children: [

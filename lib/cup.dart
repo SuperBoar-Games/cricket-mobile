@@ -500,8 +500,55 @@ class _OrganiseState extends State<_Organise> {
         child: const Text('Auction time, co-organiser and teams'),
       ),
       const SizedBox(height: 6),
+      FilledButton(
+        style: secondOnSand,
+        onPressed: () => openSheet<void>(context, CupNameSheet(room)),
+        child: const Text('Change the name'),
+      ),
+      const SizedBox(height: 6),
     ]);
   }
+}
+
+class CupNameSheet extends StatefulWidget {
+  const CupNameSheet(this.room, {super.key});
+  final Room room;
+
+  @override
+  State<CupNameSheet> createState() => _CupNameSheetState();
+}
+
+class _CupNameSheetState extends State<CupNameSheet> {
+  late final _name = TextEditingController(text: widget.room.cup.name);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Sheet('Name of the cup', [
+    CupNameField(_name, hint: 'Leave empty and it gets one'),
+    Go('Save name', () async {
+      await widget.room.act('settings', 'PATCH', '', {'name': _name.text.trim()});
+      if (context.mounted) Navigator.pop(context);
+    }, inline: true),
+  ]);
+}
+
+class CupNameField extends StatelessWidget {
+  const CupNameField(this.name, {super.key, required this.hint});
+  final TextEditingController name;
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: name,
+    maxLength: 30,
+    textCapitalization: TextCapitalization.words,
+    decoration: InputDecoration(hintText: hint, counterText: ''),
+  );
 }
 
 /// One of a few numbers.

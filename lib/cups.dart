@@ -237,10 +237,18 @@ class _Create extends StatefulWidget {
 }
 
 class _CreateState extends State<_Create> {
+  final _name = TextEditingController();
   bool _private = false, _computers = true;
 
   @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => Sheet('Create a Gully Cup', [
+    Named('Name of the cup', CupNameField(_name, hint: 'Leave empty and it gets one')),
     Named(
       _private ? 'Who can join, with your link or code' : 'Who can join',
       Segments(const ['Anyone', 'Invite only'], {_private ? 1 : 0}, (i) => setState(() => _private = i == 1)),
@@ -252,7 +260,11 @@ class _CreateState extends State<_Create> {
       onChanged: (v) => setState(() => _computers = v),
     ),
     Go('Create cup', () async {
-      final Json cup = await context.session.api.call('POST', '/v1/cups', body: {'private': _private, 'fillComputers': _computers});
+      final Json cup = await context.session.api.call(
+        'POST',
+        '/v1/cups',
+        body: {'name': _name.text.trim(), 'private': _private, 'fillComputers': _computers},
+      );
       if (context.mounted) Navigator.pop(context, CupLink(cup['id']));
     }, inline: true),
   ]);
