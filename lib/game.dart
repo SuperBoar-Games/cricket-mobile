@@ -378,14 +378,12 @@ String ballText(Ball b, Oval oval, String Function(String? id) name) {
 const _pace = 29;
 
 /// Up to how many metres from the batter each length pitches, for pace and for spin.
-const _lengths = [('Yorker', 2.5, 1.5), ('Full ball', 5.0, 3.8), ('Length ball', 7.2, 5.8), ('Back of a length', 9.0, 7.0)];
+const _lengths = [('Yorker', 2.5, 1.5), ('Full ball', 5.0, 3.8), ('Good length', 7.2, 5.8), ('Back of a length', 9.0, 7.0)];
 
 /// How it came to the batter, in the words of the web: "Length ball outside off, turning away".
 String deliveryText(Ball b) {
   final quick = b.track('speed') > _pace, length = b.track('length'), x = b.track('stumpX'), wide = x.abs();
-  final what = b.j['tracking']?['pitched'] != true
-      ? 'Full toss'
-      : _lengths.where((l) => length < (quick ? l.$2 : l.$3)).firstOrNull?.$1 ?? 'Short ball';
+  final what = length < 0 ? 'Full toss' : _lengths.where((l) => length < (quick ? l.$2 : l.$3)).firstOrNull?.$1 ?? 'Short ball';
   final line = wide < 0.13
       ? 'at the stumps'
       : wide < 0.45

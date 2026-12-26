@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, PHPickerViewControllerDelegate {
   private var sounds: [String: AVAudioPlayer] = [:]
+  private var voice: AVAudioPlayer?
   private var seaWanted = false
   private var picked: FlutterResult?
 
@@ -18,6 +19,8 @@ import UniformTypeIdentifiers
       .setMethodCallHandler { [weak self] call, result in
         switch call.method {
         case "play": self?.play(call.arguments as! String, registrar)
+        case "commentary": self?.playCommentary(call.arguments as! String, registrar)
+        case "stopCommentary": self?.stopCommentary()
         case "load": (call.arguments as! [String]).forEach { self?.load($0, registrar) }
         case "sea": self?.moveSea(call.arguments as! Bool, registrar)
         case "awake": UIApplication.shared.isIdleTimerDisabled = call.arguments as! Bool
@@ -89,6 +92,25 @@ import UniformTypeIdentifiers
     guard let player = load(name, registrar) else { return }
     player.currentTime = 0
     player.play()
+  }
+
+  private func playCommentary(_ name: String, _ registrar: FlutterPluginRegistrar) {
+    stopCommentary()
+    guard let player = load(name, registrar) else { return }
+    voice = player
+    player.currentTime = 0
+    let cue = name.components(separatedBy: "-").last ?? ""
+    let reaction = ["six", "four", "wicket", "bowled", "caught"].contains { cue.hasPrefix($0) }
+    let quiet = ["single", "dot", "defended", "left"].contains { cue.hasPrefix($0) }
+    player.volume = reaction ? 1 : quiet ? 0.78 : 0.9
+    player.enableRate = true
+    player.rate = reaction ? 1.025 : quiet ? 0.985 : 1
+    player.play()
+  }
+
+  private func stopCommentary() {
+    voice?.stop()
+    voice = nil
   }
 
   /// Brings the waves in or takes them away, softly. They keep their place meanwhile.

@@ -34,6 +34,10 @@ class MainActivity : FlutterActivity() {
     /** When a sound was wanted that is not read yet. */
     private val asked = HashMap<Int, Long>()
 
+    private var voiceStream = 0
+    private var voiceLevel = 0.9f
+    private var voiceRate = 1f
+    private var pendingVoice: Pair<Int, Long>? = null
     private var sea = 0
     private var seaWanted = false
     private var seaLoud = 0f
@@ -58,6 +62,8 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cricket/phone").setMethodCallHandler { call, result ->
             when (call.method) {
                 "play" -> play(call.arguments as String)
+                "commentary" -> playCommentary(call.arguments as String)
+                "stopCommentary" -> stopCommentary()
                 "load" -> (call.arguments as List<*>).forEach { load(it as String) }
                 "sea" -> {
                     seaWanted = call.arguments as Boolean
@@ -124,6 +130,12 @@ class MainActivity : FlutterActivity() {
         .also {
             it.setOnLoadCompleteListener { _, id, _ ->
                 ready.add(id)
+                pendingVoice?.let { (sample, at) ->
+                    if (sample == id) {
+                        pendingVoice = null
+                        if (SystemClock.uptimeMillis() - at < 750) voiceStream = it.play(id, voiceLevel, voiceLevel, 2, 0, voiceRate)
+                    }
+                }
                 if (id == sounds[SEA]) moveSea()
                 if (SystemClock.uptimeMillis() - (asked.remove(id) ?: 0L) < LATE) it.play(id, 1f, 1f, 0, 0, 1f)
             }
@@ -143,6 +155,24 @@ class MainActivity : FlutterActivity() {
     private fun play(name: String) {
         val id = load(name)
         if (id in ready) pool().play(id, 1f, 1f, 0, 0, 1f) else asked[id] = SystemClock.uptimeMillis()
+    }
+
+    private fun playCommentary(name: String) {
+        stopCommentary()
+        val id = load(name)
+        val cue = name.substringAfterLast('-')
+        val reaction = listOf("six", "four", "wicket", "bowled", "caught").any { cue.startsWith(it) }
+        val quiet = listOf("single", "dot", "defended", "left").any { cue.startsWith(it) }
+        voiceLevel = if (reaction) 1f else if (quiet) 0.78f else 0.9f
+        voiceRate = if (reaction) 1.025f else if (quiet) 0.985f else 1f
+        if (id in ready) voiceStream = pool().play(id, voiceLevel, voiceLevel, 2, 0, voiceRate)
+        else pendingVoice = Pair(id, SystemClock.uptimeMillis())
+    }
+
+    private fun stopCommentary() {
+        pendingVoice = null
+        if (voiceStream != 0) pool?.stop(voiceStream)
+        voiceStream = 0
     }
 
     /** Brings the waves in or takes them away, softly. They keep their place meanwhile. */
@@ -165,6 +195,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onStop() {
         super.onStop()
+        stopCommentary()
         pool?.autoPause()
     }
 

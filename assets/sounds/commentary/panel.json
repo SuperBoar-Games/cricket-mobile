@@ -1,0 +1,95 @@
+{
+  "deliveryVoices": {"good":"aditya","yorker":"vikram","swing":"karthik","back":"sameer","full":"rajeev","paceOff":"karthik","short":"arjun"},
+    "panelSize": 5,
+  "defaultRole": "action",
+  "roleOrder": [
+    "action",
+    "tactics",
+    "technique",
+    "result",
+    "opening"
+  ],
+  "rolePreferences": {
+    "action": [
+      "vikram",
+      "arjun"
+    ],
+    "tactics": [
+      "sameer",
+      "arjun"
+    ],
+    "technique": [
+      "karthik",
+      "rajeev"
+    ],
+    "result": [
+      "aditya",
+      "vikram"
+    ],
+    "opening": [
+      "rajeev",
+      "arjun",
+      "aditya"
+    ]
+  },
+  "cueRoles": {
+    "opening": [
+      "toss",
+      "fourAlt",
+      "dotAlt",
+      "singleAlt"
+    ],
+    "tactics": [
+      "timeout",
+      "interval",
+      "dot",
+      "single",
+      "bye",
+      "legBye"
+    ],
+    "technique": [
+      "spinBeat",
+      "fourSquare",
+      "defended",
+      "left"
+    ],
+    "result": [
+      "win",
+      "tie",
+      "noResult",
+      "chaseSet",
+      "fifty",
+      "hundred"
+    ]
+  },
+  "cueAliases": {
+    "fourAlt": "four",
+    "sixAlt": "six"
+  },
+  "voices": [
+    {
+      "id": "vikram",
+      "name": "Vikram Rao"
+    },
+    {
+      "id": "sameer",
+      "name": "Sameer Desai"
+    },
+    {
+      "id": "arjun",
+      "name": "Arjun Menon"
+    },
+    {
+      "id": "rajeev",
+      "name": "Rajeev Sharma"
+    },
+    {
+      "id": "karthik",
+      "name": "Karthik Iyer"
+    },
+    {
+      "id": "aditya",
+      "name": "Aditya Sen"
+    }
+  ]
+}

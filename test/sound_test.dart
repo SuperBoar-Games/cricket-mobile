@@ -44,7 +44,7 @@ void main() {
   }
 
   test('every sound has its file, and every file its sound', () {
-    final files = [for (final f in Directory('assets/sounds').listSync()) f.uri.pathSegments.last.split('.').first];
+    final files = [for (final f in Directory('assets/sounds').listSync().whereType<File>()) f.uri.pathSegments.last.split('.').first];
     expect(files, unorderedEquals([for (final s in Sound.values) s.name]));
   });
 

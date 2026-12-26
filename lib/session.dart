@@ -313,6 +313,13 @@ class Session extends ChangeNotifier {
   bool hears(SoundGroup group) => settings['sound']! && settings[group.setting]!;
 
   /// Plays the [Sound] of that name.
+  /// Plays one spoken line beside the match effects, replacing any earlier voice.
+  void playCommentary(String file) {
+    if (hears(SoundGroup.matches)) _phone.invokeMethod<void>('commentary', file).ignore();
+  }
+
+  void stopCommentary() => _phone.invokeMethod<void>('stopCommentary').ignore();
+
   void play(String sound, [Future<void> Function()? touch]) {
     if (hears(Sound.values.byName(sound).group)) _phone.invokeMethod<void>('play', sound).ignore();
     if (touch != null) buzz(touch);

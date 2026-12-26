@@ -494,3 +494,8 @@ Apache License
    See the License for the specific language governing permissions and
    limitations under the License.
 ```
+
+
+### Original Gully commentary recordings
+
+The six spoken voices in assets/sounds/commentary were created for Cricket Dynasty. The clips use the original recordings and cue timings from cricket-match3d commit 6bb48a8.

@@ -19,6 +19,7 @@ import 'session.dart';
 import 'stumps.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'voice_commentary.dart';
 
 const _splash = Duration(milliseconds: 1500);
 
@@ -114,6 +115,7 @@ class LiveTab extends StatelessWidget {
             ),
           ),
         ),
+        if (begun) SliverToBoxAdapter(child: Center(child: VoiceCommentary(room))),
         if (begun) SliverToBoxAdapter(child: Told(room, () => (room.figures, room.game.j), (_) => LiveFacts(room))),
       ],
     );
