@@ -14,7 +14,19 @@ flutter analyze && flutter test
 flutter build apk --debug --target-platform android-arm64 --dart-define=API=http://127.0.0.1:18080 --dart-define=ACCOUNTS=http://127.0.0.1:18090
 ```
 
+**What runs where:** a commit formats and analyses. A push runs every test (`.githooks/pre-push`, 75 s) when the app or its tests changed. GitHub runs all but eleven tests (`LONG` and `auction_head_test` in `ci.yml`), which play whole innings, matches or auctions. Releases and nightly builds are `app.yml`.
+
 Say in the pull request which of them ran and what was not checked.
+
+## The cycle
+
+The same in all six repositories.
+
+1. Work on a branch named for the change and open a pull request to `dev`, never to `main`. GitHub checks each pushed state of it once; a newer push ends the older run.
+2. What plays matches, auctions or cups runs before a push on your own machine (`.githooks/pre-push`), never on GitHub.
+3. A merge into `dev` checks nothing again. When a lock file, a pin or a tool's version changed, it fills the caches for the next pull requests.
+4. `main` is what is live. Only a release moves it, together with its tag, forward to a commit that `dev` has. Going back to an older release leaves it alone.
+5. Nobody pushes to `dev` or `main`, forces a push, deletes one of the two, moves a tag or leaves out the hooks (`--no-verify`). The hooks refuse it, and GitHub reports what came to `main` around them.
 
 ## Rules for this repository
 
@@ -27,7 +39,7 @@ Say in the pull request which of them ran and what was not checked.
 
 The six are `cricket-engine`, `cricket-backend`, `cricket-web`, `cricket-mobile`, `cricket-match3d` and `superboar-accounts`.
 
-- Work on a branch named for the change and open a pull request to `dev`. Never push to `dev` or `main`, never force a push, never skip the hooks (`git config core.hooksPath .githooks` turns them on).
+- Keep to the cycle above. `git config core.hooksPath .githooks` turns the hooks on, once in each clone.
 - No secrets in a commit, a log, a pull request or a chat: no passwords, keys, tokens, `.env` files, database dumps or `backend/dev/local`.
 - No real players' names in tests, examples or screenshots. Invent them.
 - Website and app change together: what one shows, the other shows, in the same words. Name both pull requests in each other.

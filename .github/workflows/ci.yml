@@ -1,0 +1,104 @@
+name: CI
+
+# Once for each state of a pull request, which leaves the artifact passed-TREE behind: app.yml then checks nothing again.
+# A pull request from outside runs its own code here: this workflow must never hold a secret or a right to write.
+# The tests in LONG play whole innings, matches or auctions. They and auction_head_test run before a push: .githooks/pre-push.
+on:
+    pull_request:
+        branches: [dev]
+    # Checks nothing: fills the cache that pull requests to dev read, when what its key is made of has changed
+    push:
+        branches: [dev]
+        paths: [pubspec.lock, .github/workflows/ci.yml]
+    # Fills it again after a week without a pull request, when GitHub has thrown it away
+    workflow_dispatch:
+    # app.yml checks a commit with it that no pull request has checked
+    workflow_call:
+        inputs:
+            release:
+                type: boolean
+                default: true
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-${{ github.event_name }}-${{ github.ref }}
+    cancel-in-progress: true
+
+env:
+    FLUTTER: 3.50.4
+    LONG: an innings, |it moves at home, and rests under|from the record of a match behind another|of a wicket, a six and a review one text|every order of the moment can be reached
+
+jobs:
+    app:
+        name: ${{ matrix.part == 0 && 'Format and lint' || format('Tests {0} of 5', matrix.part) }}
+        if: inputs.release || github.event_name == 'pull_request'
+        runs-on: ubuntu-26.04
+        timeout-minutes: 5
+        strategy:
+            fail-fast: false
+            matrix:
+                part: [0, 1, 2, 3, 4, 5]
+        steps:
+            - &checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - &cached
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              id: flutter
+              with:
+                  path: |
+                      ~/flutter
+                      ~/.pub-cache
+                  key: flutter-${{ env.FLUTTER }}-${{ hashFiles('pubspec.lock') }}
+            - &flutter
+              name: Flutter
+              run: |
+                  [ -d ~/flutter ] || git clone --quiet --depth 1 --branch "$FLUTTER" https://github.com/flutter/flutter.git ~/flutter
+                  echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+                  export PATH=$HOME/flutter/bin:$PATH
+                  flutter config --no-analytics --no-enable-android --no-enable-ios --no-enable-web > /dev/null
+                  flutter precache --linux
+                  flutter pub get --enforce-lockfile
+            - if: matrix.part == 0
+              run: dart format --output none --set-exit-if-changed .
+            - if: matrix.part == 0
+              run: flutter analyze --no-pub
+            - if: matrix.part > 0
+              env:
+                  PART: ${{ matrix.part }}
+              run: |
+                  # The largest files are dealt out first. auction_head_test holds one long test alone
+                  # shellcheck disable=SC2010,SC2012
+                  mapfile -t files < <(ls -S test/*_test.dart | grep -v auction_head_test | awk -v part="$PART" 'NR % 5 == part % 5')
+                  flutter test --no-pub --name "^(?!.*($LONG))" "${files[@]}"
+
+    passed:
+        name: Passed
+        if: github.event_name == 'pull_request'
+        needs: app
+        runs-on: ubuntu-slim
+        timeout-minutes: 2
+        steps:
+            - *checkout
+            - id: tree
+              run: |
+                  git rev-parse 'HEAD^{tree}' > passed
+                  echo "tree=$(cat passed)" >> "$GITHUB_OUTPUT"
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: passed-${{ steps.tree.outputs.tree }}
+                  path: passed
+                  overwrite: true
+
+    caches:
+        name: Caches
+        if: ${{ !inputs.release && github.event_name != 'pull_request' }}
+        runs-on: ubuntu-26.04
+        timeout-minutes: 5
+        steps:
+            - *checkout
+            - *cached
+            - *flutter

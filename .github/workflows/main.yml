@@ -1,0 +1,39 @@
+name: Main
+
+# Checks no code: that ran on the pull request to dev. This tells when somebody moved main around the hooks.
+on:
+    push:
+        branches: [main]
+    pull_request:
+        branches: [main]
+
+permissions:
+    contents: read
+
+jobs:
+    base:
+        name: Pull requests go to dev
+        if: github.event_name == 'pull_request'
+        runs-on: ubuntu-slim
+        timeout-minutes: 2
+        steps:
+            - run: echo "::error title=Pull requests go to dev::Change the base of this one from main to dev, with Edit beside its title."; exit 1
+
+    release:
+        name: Main holds what dev has
+        if: github.event_name == 'push'
+        runs-on: ubuntu-slim
+        timeout-minutes: 2
+        steps:
+            - env:
+                  GH_TOKEN: ${{ github.token }}
+                  FORCED: ${{ github.event.forced }}
+              run: |
+                  new=$(gh api "repos/$GITHUB_REPOSITORY/compare/dev...$GITHUB_SHA" --jq .ahead_by)
+                  if [ "$new" != 0 ]; then
+                      echo "::error title=Wrong push to main::$GITHUB_ACTOR put $new commits on main that dev does not have. Only a release moves main, to a commit of dev."
+                      exit 1
+                  elif [ "$FORCED" = true ]; then
+                      echo "::error title=Main was forced::$GITHUB_ACTOR moved main back or aside. It only moves forward."
+                      exit 1
+                  fi

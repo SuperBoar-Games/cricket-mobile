@@ -1,0 +1,61 @@
+#!/bin/bash
+# Before a push: every test, with those that play whole innings and auctions, which GitHub does not run on a pull request.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+fail() { echo "Not pushed: $1" >&2; exit 1; }
+
+heads=$(git ls-remote --heads "${1:-origin}" < /dev/null) || fail "the remote does not answer"
+dev=$(sed -n 's#\trefs/heads/dev$##p' <<<"$heads")
+has() { git merge-base --is-ancestor "$2" "$1" 2> /dev/null; } # COMMIT ITS-ANCESTOR
+there_already() {
+    local head
+    while read -r head _; do has "$head" "$1" && return; done <<<"$heads"
+    return 1
+}
+NAME='^v?[0-9]+\.[0-9]+\.[0-9]+$'
+none='^0+$'
+news=()
+while read -r _ commit ref old; do
+    if [[ $commit =~ $none ]]; then
+        [[ $ref != refs/heads/main && $ref != refs/heads/dev ]] || fail "${ref##*/} is never deleted"
+        continue
+    fi
+    commit=$(git rev-parse "$commit^{commit}")
+    if [[ ! $old =~ $none ]]; then
+        [[ $ref != refs/tags/* ]] || fail "a tag is never moved: ${ref##*/}"
+        git cat-file -e "$old" 2> /dev/null || fail "${ref##*/} has moved on: git fetch"
+        has "$commit" "$old" || fail "${ref##*/} would lose commits, and no push is forced"
+    fi
+    if [ "$ref" = refs/heads/main ]; then
+        if ! [[ ${RELEASE:-} =~ $NAME ]] || ! has "$dev" "$commit"; then
+            fail "main moves only with a release, to a commit that dev has, with its tag (README.md, Releases). Open a pull request to dev."
+        fi
+    elif [ "$ref" = refs/heads/dev ] && [ "$(git config --type=bool cricket.maintainer || true)" != true ]; then
+        fail "dev takes changes by pull request alone. Push a branch and open one."
+    fi
+    # What a branch of the remote has was tested when it came there
+    there_already "$commit" || news+=("$commit $old")
+done
+
+changed=''
+for one in "${news[@]}"; do
+    read -r commit old <<<"$one"
+    [[ ! $old =~ $none ]] || old=$(git merge-base "$commit" "$dev") || fail "what dev has is not here: git fetch"
+    changed+=$(git diff --name-only "$old" "$commit")$'\n'
+done
+covered='\.dart$|^pubspec\.|^(assets|shaders|licences|test)/|^\.githooks/pre-push$'
+grep -qE "$covered" <<<"$changed" || { echo "Nothing here that the tests cover."; exit 0; }
+for one in "${news[@]}"; do
+    [ "${one% *}" = "$(git rev-parse HEAD)" ] || fail "the tests run on what is checked out, and that is not what is pushed"
+done
+! grep -qE "$covered" <<<"$(git status --porcelain | cut -c4-)" || echo "Note: the tests see changes that are not committed."
+
+PATH=$PATH:$PWD/../.tools/flutter/bin
+command -v flutter > /dev/null || fail "flutter is not in PATH"
+
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+
+start=$SECONDS
+flutter test --reporter failures-only || fail "a test fails"
+echo "All tests passed in $((SECONDS - start)) s"

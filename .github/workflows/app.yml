@@ -23,8 +23,10 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 30
         permissions:
+            actions: read
             contents: read
         outputs:
+            passed: ${{ steps.passed.outputs.passed }}
             name: ${{ steps.what.outputs.name }}
             notes: ${{ steps.what.outputs.notes }}
         steps:
@@ -56,19 +58,31 @@ jobs:
                   fi
                   end=$(uuidgen)
                   printf 'name=%s\nnotes<<%s\n%s\n%s\n' "$name" "$end" "$notes" "$end" >> "$GITHUB_OUTPUT"
-            - name: Test
+            - name: Did a pull request check these very files
+              id: passed
               if: steps.what.outputs.name
+              env:
+                  GH_TOKEN: ${{ github.token }}
               run: |
-                  git clone --quiet --depth 1 --branch "$FLUTTER" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
-                  export PATH=$RUNNER_TEMP/flutter/bin:$PATH
-                  flutter pub get --enforce-lockfile
-                  flutter analyze
-                  flutter test
+                  runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=passed-$(git rev-parse 'HEAD^{tree}')" --jq '.artifacts[].workflow_run.id')
+                  for run in $runs; do
+                      # A fork could have changed what its own run checks
+                      gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq 'select(.path == ".github/workflows/ci.yml" and .event == "pull_request"
+                          and .conclusion == "success" and .head_repository.full_name == .repository.full_name) | "passed=true"' >> "$GITHUB_OUTPUT"
+                  done
+
+    checks:
+        name: Checks
+        needs: check
+        if: needs.check.outputs.name && needs.check.outputs.passed != 'true'
+        permissions:
+            contents: read
+        uses: ./.github/workflows/ci.yml
 
     release:
         name: Release
-        needs: check
-        if: needs.check.outputs.name
+        needs: [check, checks]
+        if: ${{ !cancelled() && needs.check.outputs.name && (needs.check.outputs.passed == 'true' || needs.checks.result == 'success') }}
         runs-on: ubuntu-latest
         timeout-minutes: 30
         environment: release
@@ -115,6 +129,8 @@ jobs:
     iphone:
         name: iPhone
         needs: [check, release]
+        # Said in full, because checks that were left out would leave this out too
+        if: ${{ !cancelled() && needs.release.result == 'success' }}
         runs-on: macos-latest
         timeout-minutes: 60
         permissions:

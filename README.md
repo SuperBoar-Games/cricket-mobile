@@ -19,7 +19,12 @@ The app only shows what the server sends: no rules and no numbers are worked out
 
 ## Releases
 
-- **Stable:** push a tag such as `v0.0.3`. The text of the tag becomes the notes in the app.
+- **Stable:** a tag such as `v0.0.3` on a commit that `dev` has. Its text becomes the notes in the app. `main` moves to it in the same push:
+
+  ```sh
+  git tag -a v0.0.4 origin/dev && RELEASE=v0.0.4 git push --atomic origin v0.0.4 'v0.0.4^{commit}:refs/heads/main'
+  ```
+
 - **Nightly:** built every night from `main` when something changed.
 
 GitHub builds, signs and publishes both (`.github/workflows/app.yml`). To build one yourself, use `tool/release.sh`; it needs the signing key in `~/.cricket/key.properties`.
