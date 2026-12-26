@@ -187,7 +187,7 @@ void main() {
   }
 
   Finder entry() =>
-      find.descendant(of: find.byType(Menu), matching: find.byWidgetPredicate((w) => w is Press && (w.label ?? '').startsWith('People')));
+      find.descendant(of: find.byType(Menu), matching: find.byWidgetPredicate((w) => w is Press && (w.label ?? '').startsWith('Sign-ups')));
   Finder go(String label) => find.widgetWithText(FilledButton, label).hitTestable();
   bool can(WidgetTester tester, String label) =>
       tester.widget<FilledButton>(find.widgetWithText(FilledButton, label).first).onPressed != null;

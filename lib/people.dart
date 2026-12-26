@@ -114,7 +114,7 @@ class _PeoplePageState extends State<PeoplePage> with Asks {
     final signUps = _signUps, invites = _invites;
     if (signUps == null || invites == null) {
       return ScenePage(
-        title: 'People',
+        title: 'Sign-ups',
         body: Beach(
           child: _error == null ? const Loading('Loading the sign-ups', [Pale.list]) : Blank.failed(_error!, gone: _gone, again: load),
         ),
@@ -122,7 +122,7 @@ class _PeoplePageState extends State<PeoplePage> with Asks {
     }
     final waiting = (signUps['signUps'] as List).cast<Json>(), open = signUps['open'] == true;
     return ScenePage(
-      title: 'People',
+      title: 'Sign-ups',
       body: SandList('people', refresh: _ask, [
         SandPart('Waiting for approval', aside: waiting.isEmpty ? null : Text('${waiting.length}'), [
           if (waiting.isEmpty)
