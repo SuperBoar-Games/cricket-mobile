@@ -17,6 +17,7 @@ import 'match_room.dart';
 import 'models.dart';
 import 'room.dart';
 import 'sounds.dart';
+import 'voice_cache.dart';
 
 class Session extends ChangeNotifier {
   Session(this.api, this.accounts, {this.store = const FlutterSecureStorage(), Link? link}) {
@@ -36,6 +37,7 @@ class Session extends ChangeNotifier {
   }
 
   final Api api;
+  late final voices = VoiceCache(api.base);
   final Accounts accounts;
   final FlutterSecureStorage store;
   static const _key = 'cricket';
@@ -83,6 +85,8 @@ class Session extends ChangeNotifier {
     } on PlatformException {
       // A phone restored from a backup cannot read the old phone's secrets: sign in again.
       await store.deleteAll();
+    } finally {
+      prepareVoices();
     }
   }
 
@@ -197,6 +201,8 @@ class Session extends ChangeNotifier {
 
   /// A phone closes the connection in the background and catches up when it is back.
   void foreground(bool here) {
+    if (here) prepareVoices();
+    if (!here) voices.stop();
     if (user == null) return;
     here ? link.open() : link.close();
     if (!here) return;
@@ -296,15 +302,24 @@ class Session extends ChangeNotifier {
     'match3d': true,
     'sea': true,
     'sound': true,
-    for (final g in SoundGroup.values) g.setting: true,
+    for (final g in SoundGroup.values) g.setting: g.usual,
     'vibration': true,
   };
 
   void set(String name, bool value) {
     settings[name] = value;
+    if (name == 'sound' || name == SoundGroup.voices.setting) {
+      if (hears(.voices)) {
+        prepareVoices();
+      } else {
+        voices.stop();
+      }
+    }
     notifyListeners();
     _save();
   }
+
+  void prepareVoices() => voices.fill(() => hears(.voices)).ignore();
 
   // ---------- Sound, vibration and the screen ----------
 

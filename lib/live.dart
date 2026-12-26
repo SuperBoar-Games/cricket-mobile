@@ -18,6 +18,7 @@ import 'seen.dart';
 import 'session.dart';
 import 'stumps.dart';
 import 'theme.dart';
+import 'voice_commentary.dart';
 import 'widgets.dart';
 
 const _splash = Duration(milliseconds: 1500);
@@ -108,6 +109,7 @@ class LiveTab extends StatelessWidget {
                   ),
                   if (begun) Told(room, () => room.figures, (_) => _Middle(room, room.game.play!)),
                   told((_) => _Over(room)),
+                  VoiceCommentary(room),
                   if (begun) told((_) => LiveMore(room)) else const SizedBox(height: 1),
                 ],
               ),
@@ -366,7 +368,12 @@ class _Over extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
-          beside(Text('Over ${(film?.ball?.over ?? 0) + 1}', style: seaText)),
+          beside(
+            Text(
+              'Over ${(film?.ball?.over ?? 0) + 1}',
+              style: seaText.copyWith(color: Shade.cream, fontWeight: FontWeight.w700),
+            ),
+          ),
           Expanded(
             child: SizedBox(
               // Also when wides make the balls smaller: the ground above fills what is left.

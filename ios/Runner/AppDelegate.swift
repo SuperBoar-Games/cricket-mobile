@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, PHPickerViewControllerDelegate {
   private var sounds: [String: AVAudioPlayer] = [:]
+  private var commentary: AVAudioPlayer?
   private var seaWanted = false
   private var picked: FlutterResult?
 
@@ -18,6 +19,9 @@ import UniformTypeIdentifiers
       .setMethodCallHandler { [weak self] call, result in
         switch call.method {
         case "play": self?.play(call.arguments as! String, registrar)
+        case "voiceDirectory": result(self?.voiceDirectory()?.path); return
+        case "playCommentary": result(self?.playCommentary(call.arguments as! String)); return
+        case "stopCommentary": self?.stopCommentary()
         case "load": (call.arguments as! [String]).forEach { self?.load($0, registrar) }
         case "sea": self?.moveSea(call.arguments as! Bool, registrar)
         case "awake": UIApplication.shared.isIdleTimerDisabled = call.arguments as! Bool
@@ -29,6 +33,36 @@ import UniformTypeIdentifiers
         }
         result(nil)
       }
+  }
+
+  private func voiceDirectory() -> URL? {
+    guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+    var folder = support.appendingPathComponent("voices", isDirectory: true)
+    do {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try folder.setResourceValues(values)
+      return folder
+    } catch {
+      return nil
+    }
+  }
+
+  private func playCommentary(_ name: String) -> Int? {
+    stopCommentary()
+    guard name.range(of: #"^[a-z]+-[a-zA-Z]+-[a-f0-9]{16}\.m4a$"#, options: .regularExpression) != nil,
+          let directory = voiceDirectory(),
+          let player = try? AVAudioPlayer(contentsOf: directory.appendingPathComponent(name)) else { return nil }
+    try? AVAudioSession.sharedInstance().setCategory(.ambient)
+    guard player.play() else { return nil }
+    commentary = player
+    return Int(player.duration * 1000)
+  }
+
+  private func stopCommentary() {
+    commentary?.stop()
+    commentary = nil
   }
 
   private static func about() -> [String] {
