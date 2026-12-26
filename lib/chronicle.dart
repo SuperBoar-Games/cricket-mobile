@@ -105,7 +105,7 @@ class ChroniclePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ScenePage(
     title: 'Chronicle',
-    body: Paged('/v1/gullyverse/chronicle', 'events', sand: true, loading: const Loading('Loading the chronicle', [Pale.list]), (
+    body: Paged('/v1/gullyverse/chronicle', 'events', sand: true, loading: const Loading('Opening the chronicle', [Pale.list]), (
       context,
       pages,
     ) {

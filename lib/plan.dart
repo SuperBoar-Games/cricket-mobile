@@ -79,7 +79,7 @@ class _BowlingTabState extends State<BowlingTab> with AutomaticKeepAliveClientMi
         if (id != sheet.leaders['keeper'])
           if (pool[id] case final p? when p.bowl != null) p,
     ];
-    const hint = Text('Empty overs: your captain decides.', style: sandText);
+    const hint = Text('Empty overs: your captain decides', style: sandText);
     final reset = FilledButton(
       style: secondOnSand,
       onPressed: _plan.every((b) => b == '') ? null : () => widget.change(() => _plan.fillRange(0, _plan.length, '')),
@@ -373,7 +373,7 @@ class _TacticsTabState extends State<TacticsTab> with AutomaticKeepAliveClientMi
         if (sheet.impact.isNotEmpty)
           SandPart('Impact Player', [
             SandSwitch(
-              'Captain may bring one in',
+              'Captain may bring one in without you',
               sheet.j['captainBringsImpact'],
               (v) => change(() => sheet.j['captainBringsImpact'] = v),
               last: true,

@@ -262,7 +262,7 @@ void main() {
           );
           ((s.link as DeadLink).watcher as Room).receive(jsonDecode(jsonEncode(message)));
           await tester.pumpAndSettle();
-          for (final tab in ['Home', 'Trades', 'Matches', 'Table', 'Teams']) {
+          for (final tab in ['Home', 'Trading', 'Matches', 'Table', 'Teams']) {
             final there = find.descendant(of: find.byType(Row), matching: find.text(tab)).hitTestable();
             if (there.evaluate().isEmpty) continue;
             await tester.tap(there.last);

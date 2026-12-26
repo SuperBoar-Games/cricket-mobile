@@ -110,7 +110,7 @@ class _InboxPageState extends State<InboxPage> {
         if (_messages.isNotEmpty)
           IconButton.filled(
             style: IconButton.styleFrom(backgroundColor: Shade.dark, foregroundColor: Shade.cream, fixedSize: const Size.square(48)),
-            tooltip: 'Clear the inbox',
+            tooltip: 'Clear read',
             icon: const Icon(Icons.delete_sweep_outlined),
             onPressed: () => attempt(context, () async {
               await _session.api.call('DELETE', '/v1/inbox');
@@ -143,7 +143,8 @@ class _InboxPageState extends State<InboxPage> {
           else
             _Newest(entries.first, key: ValueKey(entries.first.key)),
           for (final MapEntry(key: day, value: some) in days.entries) SandPart(day, [for (final e in some) _Row(e, last: e == some.last)]),
-          if (_more) Padding(padding: const EdgeInsets.only(top: 16), child: Go('Show older', () => _load(older: true), primary: false)),
+          if (_more)
+            Padding(padding: const EdgeInsets.only(top: 16), child: Go('Show older messages', () => _load(older: true), primary: false)),
         ],
       ),
     );

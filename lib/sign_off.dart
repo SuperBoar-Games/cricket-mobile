@@ -30,7 +30,7 @@ class _SignOffState extends State<SignOff> {
     final sure = await confirm(
       context,
       title: 'Sign off ${widget.room.own!.name}?',
-      body: 'Your squad, slogan and statement are fixed for the season. Everyone in the tournament can see them.',
+      body: 'Your squad, slogan and statement are fixed for the season, and everyone in the cup sees them.',
       yes: 'Sign off',
     );
     if (sure) {

@@ -219,6 +219,7 @@ class _FranchisePageState extends State<FranchisePage> with SingleTickerProvider
                 children: [
                   AnimatedSwitcher(
                     duration: Motion.still ? Duration.zero : Motion.long,
+                    layoutBuilder: stacked,
                     child: SizedBox(key: ValueKey(_region?.id), child: _region == null ? null : Island.picture(_region!.id, 1.08)),
                   ),
                   Positioned(

@@ -204,7 +204,7 @@ class Turning extends StatelessWidget {
         switchOutCurve: const Interval(0.6, 1),
         layoutBuilder: (now, before) => Stack(
           children: [
-            for (final old in before)
+            for (final old in eachOnce(before.where((old) => old.key != now?.key)))
               Positioned(
                 key: old.key,
                 left: 0,

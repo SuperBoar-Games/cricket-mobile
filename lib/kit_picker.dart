@@ -102,7 +102,7 @@ class _KitPickerState extends State<KitPicker> {
               final note = emblem
                   ? id
                   : widget.worn.contains(id)
-                  ? 'Worn'
+                  ? 'Taken'
                   : main
                   ? 'Main'
                   : '';

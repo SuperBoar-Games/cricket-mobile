@@ -17,6 +17,7 @@ import 'nominate.dart';
 import 'players.dart';
 import 'room.dart';
 import 'scene.dart';
+import 'seen.dart';
 import 'session.dart';
 import 'team_report.dart';
 import 'theme.dart';
@@ -55,6 +56,9 @@ class AuctionPage extends StatelessWidget {
       );
     }
     final own = room.own, pool = context.session.players, player = lot.phase == 'bidding' ? pool[lot.player] : null;
+    // The page itself stays as it is while the bids come.
+    Widget told(Widget Function() part) =>
+        Told(room, () => room.loaded ? (lot.price, lot.leader, lot.bids.length, whyNoBid(room, lot)) : null, (_) => part());
     return Coast(
       'auction',
       refresh: room.ask,
@@ -64,18 +68,18 @@ class AuctionPage extends StatelessWidget {
         for (final (text, warn) in [
           if (lot.paused) ('The auction is paused. Nobody can bid.', true),
           if (lot.problem case final problem?) (problem, true),
-          if (lot.accelerated && lot.round == 0) ('Accelerated auction: nominations open after this player.', false),
+          if (lot.accelerated && lot.round == 0) ('The accelerated auction starts after this player.', false),
         ])
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Notice(text, warn: warn),
           ),
         if (player != null) ...[
-          _Highest(room, lot, player),
+          told(() => _Highest(room, lot, player)),
           // The second line of the words above is mostly free.
           SizedBox(height: own == null ? 12 : 4),
           SandCard([Ratings(null, player.role == 'Bowler' ? bowlRatings(player) : batRatings(player))]),
-          _Bids(room, lot, player),
+          told(() => _Bids(room, lot, player)),
           // Below what has to keep its place from one player to the next.
           if (player.role == 'All-rounder')
             Padding(
@@ -131,10 +135,14 @@ class PauseButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final action = room.you.can('resume') ? 'resume' : 'pause';
-    return IconButton(
-      tooltip: action == 'resume' ? 'Resume the auction' : 'Pause the auction',
-      icon: Icon(action == 'resume' ? Icons.play_arrow : Icons.pause),
-      onPressed: room.busy.contains(action) ? null : () => attempt(context, () => room.act(action, 'POST', 'auction/$action')),
+    return Told(
+      room,
+      () => room.busy.contains(action),
+      (context) => IconButton(
+        tooltip: action == 'resume' ? 'Resume the auction' : 'Pause the auction',
+        icon: Icon(action == 'resume' ? Icons.play_arrow : Icons.pause),
+        onPressed: room.busy.contains(action) ? null : () => attempt(context, () => room.act(action, 'POST', 'auction/$action')),
+      ),
     );
   }
 }
@@ -168,7 +176,7 @@ class _Evening extends StatelessWidget {
         DecoratedBox(
           decoration: _low,
           child: Center(
-            child: Countdown.lot(lot, link: room.link, size: small ? 116 : 144, face: Face.sunset),
+            child: Told(room, () => lot.endsAt, (_) => Countdown.lot(lot, link: room.link, size: small ? 116 : 144, face: Face.sunset)),
           ),
         ),
         // The shadow is more sea, down to the lowest point of the shoreline.
@@ -331,7 +339,7 @@ class _Block extends StatelessWidget {
       default:
         final nominated = room.you.nominated, waiting = [for (final id in lot.waitingFor) room.cup.team(id)?.name].nonNulls;
         return _words(
-          'Nominating unsold players',
+          'Nominations',
           [
             if (nominated != null && nominated.isNotEmpty) 'You nominated ${nominated.map((id) => pool[id]?.name).nonNulls.join(', ')}.',
             if (nominated == null && room.you.team != null) ?room.you.why('nominate'),
@@ -590,18 +598,23 @@ class _Run extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final you = room.you, short = lot.problem != null;
+    final you = room.you, late = lot.accelerated && lot.round > 0, short = late && lot.problem != null;
+    final end = short
+        ? 'Finish with short squads'
+        : late
+        ? 'Finish accelerated auction'
+        : 'End auction';
     void pace(String name, int n) => attempt(context, () => room.act('pace', 'PUT', 'auction/pace', {name: n}));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SandHead('Run the auction'),
         SandCard([
-          const Text('Seconds for each player', style: sandText),
+          const Text('Time per player, in seconds', style: sandText),
           const SizedBox(height: 6),
           Choice(const [5, 10, 15, 20], lot.bidMs ~/ 1000, (n) => pace('bidSeconds', n)),
           const SizedBox(height: 14),
-          const Text('Minutes of break after each set', style: sandText),
+          const Text('Break between sets, in minutes', style: sandText),
           const SizedBox(height: 6),
           Choice(const [1, 2, 3, 5, 10], lot.breakMs ~/ 60000, (n) => pace('breakMinutes', n)),
         ]),
@@ -611,15 +624,18 @@ class _Run extends StatelessWidget {
             final sure = await confirm(
               context,
               title: 'Start accelerated auction?',
-              body: 'The remaining sets are skipped, and teams nominate players from all who are left. A player on sale is sold first.',
-              yes: 'Start',
+              body:
+                  'All unsold and unoffered players will be available for nominations. '
+                  '${lot.phase == 'bidding' ? 'The current player will finish bidding first. ' : ''}'
+                  'Managers can nominate up to 10 players for each round.',
+              yes: 'Start it',
             );
             if (sure) await room.act('accelerate', 'POST', 'auction/accelerate');
           }, primary: false),
         ],
         const SizedBox(height: 14),
         Go(
-          short ? 'Finish with short squads' : 'End auction',
+          end,
           you.can('endAuction')
               ? () async {
                   // The state the organiser decides on, not one that arrives while the question is open.
@@ -627,10 +643,15 @@ class _Run extends StatelessWidget {
                   final sure = await confirm(
                     context,
                     title: short ? 'Finish with short squads?' : 'End the auction?',
-                    body:
-                        lot.problem ??
-                        'The player on sale goes to the highest bid, and squads that are too small get players at their base price.',
-                    yes: short ? 'Finish' : 'End auction',
+                    body: short
+                        ? 'The remaining affordable unsold players will be assigned at base price. The auction will finish and teams can '
+                              'recover through trading. Temporary stand-ins will be available if needed to field a legal side.'
+                        : late
+                        ? 'The current player goes to the highest bidder. Teams with incomplete squads are automatically assigned suitable '
+                              'unsold players at their base prices, within their remaining budgets. Trading opens once every squad is complete.'
+                        : 'The player up for sale goes to the highest bid. Managers stop buying, and the computer teams finish buying at '
+                              'once. Trading opens after.',
+                    yes: end,
                     danger: true,
                   );
                   if (sure) await room.act('endAuction', 'POST', 'auction/end', short ? {'problemSeen': seen} : null);

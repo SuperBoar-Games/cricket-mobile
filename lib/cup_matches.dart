@@ -134,7 +134,7 @@ class _CupMatchesState extends State<CupMatches> with SingleTickerProviderStateM
               sliver: SliverList.builder(
                 itemCount: max(1, lists.length),
                 itemBuilder: (_, i) =>
-                    lists.isEmpty ? SandCard([Blank(done ? 'No match has been played yet.' : 'No matches to come.')]) : lists[i],
+                    lists.isEmpty ? SandCard([Blank(done ? 'No match has been played yet.' : 'Every match is played.')]) : lists[i],
               ),
             ),
             // A short list keeps the room of a long one, so that the choices above it stay where they are.

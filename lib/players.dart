@@ -711,7 +711,16 @@ class _PlayersPageState extends State<PlayersPage> with SingleTickerProviderStat
                     Expanded(
                       child: groups.isEmpty
                           ? EmptyList(
-                              const Nothing('Nobody here', null),
+                              Nothing(
+                                counts[_shown]! > 0
+                                    ? 'No player fits'
+                                    : switch (_shown) {
+                                        _List.coming => 'Nobody is left to come',
+                                        _List.sold => 'Nobody is sold yet',
+                                        _List.unsold => 'Nobody is unsold',
+                                      },
+                                null,
+                              ),
                               padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
                             )
                           : PinnedLists(key: PageStorageKey(_shown), bottom: 24 + MediaQuery.paddingOf(context).bottom, [

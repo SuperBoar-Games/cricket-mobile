@@ -29,7 +29,7 @@ class BuzzPage extends StatefulWidget {
 }
 
 class _BuzzPageState extends State<BuzzPage> {
-  static const _loading = Loading('Loading Gully Buzz', [Pale.match, Pale.list]);
+  static const _loading = Loading('Opening the newsroom', [Pale.match, Pale.list]);
 
   /// What was chosen, opened or typed: a new answer of the server, another part of the page or scrolling leaves it as it is.
   final _kept = <String, Object?>{};
@@ -832,8 +832,10 @@ List<Widget> _press(BuildContext context, BuzzView v) {
   if (conferences.isEmpty && statements.isEmpty && !v.canSpeak) {
     return [
       Nothing(
-        'The press room is empty',
-        v.canPost ? 'It opens after your first match.' : 'The managers of this cup answer questions here after their matches.',
+        v.canPost ? 'The press room opens after your first match' : 'The press asks the managers after their matches',
+        v.canPost
+            ? 'Then the press asks what the managers make of the result, and the whole cup reads the answers.'
+            : 'It asks what they make of the result, and what they answer is among the statements.',
       ),
     ];
   }

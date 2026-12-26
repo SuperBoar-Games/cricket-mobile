@@ -98,7 +98,7 @@ class Session extends ChangeNotifier {
 
   bool _learned = false;
 
-  /// Asks once whether the person is an administrator, which signing in does not tell.
+  /// Asks whether the person is an administrator, which signing in does not tell, once each time the app comes to the front.
   Future<void> learn() async {
     final who = user;
     if (who == null || _learned) return;
@@ -200,6 +200,7 @@ class Session extends ChangeNotifier {
     if (user == null) return;
     here ? link.open() : link.close();
     if (!here) return;
+    _learned = false;
     // Nobody told what happened meanwhile: what is recent stays, unless there is a message.
     api.held.changed.value++;
     final before = link.unread.value;

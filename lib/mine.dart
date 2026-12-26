@@ -52,6 +52,9 @@ class Mine extends ChangeNotifier {
   /// Your running cups, so that a bid or a trade shows at once and a cup opens without waiting.
   final rooms = <int, Room>{};
 
+  /// Goes up with a bid in one of [rooms], which tells the listeners of all this nothing.
+  final bids = ValueNotifier(0);
+
   @override
   void dispose() {
     _over = true;
@@ -59,6 +62,7 @@ class Mine extends ChangeNotifier {
     for (final r in rooms.values) {
       r.dispose();
     }
+    bids.dispose();
     super.dispose();
   }
 
@@ -108,7 +112,12 @@ class Mine extends ChangeNotifier {
     for (final id in [..._tournaments, ...yours.where((c) => c.status != 'finished').take(_followed).map((c) => c.id)]) {
       final known = rooms[id];
       if (known == null) {
-        rooms[id] = Room(session.api, session.link, id, me: session.user!.id)..addListener(notifyListeners);
+        final room = rooms[id] = Room(session.api, session.link, id, me: session.user!.id);
+        var turn = room.turn;
+        room.addListener(() {
+          room.turn == turn ? bids.value++ : notifyListeners();
+          turn = room.turn;
+        });
       } else if (again) {
         session.link.catchUp(known);
       }

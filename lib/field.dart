@@ -310,7 +310,7 @@ class _FieldTabState extends State<FieldTab> with AutomaticKeepAliveClientMixin 
       if (!widget.playing)
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Captain may move a fielder'),
+          title: const Text('Captain may move one fielder an over'),
           subtitle: const Text('Where a batter keeps scoring', style: seaText),
           value: widget.sheet.j['captainMoves'],
           onChanged: (v) => _change(() => widget.sheet.j['captainMoves'] = v),

@@ -12,6 +12,7 @@ import 'models.dart';
 import 'motion.dart';
 import 'room.dart';
 import 'scene.dart';
+import 'seen.dart';
 import 'session.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -37,6 +38,10 @@ class _AuctionBarState extends State<AuctionBar> {
   bool _over(Lot lot) => lot.endsAt != null && _room.link.until(lot.endsAt!) <= 0;
 
   Room get _room => widget.room;
+  late final _news = Listenable.merge([_room, _room.link, _room.nominees]);
+
+  /// A part of the bar, which alone is built again when a bid changes [what] it shows.
+  Widget _told(Object? Function() what, WidgetBuilder part) => Told(_news, () => _room.loaded ? what() : null, part);
 
   Object? get _key => switch (_room.loaded ? _room.cup.results.firstOrNull : null) {
     final last? => (last.player, _room.cup.results.length),
@@ -72,30 +77,31 @@ class _AuctionBarState extends State<AuctionBar> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([_room, _room.link, _room.nominees]),
-    builder: (context, _) {
-      final lot = _room.loaded ? _room.cup.auction : null;
-      if (lot == null) return const SizedBox();
-      return MediaQuery.withClampedTextScaling(
-        maxScaleFactor: 1.25,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: RepaintBoundary(
-            child: Night(floats: true, padding: const EdgeInsets.all(8), child: _parts(context, lot)),
+  Widget build(BuildContext context) =>
+      Told(_news, () => (_room.turn, _room.link.offline, _room.nominees.value, _room.busy.contains('nominate')), (context) {
+        final lot = _room.loaded ? _room.cup.auction : null;
+        if (lot == null) return const SizedBox();
+        return MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.25,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: RepaintBoundary(
+              child: Night(floats: true, padding: const EdgeInsets.all(8), child: _parts(context, lot)),
+            ),
           ),
-        ),
-      );
-    },
-  );
+        );
+      });
 
   Widget _parts(BuildContext context, Lot lot) {
-    final room = _room, you = room.you, own = room.own, said = _words(context, lot);
+    final room = _room, you = room.you, own = room.own;
     final bidding = lot.phase == 'bidding', nominating = lot.phase == 'nominating';
-    final open = bidding && !room.link.offline && !_over(lot);
     final player = bidding ? context.session.players[lot.player] : null;
-    final chosen = room.chosen(lot), limit = bidding ? you.autoBidLimit : null;
-    VoidCallback? act(String action, String path) => open && you.can(action) && !room.busy.contains(action)
+    final chosen = room.chosen(lot);
+    // These change with a bid, and are asked for afresh by each part.
+    ({String title, String line, String main}) said() => _words(context, lot);
+    bool may(String action) => bidding && !room.link.offline && !_over(lot) && room.you.can(action) && !room.busy.contains(action);
+    int? limit() => bidding ? room.you.autoBidLimit : null;
+    VoidCallback? act(String action, String path) => may(action)
         ? () => attempt(context, () => room.act(action, 'POST', 'auction/$path', {'player': lot.player, 'round': lot.round}))
         : null;
     final sale = _telling == null ? null : _sold(context);
@@ -104,17 +110,22 @@ class _AuctionBarState extends State<AuctionBar> {
     // Room for the title and two lines, as a sale has them, at any size of the letters.
     final top = max(48.0, OneLine.highOf(context, title) + 2 * OneLine.highOf(context, told));
     final figure = player != null
-        ? Roll(
-            lot.price ?? player.basePrice,
-            shortMoney,
-            // The next player starts at their own price instead of counting down from the last one's.
-            key: ValueKey((lot.player, lot.round)),
-            style: big(26, color: Shade.cream),
+        ? _told(
+            () => lot.price,
+            (_) => Roll(
+              lot.price ?? player.basePrice,
+              shortMoney,
+              // The next player starts at their own price instead of counting down from the last one's.
+              key: ValueKey((lot.player, lot.round)),
+              style: big(26, color: Shade.cream),
+            ),
           )
         : nominating && you.can('nominate')
         ? Text('${chosen.length} of ${you.nominateMost}', style: big(26, color: Shade.cream))
         : const SizedBox();
-    if (own == null) return _watched(lot, said.title, sale, said.line, figure, top + _gap + _foot);
+    Widget clock(double size) =>
+        _told(() => lot.endsAt, (_) => Countdown.lot(lot, link: room.link, size: size, face: Face.disc, onSecond: (s) => _second(s, lot)));
+    if (own == null) return _watched(lot, clock(72), said, sale, figure, top + _gap + _foot);
     return Column(
       mainAxisSize: MainAxisSize.min,
       spacing: _gap,
@@ -123,7 +134,7 @@ class _AuctionBarState extends State<AuctionBar> {
           height: top,
           child: Row(
             children: [
-              Countdown.lot(lot, link: room.link, size: 48, face: Face.disc, onSecond: (s) => _second(s, lot)),
+              clock(48),
               const SizedBox(width: 10),
               Expanded(
                 child: Semantics(
@@ -133,11 +144,11 @@ class _AuctionBarState extends State<AuctionBar> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _Fading(said.title, title),
+                      _Fading(said().title, title),
                       // The title keeps its place whether one line follows or two.
                       SizedBox(
                         height: 2 * OneLine.highOf(context, told),
-                        child: sale == null ? _Fading(said.line, line) : _Fading(sale, told, lines: 2),
+                        child: sale == null ? _told(() => said().line, (_) => _Fading(said().line, line)) : _Fading(sale, told, lines: 2),
                       ),
                     ],
                   ),
@@ -162,31 +173,46 @@ class _AuctionBarState extends State<AuctionBar> {
             children: [
               Expanded(
                 flex: 5,
-                child: _Main(
-                  said.main,
-                  // The room writes each change into the lot it already has.
-                  seen: () => Lot({...lot.j}),
-                  leads: bidding && lot.leader == own.id,
-                  act: nominating
-                      ? you.can('nominate') && chosen.length >= you.nominateLeast && !room.busy.contains('nominate')
-                            ? (_) =>
-                                  attempt(context, () => room.act('nominate', 'PUT', 'auction/nominations', {'players': chosen.toList()}))
-                            : null
-                      : open && you.can('bid') && lot.nextBid != null && !room.busy.contains('bid')
-                      ? _bid
-                      : null,
+                child: _told(
+                  () => (said().main, may('bid'), lot.leader == own.id),
+                  (_) => _Main(
+                    said().main,
+                    // The room writes each change into the lot it already has.
+                    seen: () => Lot({...lot.j}),
+                    leads: bidding && lot.leader == own.id,
+                    act: nominating
+                        ? you.can('nominate') && chosen.length >= you.nominateLeast && !room.busy.contains('nominate')
+                              ? (_) =>
+                                    attempt(context, () => room.act('nominate', 'PUT', 'auction/nominations', {'players': chosen.toList()}))
+                              : null
+                        : may('bid') && lot.nextBid != null
+                        ? _bid
+                        : null,
+                  ),
                 ),
               ),
-              _Small(
-                'Auto bid',
-                limit == null ? 'Off' : shortMoney(limit),
-                limit != null || open && you.can('autoBid')
-                    ? () => openSheet<void>(context, OnSea(child: _AutoBidSheet(room, Lot({...lot.j}))))
-                    : null,
-                on: limit != null,
+              Expanded(
+                flex: 2,
+                child: _told(
+                  () => (limit(), may('autoBid')),
+                  (_) => _Small(
+                    'Auto bid',
+                    limit() == null ? 'Off' : shortMoney(limit()!),
+                    limit() != null || may('autoBid')
+                        ? () => openSheet<void>(context, OnSea(child: _AutoBidSheet(room, Lot({...lot.j}))))
+                        : null,
+                    on: limit() != null,
+                  ),
+                ),
               ),
-              _Small('+30 s', '${you.extraTimesLeft} left', act('extraTime', 'extra-time'), label: 'Add 30 seconds'),
-              _Small('Pass', null, act('pass', 'pass')),
+              Expanded(
+                flex: 2,
+                child: _told(
+                  () => (room.you.extraTimesLeft, may('extraTime')),
+                  (_) => _Small('+30 s', '${room.you.extraTimesLeft} left', act('extraTime', 'extra-time'), label: 'Add 30 seconds'),
+                ),
+              ),
+              Expanded(flex: 2, child: _told(() => may('pass'), (_) => _Small('Pass', null, act('pass', 'pass')))),
             ],
           ),
         ),
@@ -198,23 +224,40 @@ class _AuctionBarState extends State<AuctionBar> {
   static const _gap = 6.0, _foot = 50.0;
 
   /// The bar of who has no team here: as [high], with who leads in place of the buttons.
-  Widget _watched(Lot lot, String title, String? sale, String line, Widget figure, double high) {
-    final leader = lot.phase == 'bidding' ? _room.cup.team(lot.leader) : null;
-    final now = _room.link.offline
-        ? 'Reconnecting'
-        : sale ??
-              (leader != null
-                  ? '${lot.paused ? 'Paused, led' : 'Led'} by\n${leader.name}'
-                  : lot.paused
-                  ? 'Paused\n$line'
-                  : line);
+  Widget _watched(
+    Lot lot,
+    Widget clock,
+    ({String title, String line, String main}) Function() said,
+    String? sale,
+    Widget figure,
+    double high,
+  ) {
     final style = seaText.copyWith(fontSize: 14, height: 1.25);
+    Widget state(BuildContext _) {
+      final leader = lot.phase == 'bidding' ? _room.cup.team(lot.leader) : null, line = said().line;
+      final now = _room.link.offline
+          ? 'Reconnecting'
+          : sale ??
+                (leader != null
+                    ? '${lot.paused ? 'Paused, led' : 'Led'} by\n${leader.name}'
+                    : lot.paused
+                    ? 'Paused\n$line'
+                    : line);
+      return Row(
+        spacing: 10,
+        children: [
+          if (leader != null && sale == null) Shirt(leader.jersey, leader.emblem, size: 46),
+          Expanded(child: _Fading(now, style, lines: now.contains('\n') ? 2 : 1)),
+        ],
+      );
+    }
+
     return SizedBox(
       height: high,
       child: Row(
         spacing: 12,
         children: [
-          Countdown.lot(lot, link: _room.link, size: 72, face: Face.disc, onSecond: (s) => _second(s, lot)),
+          clock,
           Expanded(
             child: Semantics(
               container: true,
@@ -225,7 +268,7 @@ class _AuctionBarState extends State<AuctionBar> {
                   Row(
                     spacing: 10,
                     children: [
-                      Expanded(child: _Fading(title, big(24, color: Shade.cream), lines: 1)),
+                      Expanded(child: _Fading(said().title, big(24, color: Shade.cream), lines: 1)),
                       SizedBox(
                         key: const ValueKey('price'),
                         width: 92,
@@ -234,15 +277,7 @@ class _AuctionBarState extends State<AuctionBar> {
                       ),
                     ],
                   ),
-                  Expanded(
-                    child: Row(
-                      spacing: 10,
-                      children: [
-                        if (leader != null && sale == null) Shirt(leader.jersey, leader.emblem, size: 46),
-                        Expanded(child: _Fading(now, style, lines: now.contains('\n') ? 2 : 1)),
-                      ],
-                    ),
-                  ),
+                  Expanded(child: _told(() => (lot.leader, said().line), state)),
                 ],
               ),
             ),
@@ -372,7 +407,8 @@ class _Fading extends StatelessWidget {
     excludeSemantics: true,
     child: AnimatedSwitcher(
       duration: Motion.still ? Duration.zero : Motion.short,
-      layoutBuilder: (now, before) => Stack(alignment: fits ? Alignment.center : Alignment.centerLeft, children: [...before, ?now]),
+      layoutBuilder: (now, before) =>
+          Stack(alignment: fits ? Alignment.center : Alignment.centerLeft, children: eachOnce([...before, ?now])),
       child: KeyedSubtree(
         key: ValueKey(text),
         child: fits
@@ -438,36 +474,33 @@ class _Small extends StatelessWidget {
   final bool on;
 
   @override
-  Widget build(BuildContext context) => Expanded(
-    flex: 2,
-    child: Give(
-      FilledButton(
-        style: FilledButton.styleFrom(
-          minimumSize: Size.zero,
-          padding: const EdgeInsets.symmetric(horizontal: 3),
-          backgroundColor: on ? Shade.gold : Shade.dark2,
-          foregroundColor: on ? Shade.dark : Shade.cream,
-          disabledBackgroundColor: Shade.dark2.withValues(alpha: 0.5),
-          disabledForegroundColor: Shade.onSea.withValues(alpha: 0.75),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-        ),
-        onPressed: press,
-        child: Semantics(
-          label: [label ?? name, ?state].join(', '),
-          excludeSemantics: true,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Column(
-              children: [
-                Text(name, style: const TextStyle(fontSize: 14, height: 1.2)),
-                if (state != null) Text(state!, style: const TextStyle(fontSize: 12.5, height: 1.2)),
-              ],
-            ),
+  Widget build(BuildContext context) => Give(
+    FilledButton(
+      style: FilledButton.styleFrom(
+        minimumSize: Size.zero,
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        backgroundColor: on ? Shade.gold : Shade.dark2,
+        foregroundColor: on ? Shade.dark : Shade.cream,
+        disabledBackgroundColor: Shade.dark2.withValues(alpha: 0.5),
+        disabledForegroundColor: Shade.onSea.withValues(alpha: 0.75),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+      ),
+      onPressed: press,
+      child: Semantics(
+        label: [label ?? name, ?state].join(', '),
+        excludeSemantics: true,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            children: [
+              Text(name, style: const TextStyle(fontSize: 14, height: 1.2)),
+              if (state != null) Text(state!, style: const TextStyle(fontSize: 12.5, height: 1.2)),
+            ],
           ),
         ),
       ),
-      on: press != null,
     ),
+    on: press != null,
   );
 }
 
@@ -500,7 +533,7 @@ class _AutoBidSheetState extends State<_AutoBidSheet> {
     final crore = double.tryParse(_target.text.trim());
     return Sheet('Auto bid for ${context.session.players[widget.lot.player]!.name}', [
       Text(
-        limit == null ? 'Bids for this player up to your target. Only you see it.' : 'Bids are made for you up to ${money(limit)}.',
+        limit == null ? 'Bids for this player up to your target. Only you see it.' : 'Auto bid is on up to ${money(limit)}.',
         style: seaText,
       ),
       if (limit == null) ...[

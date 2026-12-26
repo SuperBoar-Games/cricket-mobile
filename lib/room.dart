@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -35,6 +36,24 @@ class Room extends ChangeNotifier implements Watcher, Rests {
   Set<String> chosen(Lot lot) => nominees.value.$1 == lot.round ? nominees.value.$2.intersection(lot.unsold.toSet()) : const {};
 
   int version = -1;
+
+  /// Goes up with every change except a bid and what follows from it. In a busy auction several of those come each second.
+  int turn = 0;
+  String? _rest;
+
+  /// All of a message about the auction that a bid leaves as it is.
+  static String _restOf(Json message) {
+    Json without(Json? j, Set<String> names) => {...?j}..removeWhere((name, _) => names.contains(name));
+    final Json you = message['you'];
+    return jsonEncode([
+      without(message['auction'], const {'price', 'leader', 'nextBid', 'endsAt', 'bids', 'passed'}),
+      message['purses'],
+      without(you, const {'actions', 'auction'}),
+      without(you['actions'], const {'bid', 'pass', 'autoBid', 'extraTime'}),
+      without(you['auction'], const {'autoBidLimit', 'extraTimesLeft'}),
+    ]);
+  }
+
   Cup? _cup;
   You? _you;
   Cup get cup => _cup!;
@@ -69,12 +88,17 @@ class Room extends ChangeNotifier implements Watcher, Rests {
           ['/v1/cups/$id', '/v1/cups?', '/v1/me/'].forEach(api.held.forget);
         }
         _cup = Cup(message['state']);
+        _rest = null;
+        turn++;
       case 'auction':
         if (_cup?.auction == null) return;
         // The same version again would put its results into the squads twice.
         if (message['version'] > version) {
           api.held.forget('/v1/cups/$id');
           _merge(message);
+          final rest = _restOf(message);
+          if (rest != _rest || (message['results'] as List).isNotEmpty) turn++;
+          _rest = rest;
         }
       case 'statistics' || 'buzz':
         api.held.forget(message['type'] == 'buzz' ? '/v1/cups/$id' : '');
@@ -90,6 +114,7 @@ class Room extends ChangeNotifier implements Watcher, Rests {
         error = message['error']['message'];
         gone = Watcher.lasting(message);
         _cup = null;
+        turn++;
         return notifyListeners();
       default:
         return;

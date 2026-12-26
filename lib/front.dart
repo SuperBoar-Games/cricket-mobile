@@ -124,12 +124,15 @@ class _FrontPageState extends State<FrontPage> with Asks {
         extendBodyBehindAppBar: true,
         extendBody: true,
         appBar: const Top('', clear: true),
-        bottomNavigationBar: _Bar(
-          here
-              ? _first(context)
-              : error == null
-              ? const _Now(0, 'Opening your map', 'Your place, your crowns and your cups')
-              : _Now(0, 'Your map did not load', error, 'Try again', _mine.load),
+        bottomNavigationBar: ListenableBuilder(
+          listenable: _mine.bids,
+          builder: (context, _) => _Bar(
+            here
+                ? _first(context)
+                : error == null
+                ? const _Now(0, 'Opening your map', 'Your place, your crowns and your cups')
+                : _Now(0, 'Your map did not load', error, 'Try again', _mine.load),
+          ),
         ),
         body: Pull(
           _mine.ask,

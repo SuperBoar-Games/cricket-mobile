@@ -22,6 +22,7 @@ import 'players.dart';
 import 'room.dart';
 import 'scene.dart';
 import 'sections.dart';
+import 'seen.dart';
 import 'session.dart';
 import 'table.dart';
 import 'team_form.dart';
@@ -56,7 +57,7 @@ enum Part {
   home('Home'),
   auction('Auction'),
   players('Players'),
-  trades('Trades'),
+  trades('Trading'),
   matches('Matches'),
   table('Table'),
   squads('Teams'),
@@ -81,6 +82,7 @@ class CupPage extends StatefulWidget {
 class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
   late final Session _session;
   late final Room _room;
+  late final _news = Listenable.merge([_room, _session.link]);
   late final void Function() _unfeel;
 
   /// Changes with the stage of the cup, and stays at the part shown as long as that is there.
@@ -201,54 +203,51 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([_room, _session.link]),
-    builder: (context, _) {
-      final room = _room;
-      if (!room.loaded || !SessionScope.of(context).knows(room.cup)) {
-        return ScenePage(
-          title: room.loaded ? room.cup.name : 'Gully Cup',
-          body: Beach(
-            child: room.error == null
-                ? Loading('Opening the cup', const [Pale.list], scene: 160 * unitOf(MediaQuery.sizeOf(context).width))
-                : Blank.failed(room.error!, gone: room.gone, again: () => _session.link.catchUp(room)),
-          ),
-        );
-      }
-      _learn();
-      final cup = room.cup, you = room.you;
-      final tabs = _sections(), parts = _parts;
-      final actions = [
-        if (you.can('pause') || you.can('resume')) PauseButton(room),
-        if (cup.status == 'open' && (you.code != null || !cup.private))
-          IconButton(
-            tooltip: 'Copy the link to this cup',
-            icon: const Icon(Icons.link),
-            onPressed: () =>
-                copy(context, address('/cups/${cup.id}', cup.private ? you.code : null), 'Link copied. Send it to your friends.'),
-          ),
-      ];
-      return IconButtonTheme(
-        data: IconButtonThemeData(
-          style: IconButton.styleFrom(backgroundColor: Shade.dark, foregroundColor: Shade.cream, fixedSize: const Size.square(48)),
-        ),
-        child: ScenePage(
-          title: cup.name,
-          about: _stage,
-          evening: isEvening(room) ? tabs.animation!.drive(Near(parts.indexOf(Part.auction))) : null,
-          // The inbox gives its place to what only this page has, or a long name would have none.
-          actions: actions.isEmpty ? const [InboxButton()] : actions,
-          bar: Column(mainAxisSize: MainAxisSize.min, children: [AuctionBar(room), if (parts.length > 1) _Tabs(parts, tabs, room.chat)]),
-          body: TabBarView(
-            key: ObjectKey(tabs),
-            controller: tabs,
-            // The chat marks as read what it shows, so it goes when it is out of sight. It keeps its draft itself.
-            children: [for (final p in parts) p == Part.chat ? _page(p) : Kept(key: ValueKey(p), _page(p))],
-          ),
+  Widget build(BuildContext context) => Told(_news, () => (_room.turn, _session.link.offline), (context) {
+    final room = _room;
+    if (!room.loaded || !SessionScope.of(context).knows(room.cup)) {
+      return ScenePage(
+        title: room.loaded ? room.cup.name : 'Gully Cup',
+        body: Beach(
+          child: room.error == null
+              ? Loading('Loading the cup', const [Pale.list], scene: 160 * unitOf(MediaQuery.sizeOf(context).width))
+              : Blank.failed(room.error!, gone: room.gone, again: () => _session.link.catchUp(room)),
         ),
       );
-    },
-  );
+    }
+    _learn();
+    final cup = room.cup, you = room.you;
+    final tabs = _sections(), parts = _parts;
+    final actions = [
+      if (you.can('pause') || you.can('resume')) PauseButton(room),
+      if (cup.status == 'open' && (you.code != null || !cup.private))
+        IconButton(
+          tooltip: 'Copy the cup’s link',
+          icon: const Icon(Icons.link),
+          onPressed: () =>
+              copy(context, address('/cups/${cup.id}', cup.private ? you.code : null), 'Link copied. Send it to your friends.'),
+        ),
+    ];
+    return IconButtonTheme(
+      data: IconButtonThemeData(
+        style: IconButton.styleFrom(backgroundColor: Shade.dark, foregroundColor: Shade.cream, fixedSize: const Size.square(48)),
+      ),
+      child: ScenePage(
+        title: cup.name,
+        about: _stage,
+        evening: isEvening(room) ? tabs.animation!.drive(Near(parts.indexOf(Part.auction))) : null,
+        // The inbox gives its place to what only this page has, or a long name would have none.
+        actions: actions.isEmpty ? const [InboxButton()] : actions,
+        bar: Column(mainAxisSize: MainAxisSize.min, children: [AuctionBar(room), if (parts.length > 1) _Tabs(parts, tabs, room.chat)]),
+        body: TabBarView(
+          key: ObjectKey(tabs),
+          controller: tabs,
+          // The chat marks as read what it shows, so it goes when it is out of sight. It keeps its draft itself.
+          children: [for (final p in parts) p == Part.chat ? _page(p) : Kept(key: ValueKey(p), _page(p))],
+        ),
+      ),
+    );
+  });
 }
 
 /// The sections under the thumb. The mark moves along with the page.
@@ -466,7 +465,7 @@ class _OrganiseState extends State<_Organise> {
   Widget build(BuildContext context) {
     final room = widget.room, cup = room.cup, you = room.you;
     void change(String name, bool value) => attempt(context, () => room.act('settings', 'PATCH', '', {name: value}));
-    return SandPart('Run the cup', aside: you.code == null ? null : SelectableText(you.code!, style: big(20, color: Shade.dark)), [
+    return SandPart('Running the cup', aside: you.code == null ? null : SelectableText(you.code!, style: big(20, color: Shade.dark)), [
       SandSwitch('Computer teams in free places', cup.fillComputers, (on) => change('fillComputers', on)),
       SandSwitch('Invite only', cup.private, (on) => change('private', on), last: true),
       if (cup.private) ...[
@@ -498,7 +497,7 @@ class _OrganiseState extends State<_Organise> {
       FilledButton(
         style: secondOnSand,
         onPressed: () => open<void>(context, OrganisePage(room)),
-        child: const Text('Auction time, helper and teams'),
+        child: const Text('Auction time, co-organiser and teams'),
       ),
       const SizedBox(height: 6),
     ]);

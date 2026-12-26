@@ -2,9 +2,14 @@
 library;
 
 import 'package:cricket/api.dart';
+import 'package:cricket/auction.dart';
+import 'package:cricket/cup.dart';
 import 'package:cricket/cups.dart';
 import 'package:cricket/frame.dart';
 import 'package:cricket/models.dart';
+import 'package:cricket/players.dart';
+import 'package:cricket/room.dart';
+import 'package:cricket/scene.dart';
 import 'package:cricket/seen.dart';
 import 'package:cricket/theme.dart';
 import 'package:cricket/widgets.dart';
@@ -18,6 +23,11 @@ import 'package:cricket/session.dart';
 import 'fixtures.dart';
 
 void main() {
+  setUpAll(() async {
+    for (final font in ['InstrumentSans', 'RobotoCondensed']) {
+      await (FontLoader(font)..addFont(rootBundle.load('assets/fonts/$font.ttf'))).load();
+    }
+  });
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -77,6 +87,53 @@ void main() {
     await tester.pump();
     expect(find.text('4'), findsOneWidget);
     expect(built, 3);
+  });
+
+  testWidgets('a bid builds no more than what shows it, and two that take turns in a moment do no harm', (tester) async {
+    final s = await show(tester, FakeApi(), const CupPage(CupLink(1)));
+    final room = (s.link as DeadLink).watcher as Room;
+    room.receive(
+      cupMessage(
+        me: you(can: ['bid', 'pass']),
+        auction: lot(price: 200, leader: 2, next: 220),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 2));
+    var version = 6, price = 220;
+    Future<Set<Type>> bid(int leader, {List<Json> results = const []}) async {
+      final built = <Type>{};
+      debugOnRebuildDirtyWidget = (e, _) => built.add(e.widget.runtimeType);
+      room.receive({
+        'type': 'auction',
+        'cup': 1,
+        'version': version++,
+        'purses': <Json>[],
+        'results': results,
+        'you': you(can: ['bid', 'pass']),
+        'auction': lot(price: price, leader: leader, next: price + 20),
+      });
+      price += 20;
+      await tester.pump(const Duration(milliseconds: 50));
+      debugOnRebuildDirtyWidget = null;
+      return built;
+    }
+
+    await bid(3);
+    for (final leader in [2, 3, 2, 3]) {
+      final built = await bid(leader);
+      expect(built.intersection({ScenePage, AuctionPage, Ratings, RoleCounts, Coast}), isEmpty);
+      expect(tester.takeException(), isNull);
+    }
+    expect(find.textContaining(shortMoney(price)), findsWidgets, reason: 'the next bid is on the button');
+    final sold = await bid(
+      2,
+      results: [
+        {'player': 'p3', 'team': 2, 'price': 200, 'round': 0},
+      ],
+    );
+    expect(sold, contains(AuctionPage));
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('a page behind another one asks once, when it is in front again', (tester) async {

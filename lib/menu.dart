@@ -30,7 +30,7 @@ class Menu extends StatelessWidget {
     null, // The inbox, which is no place of the menu.
     (Place.quick, Icons.bolt, 'Quick match'),
     (Place.matches, Icons.calendar_today, 'Matches'),
-    (Place.statistics, Icons.bar_chart, 'Records'),
+    (Place.statistics, Icons.bar_chart, 'Statistics and records'),
     (Place.guide, Icons.menu_book, 'How to play'),
   ];
 
@@ -236,7 +236,7 @@ class Menu extends StatelessWidget {
         children: [
           Expanded(
             child: Press(
-              label: '$name, Your account',
+              label: '$name, Account',
               color: here ? Chart.sand : Colors.transparent,
               radius: 12,
               onTap: () => frame.show(const AccountPage()),
@@ -259,7 +259,7 @@ class Menu extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: bold.copyWith(fontSize: 15, color: ink, height: 1.3),
                             ),
-                            Text('Your account', style: small.copyWith(fontSize: 13, color: here ? ink : _pale, height: 1.3)),
+                            Text('Account', style: small.copyWith(fontSize: 13, color: here ? ink : _pale, height: 1.3)),
                           ],
                         ),
                       ),
@@ -269,8 +269,8 @@ class Menu extends StatelessWidget {
               ),
             ),
           ),
-          button(Icons.bug_report, Place.bug.label, () => frame.go(Place.bug), here: place == Place.bug),
           button(Icons.settings, 'Settings', () => frame.show(const SettingsPage()), here: frame.beside == SettingsPage),
+          button(Icons.bug_report, Place.bug.label, () => frame.go(Place.bug), here: place == Place.bug),
         ],
       ),
     );

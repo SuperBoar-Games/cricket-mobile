@@ -117,13 +117,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Spiti Yetis'), findsOneWidget);
       expect(find.text('Won'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Show older'), 100, scrollable: find.byType(Scrollable).last);
-      await tester.ensureVisible(find.text('Show older'));
+      await tester.scrollUntilVisible(find.text('Show more'), 100, scrollable: find.byType(Scrollable).last);
+      await tester.ensureVisible(find.text('Show more'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Show older'));
+      await tester.tap(find.text('Show more'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.text('Harbour Herons'), 100, scrollable: find.byType(Scrollable).last);
-      expect(find.text('Show older'), findsNothing);
+      expect(find.text('Show more'), findsNothing);
 
       await tester.scrollUntilVisible(find.text('All cups'), -100, scrollable: find.byType(Scrollable).last);
       await tester.tap(find.text('All cups'));

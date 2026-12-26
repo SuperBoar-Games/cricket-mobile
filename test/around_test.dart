@@ -104,7 +104,7 @@ void main() {
     expect(sheet.j['surge'], 0);
     await choose('Bowl first');
     expect(sheet.j['tossChoice'], 'field');
-    await choose('Captain may bring one in');
+    await choose('Captain may bring one in without you');
     expect(sheet.j['captainBringsImpact'], true);
   });
 

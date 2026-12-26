@@ -460,6 +460,7 @@ class _Sides extends StatelessWidget {
 
   Widget _shirt(String jersey, {bool computer = false}) => AnimatedSwitcher(
     duration: Motion.still ? Duration.zero : Motion.long,
+    layoutBuilder: stacked,
     child: Shirt(jersey, null, key: ValueKey(jersey), size: _high, computer: computer),
   );
 }

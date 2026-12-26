@@ -30,7 +30,8 @@ class _Server {
     : waiting = [
         for (final (i, name) in waiting.indexed) {'id': 11 + i, 'name': name, 'createdAt': '2026-12-24T18:0$i:00Z'},
       ];
-  final bool administrator, open;
+  bool administrator;
+  final bool open;
   final List<Json> waiting;
   final invites = <Json>[];
 
@@ -226,6 +227,27 @@ void main() {
       }
       await end(tester, s);
     }
+  });
+
+  testWidgets('who becomes an administrator finds the way when the app comes to the front again', (tester) async {
+    final server = _Server(administrator: false);
+    final (frame, s) = await show(tester, server);
+    frame.toggle();
+    await tester.pumpAndSettle();
+    expect(entry(), findsNothing);
+    frame.close();
+    await tester.pumpAndSettle();
+    server.administrator = true;
+    // What is younger than half a minute counts as known.
+    final now = server.api.held.clock();
+    server.api.held.clock = () => now + 60000;
+    s
+      ..foreground(false)
+      ..foreground(true);
+    frame.toggle();
+    await tester.pumpAndSettle();
+    expect(entry(), findsOneWidget);
+    await end(tester, s);
   });
 
   testWidgets('whoever is no administrator is told so by the page itself', (tester) async {

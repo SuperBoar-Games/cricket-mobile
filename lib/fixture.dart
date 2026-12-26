@@ -102,12 +102,14 @@ class FixturePage extends StatelessWidget {
           if (open) ..._time(context, p),
           if (open && room.you.organiser && f.startsAt != null && f.startsAt!.isBefore(DateTime.now())) ...[
             const SizedBox(height: 8),
-            Go('Play it without the managers', () async {
+            Go('Play without the managers', () async {
               final sure = await confirm(
                 context,
-                title: 'Play it without the managers?',
-                body: 'The saved teams play at once, led by their captains. This can be done 15 minutes after the time of the match.',
-                yes: 'Play it',
+                title: 'Play this match without the managers?',
+                body:
+                    '${room.cup.team(f.home)?.name} v ${room.cup.team(f.away)?.name} is played at once with the teams they saved. '
+                    'The computer picks for anyone who saved none. The result counts.',
+                yes: 'Play it now',
               );
               if (sure) await room.api.call('POST', '/v1/cups/${room.id}/fixtures/$id/settle');
             }, primary: false),
@@ -286,7 +288,7 @@ class _Strips extends StatelessWidget {
             SandCard([
               Center(child: SizedBox(width: 250, child: Field(p.ground))),
               const SizedBox(height: 10),
-              const Text('Each home match wears the strip it is played on, and that strip then rests.', style: sandText),
+              const Text('Each home match wears its strip, which then rests.', style: sandText),
             ]),
             for (final s in p.ground.strips)
               StripCard(

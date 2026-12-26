@@ -59,7 +59,7 @@ const stageOf = {
   'open': ('Registration open', Tone.success),
   'auction': ('Auction', Tone.warning),
   'trading': ('Trading', Shade.gold),
-  'signing': ('Signing off', Shade.gold),
+  'signing': ('Signing off squads', Shade.gold),
   'league': ('League', Shade.gold),
   'playoffs': ('Playoffs', Tone.warning),
   'finished': ('Finished', Shade.onSea),

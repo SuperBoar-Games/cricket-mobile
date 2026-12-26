@@ -124,7 +124,7 @@ class _StatementState extends State<_Statement> {
       _Words(_text, 'Your statement', _typed),
       Align(
         alignment: Alignment.centerLeft,
-        child: FilledButton(style: Around.of(context).second, onPressed: _suggest, child: const Text('Suggest')),
+        child: FilledButton(style: Around.of(context).second, onPressed: _suggest, child: const Text('Suggest a statement')),
       ),
       Go(
         'Publish',

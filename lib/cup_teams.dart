@@ -19,6 +19,7 @@ import 'players.dart';
 import 'room.dart';
 import 'scene.dart';
 import 'sections.dart' show Segments;
+import 'seen.dart';
 import 'session.dart';
 import 'table.dart' show LastResults;
 import 'team_report.dart';
@@ -28,28 +29,25 @@ import 'widgets.dart';
 /// Opens the page of a team, over which the auction goes on. From a card its shirt [flies] there.
 void showSquad(BuildContext context, Room room, int team, {bool flies = false}) => open<void>(
   context,
-  ListenableBuilder(
-    listenable: room,
-    builder: (context, _) {
-      final shown = room.loaded ? room.cup.team(team) : null;
-      if (shown == null) {
-        return ScenePage(
-          title: 'Team',
-          body: Beach(
-            child: room.error == null
-                ? const Blank.broken('This team is no longer there.')
-                : Blank.failed(room.error!, gone: room.gone, again: () => room.link.catchUp(room)),
-          ),
-        );
-      }
+  Told(room, () => room.turn, (context) {
+    final shown = room.loaded ? room.cup.team(team) : null;
+    if (shown == null) {
       return ScenePage(
-        title: shown.name,
-        about: room.cup.name,
-        bar: room.cup.auction == null ? null : AuctionBar(room),
-        body: WithGrades(room, (context, grades) => _TeamPage(room, shown, grades, flies: flies)),
+        title: 'Team',
+        body: Beach(
+          child: room.error == null
+              ? const Blank.broken('This team is no longer there.')
+              : Blank.failed(room.error!, gone: room.gone, again: () => room.link.catchUp(room)),
+        ),
       );
-    },
-  ),
+    }
+    return ScenePage(
+      title: shown.name,
+      about: room.cup.name,
+      bar: room.cup.auction == null ? null : AuctionBar(room),
+      body: WithGrades(room, (context, grades) => _TeamPage(room, shown, grades, flies: flies)),
+    );
+  }),
 ).ignore();
 
 /// The players of [team] that are known, with what each cost.
@@ -95,7 +93,7 @@ class SquadsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => WithGrades(room, (context, grades) {
-    final own = room.you.team;
+    final own = room.you.team, lot = room.cup.auction;
     final teams = [
       for (final t in room.cup.teams)
         if (t.id == own) t,
@@ -104,7 +102,7 @@ class SquadsPage extends StatelessWidget {
     ];
     return SandList('squads', refresh: room.ask, gap: 12, [
       if (room.you.can('finishBuying')) _finish(context, room),
-      for (final t in teams) TeamCard(room, t, grades.of[t.id], key: ValueKey(t.id)),
+      for (final t in teams) Told(room, () => _inAuction(lot, t), (_) => TeamCard(room, t, grades.of[t.id]), key: ValueKey(t.id)),
     ]);
   });
 }
@@ -515,7 +513,7 @@ class _TeamPageState extends State<_TeamPage> {
         ],
         if (part == _Part.squad && groups.isEmpty)
           SandPart('Players', [
-            Text(cup.status == 'auction' ? 'This team has not bought a player yet.' : 'This team has no players.', style: sandText),
+            Text(cup.status == 'auction' ? 'Who this team buys stands here.' : 'This team bought nobody.', style: sandText),
           ]),
       ],
       rest: switch (part) {
@@ -622,7 +620,7 @@ class _TeamPageState extends State<_TeamPage> {
         ('Players', '${team.players}'),
         ('Can bowl', '${_boughtBy(context, team).where((b) => b.$1.bowl != null).length}'),
       ],
-      if (needs != null) ('Players to buy', places ?? 'None'),
+      if (needs != null) ('Still to buy', places ?? 'None'),
       if (needs != null && needs['keepers'] > 0) ('Keepers needed', '${needs['keepers']}'),
       if (needs != null && needs['bowlers'] > 0) ('Bowlers needed', '${needs['bowlers']}'),
     ]);

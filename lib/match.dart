@@ -410,7 +410,7 @@ class _MatchPageState extends State<MatchPage> {
       clock: Countdown(link: _room.link, end: g.endsAt, size: 48, face: Face.disc),
       save: (context, sheet) async {
         await _room.act('sheet', {'sheet': sheet});
-        if (context.mounted) say(context, 'Team saved.');
+        if (context.mounted) say(context, 'Team saved');
         return true;
       },
     ),
