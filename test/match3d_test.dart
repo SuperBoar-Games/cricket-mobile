@@ -112,7 +112,7 @@ void main() {
 
   test('a ball says who its players are, as the page does', () {
     // The page's test has the same file, with what the app made of it
-    final d = jsonDecode(utf8.decode(gzip.decode(File('../web/test/match3d.json.gz').readAsBytesSync()))) as Map;
+    final d = jsonDecode(utf8.decode(gzip.decode(File('test/match3d.json.gz').readAsBytesSync()))) as Map;
     final all = session(FakeApi());
     (d['players'] as Map).forEach(
       (id, p) => all.players[id] = Player({
@@ -145,7 +145,7 @@ void main() {
   });
 
   test('a ball knows what was over with it, and only from what came right after it', () {
-    final d = jsonDecode(utf8.decode(gzip.decode(File('../web/test/match3d.json.gz').readAsBytesSync()))) as Map;
+    final d = jsonDecode(utf8.decode(gzip.decode(File('test/match3d.json.gz').readAsBytesSync()))) as Map;
     final film = Film(Event((d['balls'][0]['event'] as Map).cast())), e = film.event, batting = e.ball!.batting;
     Event after(Json more, {int late = 0}) => Event({
       'number': e.number + 1,
@@ -194,7 +194,7 @@ void main() {
   });
 
   test('the break after a wicket has its scene', () {
-    final d = jsonDecode(utf8.decode(gzip.decode(File('../web/test/match3d.json.gz').readAsBytesSync()))) as Map;
+    final d = jsonDecode(utf8.decode(gzip.decode(File('test/match3d.json.gz').readAsBytesSync()))) as Map;
     final Json wicket = (d['balls'] as List).firstWhere((x) => x['event']['ball']?['dismissal'] != null)['event'];
     final film = Film(Event(wicket)), e = film.event;
     Game stop(String kind, [int late = 0]) => Game({
@@ -209,7 +209,7 @@ void main() {
   });
 
   testWidgets('who comes in the break after a wicket joins its scene, and the next ball is told ahead', (tester) async {
-    final d = jsonDecode(utf8.decode(gzip.decode(File('../web/test/match3d.json.gz').readAsBytesSync()))) as Map;
+    final d = jsonDecode(utf8.decode(gzip.decode(File('test/match3d.json.gz').readAsBytesSync()))) as Map;
     final Json told = (d['balls'] as List).firstWhere((x) => x['event']['ball']?['dismissal'] != null);
     final all = session(FakeApi()), link = DeadLink();
     String at(int ms) => DateTime.fromMillisecondsSinceEpoch(link.now + ms, isUtc: true).toIso8601String();
