@@ -26,17 +26,24 @@ const _phones = <_Phone>[
   (wide: 360, high: 800, top: 24, bottom: 48),
   (wide: 360, high: 740, top: 24, bottom: 48),
   (wide: 412, high: 915, top: 24, bottom: 24),
+  (wide: 430, high: 932, top: 59, bottom: 34),
 ];
+const _Phone _low = (wide: 360, high: 640, top: 24, bottom: 48);
 
 class _Server {
   Json? franchise = {'name': 'Lantern Lane Larks', 'jersey': 'grove', 'emblem': 'Banyan'};
   bool lost = false, bar = true;
-  int asked = 0;
+  int asked = 0, division = 10;
+
+  /// Of a match being played.
+  (String, String)? teams;
 
   dynamic _say(dynamic answer) => lost ? throw const NoAnswer() : answer;
 
   Json get _career => {
-    'franchise': franchise == null ? null : {...franchise!, 'id': 1, 'division': 10, 'bestDivision': 10, 'season': 1, 'squad': <Json>[]},
+    'franchise': franchise == null
+        ? null
+        : {...franchise!, 'id': 1, 'division': division, 'bestDivision': division, 'season': 1, 'squad': <Json>[]},
     'tournaments': <Json>[],
     'current': {'glory': null, 'immortal': null},
     'crowns': <String>['haritpur'],
@@ -61,6 +68,22 @@ class _Server {
       'divisions': [for (var i = 1; i <= 10; i++) 'Tier $i'],
     }),
     'GET /v1/cups?limit=50': (_) => _say({'cups': <Json>[], 'more': false}),
+    'GET /v1/matches': (_) => {
+      'matches': [
+        if (teams case (final host, final guest)?)
+          {
+            'id': 2,
+            'status': 'playing',
+            'cup': null,
+            'fixture': null,
+            'host': host,
+            'guest': guest,
+            'side': 0,
+            'result': null,
+            'createdAt': '2026-12-20T18:00:00Z',
+          },
+      ],
+    },
     'GET /v1/inbox': (_) => {'unread': 0},
     'GET /v1/players': (_) => {'players': <Json>[], 'sets': <String>[]},
     'PUT /v1/gullyverse/franchise': (body) {
@@ -123,19 +146,54 @@ void main() {
       final name = tester.getRect(on(find.text(r.name)));
       expect(name.bottom, lessThan(below), reason: r.name);
       expect(name.height, greaterThan(13), reason: r.name);
+      final target = tester.getSize(find.ancestor(of: on(find.text(r.name)), matching: find.byType(Tap)).first);
+      expect(target.shortestSide, greaterThanOrEqualTo(48), reason: r.name);
     }
     final friendly = find.byWidgetPredicate((w) => w is Image && w.image is AssetImage && '${w.image}'.contains('friendly'));
     expect(tester.getRect(on(friendly)).bottom, lessThanOrEqualTo(below));
     expect(tester.getRect(on(find.text('Friendly'))).bottom, lessThan(below));
   }
 
+  /// Where the bar of the home page begins.
+  double bar(WidgetTester tester) =>
+      tester.getRect(find.byWidgetPredicate((w) => w is Container && w.decoration == card && w.margin != null)).top;
+
+  for (final phone in [..._phones, _low]) {
+    for (final text in [1.0, 1.3]) {
+      testWidgets('home while a match is on, ${phone.wide} x ${phone.high}, text x$text', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = text;
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        for (final teams in [('Host', 'Guest'), ('The Extraordinarily Long Wanderers', 'Another Rather Long Name')]) {
+          final s = await show(
+            tester,
+            phone,
+            _Server()
+              ..teams = teams
+              ..division = 6,
+          );
+          expect(find.text('Go to the match'), findsOneWidget);
+          fits(tester, phone, bar(tester));
+          await end(tester, s);
+        }
+      });
+    }
+  }
+
+  testWidgets('home on a low phone, without a franchise, and the first open there', (tester) async {
+    final s = await show(tester, _low, _Server()..franchise = null);
+    fits(tester, _low, bar(tester));
+    await end(tester, s);
+    final first = await show(tester, _low, _Server()..franchise = null, known: false);
+    fits(tester, _low, tester.getRect(find.descendant(of: find.byType(PanelCard), matching: find.byType(Container)).first).top);
+    await end(tester, first);
+  });
+
   for (final phone in _phones) {
     final name = '${phone.wide} x ${phone.high}';
 
     testWidgets('home, with something to do, without and with a notice, $name', (tester) async {
       final server = _Server(), s = await show(tester, phone, server);
-      double bar() => tester.getRect(find.byType(FilledButton)).top - 12;
-      fits(tester, phone, bar());
+      fits(tester, phone, bar(tester));
       final size = scale(tester);
 
       // Pulled up it stays where it is, pulled down it asks again.
@@ -160,12 +218,12 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       expect(on(find.byType(Notice)), findsOneWidget);
-      fits(tester, phone, bar());
+      fits(tester, phone, bar(tester));
       await end(tester, s);
 
       final idle = await show(tester, phone, _Server()..bar = false);
       expect(find.text('Play a quick match'), findsOneWidget);
-      fits(tester, phone, bar());
+      fits(tester, phone, bar(tester));
       expect(scale(tester), size);
       await end(tester, idle);
     });
@@ -219,7 +277,7 @@ void main() {
   }
 
   testWidgets('a screen too low for it scrolls, with the map as wide as the page', (tester) async {
-    final s = await show(tester, (wide: 360, high: 640, top: 24, bottom: 48), _Server());
+    final s = await show(tester, (wide: 360, high: 520, top: 24, bottom: 48), _Server());
     expect(scale(tester), 360 / 390);
     expect(tester.state<ScrollableState>(on(find.byType(Scrollable)).first).position.maxScrollExtent, greaterThan(0));
     await end(tester, s);

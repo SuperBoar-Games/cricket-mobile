@@ -95,7 +95,6 @@ FakeApi _api({
   'GET /v1/me/fixtures': (_) => {'fixtures': toPlay, 'cups': <Json>[]},
   'GET /v1/me/results': (_) => {'results': results, 'more': false},
   'GET /v1/cups?limit=50': (_) => {'cups': cups, 'more': false},
-  'GET /v1/cups?find=&limit=20': (_) => {'cups': cups, 'more': false},
   'GET /v1/matches': (_) => {'matches': matches},
   'GET /v1/season': (_) => {'season': null},
   'GET /v1/statistics': (_) => {'boards': <Json>[], 'teams': <Json>[]},

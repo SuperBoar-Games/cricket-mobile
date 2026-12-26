@@ -9,13 +9,13 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'cup.dart';
 import 'cup_way.dart';
-import 'frame.dart';
 import 'map.dart' show Units;
 import 'models.dart';
 import 'motion.dart';
 import 'pages.dart' show PoolPart, SeasonPart;
 import 'scene.dart';
 import 'sections.dart' show Segments;
+import 'seen.dart';
 import 'session.dart';
 import 'team_form.dart';
 import 'widgets.dart';
@@ -45,11 +45,10 @@ class _Cups extends StatefulWidget {
   State<_Cups> createState() => _CupsState();
 }
 
-class _CupsState extends State<_Cups> {
-  static const _page = 20;
+class _CupsState extends State<_Cups> with Asks {
+  // The first page is the answer that the home page has already. The server gives no more than 100.
+  static const _page = 50, _all = 100;
   final _find = TextEditingController();
-  late final _link = context.session.link;
-  late final _api = context.session.api;
   Timer? _typing;
   List<CupSummary>? _cups;
 
@@ -57,42 +56,26 @@ class _CupsState extends State<_Cups> {
   List<Worn> _worn = const [];
   String? _error;
   bool _more = false;
-  int _most = _page, _asked = 0, _visit = -1;
+  int _most = _page, _asked = 0;
 
   @override
   void initState() {
     super.initState();
-    _link.addListener(_back);
-    // A message is often about a cup: an invitation, or an auction that started.
-    _link.unread.addListener(_load);
-    _api.held.changed.addListener(_load);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final visit = Visit.of(context);
-    if (visit == _visit) return;
-    _visit = visit;
-    _load();
+    if (session.api.held.last(_path) case final Json known) _take(known);
   }
 
   @override
   void dispose() {
-    _link.removeListener(_back);
-    _link.unread.removeListener(_load);
-    _api.held.changed.removeListener(_load);
     _typing?.cancel();
     _find.dispose();
     super.dispose();
   }
 
-  /// The connection is there again, so what failed can be asked for again.
-  void _back() {
-    if (_error != null && !_link.offline) _load();
-  }
+  @override
+  bool get failed => _error != null;
 
-  Future<void> _load() async {
+  @override
+  Future<void> load() async {
     try {
       await _ask(again: false);
     } on Exception catch (e) {
@@ -100,27 +83,35 @@ class _CupsState extends State<_Cups> {
     }
   }
 
+  String get _path {
+    final find = _find.text.trim();
+    return '/v1/cups?${Uri(queryParameters: {if (find.isNotEmpty) 'find': find, 'limit': '$_most'}).query}';
+  }
+
   Future<void> _ask({bool again = true}) async {
-    final asked = ++_asked, find = _find.text.trim();
-    final query = Uri(queryParameters: {'find': find, 'limit': '$_most'}).query;
-    final Json answer = await _api.get('/v1/cups?$query', again: again);
+    final asked = ++_asked;
+    final Json answer = await session.api.get(_path, again: again);
     if (!mounted || asked != _asked) return;
-    setState(() {
-      final cups = _cups = [for (final c in answer['cups'] as List) CupSummary(c)];
-      if (find.isEmpty) _worn = [for (final c in cups.where((c) => c.team != null).take(3)) (c.team!['jersey'], c.team!['emblem'])];
-      _more = answer['more'];
-      _error = null;
-    });
+    setState(() => _take(answer));
+  }
+
+  void _take(Json answer) {
+    final cups = _cups = [for (final c in answer['cups'] as List) CupSummary(c)];
+    if (_find.text.trim().isEmpty) {
+      _worn = [for (final c in cups.where((c) => c.team != null).take(3)) (c.team!['jersey'], c.team!['emblem'])];
+    }
+    _more = answer['more'] && _most < _all;
+    _error = null;
   }
 
   void _type(String _) {
     _typing?.cancel();
-    _typing = Timer(const Duration(milliseconds: 300), _load);
+    _typing = Timer(const Duration(milliseconds: 300), load);
   }
 
   void _open(CupLink link) => _after(open<void>(context, CupPage(link)));
 
-  void _after(Future<void> gone) => gone.then((_) => mounted ? _load() : null).ignore();
+  void _after(Future<void> gone) => gone.then((_) => mounted ? load() : null).ignore();
 
   Future<void> _quickJoin() async {
     final id = (await context.session.api.call('GET', '/v1/cups/quick-join'))['cup'];
@@ -183,7 +174,7 @@ class _CupsState extends State<_Cups> {
       ],
       rest: [
         if (cups == null)
-          _error == null ? const Loading.part('Loading the cups', [Pale.list]) : Nothing.failed(_error!, again: _load)
+          _error == null ? const Loading.part('Loading the cups', [Pale.list]) : Nothing.failed(_error!, again: load)
         else if (cups.isEmpty)
           find.isEmpty
               ? const Nothing('No Gully Cup yet', 'Create one, and send your friends its link.', trophy: true)
@@ -201,7 +192,7 @@ class _CupsState extends State<_Cups> {
             padding: const EdgeInsets.only(top: 16),
             child: Go('Show more', () {
               _most += _page;
-              return _load();
+              return load();
             }, primary: false),
           ),
       ],

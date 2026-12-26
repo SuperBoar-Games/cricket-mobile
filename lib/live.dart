@@ -14,6 +14,7 @@ import 'motion.dart';
 import 'oval.dart';
 import 'players.dart';
 import 'scene.dart';
+import 'seen.dart';
 import 'session.dart';
 import 'stumps.dart';
 import 'theme.dart';
@@ -48,7 +49,8 @@ class LiveTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final play = room.game.play;
+    final begun = room.game.play != null;
+    Widget told(WidgetBuilder part) => Told(room, () => (room.figures, room.film.value), part);
     return CustomScrollView(
       key: const PageStorageKey('live'),
       slivers: [
@@ -79,10 +81,13 @@ class LiveTab extends StatelessWidget {
                                 children: [
                                   if (scene3d != null && no != .cannot) _View(no),
                                   Expanded(
-                                    child: _Now(
-                                      play?.result == null ? play : null,
-                                      no3d: SessionScope.of(context).settings['match3d']! ? no?.text ?? '' : '',
-                                    ),
+                                    child: Told(room, () => room.figures, (context) {
+                                      final play = room.game.play;
+                                      return _Now(
+                                        play?.result == null ? play : null,
+                                        no3d: SessionScope.of(context).settings['match3d']! ? no?.text ?? '' : '',
+                                      );
+                                    }),
                                   ),
                                 ],
                               ),
@@ -93,21 +98,23 @@ class LiveTab extends StatelessWidget {
                             right: 16,
                             top: 2,
                             height: _Band.height,
-                            child: IgnorePointer(child: _Band(room)),
+                            child: IgnorePointer(
+                              child: Told(room, () => (room.shown.value, room.settled, room.checking, room.again), (_) => _Band(room)),
+                            ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                  if (play != null) _Middle(room, play),
-                  _Over(room),
-                  if (play != null) LiveMore(room) else const SizedBox(height: 1),
+                  if (begun) Told(room, () => room.figures, (_) => _Middle(room, room.game.play!)),
+                  told((_) => _Over(room)),
+                  if (begun) told((_) => LiveMore(room)) else const SizedBox(height: 1),
                 ],
               ),
             ),
           ),
         ),
-        if (play != null) SliverToBoxAdapter(child: LiveFacts(room)),
+        if (begun) SliverToBoxAdapter(child: Told(room, () => (room.figures, room.game.j), (_) => LiveFacts(room))),
       ],
     );
   }

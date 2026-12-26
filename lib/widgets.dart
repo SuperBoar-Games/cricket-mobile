@@ -16,7 +16,7 @@ import 'models.dart';
 import 'motion.dart';
 import 'oval.dart' show Turf;
 import 'scene.dart' show Abreast, Beach, Coast, FarShore, OnSand, OnSea, SandCard, Shade, Wicket, largeText, sandText, second, secondOnSand;
-import 'session.dart';
+import 'seen.dart';
 import 'sheet.dart';
 import 'theme.dart';
 
@@ -75,7 +75,7 @@ Future<bool> confirm(
     ) ??
     false;
 
-Future<T?> open<T>(BuildContext context, Widget page) => Navigator.push(context, Turn<T>((_) => page));
+Future<T?> open<T>(BuildContext context, Widget page) => Navigator.push(context, Turn<T>.of(page));
 
 void say(BuildContext context, String text) => tell(ScaffoldMessenger.of(context), text);
 
@@ -188,32 +188,15 @@ class Fetch extends StatefulWidget {
   State<Fetch> createState() => _FetchState();
 }
 
-class _FetchState extends State<Fetch> {
-  late final _api = context.session.api;
+class _FetchState extends State<Fetch> with Asks {
+  late final _api = session.api;
   late Json? _answer = _api.held.last(widget.path);
   String? _error;
   bool _gone = false;
   int _asked = 0;
-  late final _link = context.session.link;
 
   @override
-  void initState() {
-    super.initState();
-    _link.addListener(_back);
-    _api.held.changed.addListener(_load);
-    _load();
-  }
-
-  @override
-  void dispose() {
-    _link.removeListener(_back);
-    _api.held.changed.removeListener(_load);
-    super.dispose();
-  }
-
-  void _back() {
-    if (_error != null && !_link.offline) _load();
-  }
+  bool get failed => _error != null;
 
   @override
   void didUpdateWidget(Fetch old) {
@@ -223,10 +206,11 @@ class _FetchState extends State<Fetch> {
       _answer = _api.held.last(widget.path);
       _error = null;
     }
-    if (old.version != widget.version || old.path != widget.path) _load();
+    if (old.version != widget.version || old.path != widget.path) load();
   }
 
-  Future<void> _load() async {
+  @override
+  Future<void> load() async {
     try {
       await _ask(again: false);
     } on Exception catch (e) {
@@ -260,7 +244,7 @@ class _FetchState extends State<Fetch> {
             gone: _gone,
             again: () {
               setState(() => _error = null);
-              _load();
+              load();
             },
           );
     return widget.around?.call(blank) ?? blank;

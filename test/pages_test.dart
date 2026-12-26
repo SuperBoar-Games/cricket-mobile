@@ -184,7 +184,7 @@ void main() {
       'organising': yours,
       'team': null,
     };
-    const path = 'GET /v1/cups?find&limit=20';
+    const path = 'GET /v1/cups?limit=50';
 
     testWidgets('empty', (tester) async {
       await show(
@@ -728,7 +728,7 @@ void main() {
     final room = await cup(tester, message(5, 1)), name = pool['p4']!.name, words = saleText(room, pool);
     expect(find.text('to you'), findsOneWidget);
     expect(find.text(words), findsOneWidget);
-    expect(words, contains('set 1 of'));
+    expect(words, 'Set 1 of 2, 1 more');
     expect(room.cup.team(2)!.computer, isTrue);
     expect(find.byType(Robot).hitTestable(), findsOneWidget);
     room.receive(message(6, null));

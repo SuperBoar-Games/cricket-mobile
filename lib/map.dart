@@ -53,7 +53,7 @@ class Come extends StatelessWidget {
 
 double unit(BuildContext context) => context.dependOnInheritedWidgetOfExactType<Units>()!.scale;
 
-/// The one [scale] of everything on a map, which the map works out from the room it has.
+/// The one [scale] of everything on the sea of a map, which the map works out from the room it has. The mountain has its own.
 class Units extends InheritedWidget {
   const Units(this.scale, {super.key, required super.child});
   final double scale;
@@ -216,8 +216,9 @@ const sunset = [Color(0xfff08a4e), Color(0xfff9c77e)], dawn = Color(0xfff7dca4);
 /// Your shirt over its division, in a box as high as the [mountain]. It climbs there from [from], and later from wherever
 /// it was.
 class Climber extends StatefulWidget {
-  const Climber(this.jersey, this.emblem, {super.key, required this.step, required this.count, this.from});
+  const Climber(this.jersey, this.emblem, {super.key, required this.scale, required this.step, required this.count, this.from});
   final String jersey, emblem;
+  final double scale;
   final int step, count;
   final int? from;
 
@@ -271,7 +272,7 @@ class _ClimberState extends State<Climber> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final k = unit(context);
+    final k = widget.scale;
     return AnimatedBuilder(
       animation: _at,
       child: Shirt(widget.jersey, widget.emblem, size: 54 * k),

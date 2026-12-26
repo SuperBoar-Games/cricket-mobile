@@ -21,6 +21,7 @@ import 'room.dart';
 import 'scene.dart';
 import 'scorecard.dart' show Swatch;
 import 'sections.dart';
+import 'seen.dart';
 import 'session.dart';
 import 'theme.dart';
 import 'verse_guide.dart';
@@ -45,19 +46,14 @@ class GullyversePage extends StatefulWidget {
   State<GullyversePage> createState() => _GullyversePageState();
 }
 
-class _GullyversePageState extends State<GullyversePage> {
-  late final _session = context.session;
+class _GullyversePageState extends State<GullyversePage> with Asks {
   World? _world;
   Career? _career;
   String? _error;
-  int _visit = -1, _asked = 0;
+  int _asked = 0;
 
   @override
-  void initState() {
-    super.initState();
-    _session.link.addListener(_back);
-    _session.api.held.changed.addListener(_load);
-  }
+  bool get failed => _error != null;
 
   static const _says = 'Opening the Gullyverse';
 
@@ -65,32 +61,13 @@ class _GullyversePageState extends State<GullyversePage> {
   static const _foot = 162.0;
 
   @override
-  void dispose() {
-    _session.link.removeListener(_back);
-    _session.api.held.changed.removeListener(_load);
-    super.dispose();
-  }
-
-  void _back() {
-    if (_error != null && !_session.link.offline) _load();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final visit = Visit.of(context);
-    if (visit == _visit) return;
-    _visit = visit;
+  Future<void> load() async {
     // The home page may have created the franchise.
     if (_career?.franchise == null) {
       final mine = Frame.of(context)?.mine;
       _world ??= mine?.world;
       _career = mine?.career ?? _career;
     }
-    _load();
-  }
-
-  Future<void> _load() async {
     try {
       await _ask(again: false);
     } on Exception catch (e) {
@@ -100,8 +77,8 @@ class _GullyversePageState extends State<GullyversePage> {
 
   Future<void> _ask({bool again = true}) async {
     final asked = ++_asked;
-    final world = _world ?? World(await _session.api.get('/v1/gullyverse/world'));
-    final career = Career(await _session.api.get('/v1/gullyverse', again: again));
+    final world = _world ?? World(await session.api.get('/v1/gullyverse/world'));
+    final career = Career(await session.api.get('/v1/gullyverse', again: again));
     if (!mounted || asked != _asked) return;
     setState(() {
       _world = world;
@@ -111,8 +88,9 @@ class _GullyversePageState extends State<GullyversePage> {
   }
 
   Future<Career> _act(String method, String path, [Json? body]) async {
-    final career = Career(await _session.api.call(method, '/v1/gullyverse/$path', body: body));
+    final career = Career(await session.api.call(method, '/v1/gullyverse/$path', body: body));
     _asked++;
+    answered();
     if (mounted) setState(() => _career = career);
     return career;
   }
@@ -132,7 +110,7 @@ class _GullyversePageState extends State<GullyversePage> {
       if (_error case final error?) {
         return ScenePage(
           title: 'Gullyverse',
-          body: Beach(child: Blank(error, retry: _load)),
+          body: Beach(child: Blank(error, retry: load)),
         );
       }
       final large = largeText(context);

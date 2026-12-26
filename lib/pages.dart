@@ -17,6 +17,7 @@ import 'motion.dart';
 import 'my_matches.dart';
 import 'players.dart';
 import 'scene.dart';
+import 'seen.dart';
 import 'session.dart';
 import 'statistics.dart';
 import 'stumps.dart';
@@ -33,7 +34,6 @@ class Listed extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Fetch(
     path,
-    version: Visit.of(context),
     loading: loading,
     around: (blank) => Beach(child: blank),
     (context, answer, again) => SandList(path, rows(context, answer), refresh: again),
@@ -73,18 +73,13 @@ class MatchesPage extends StatefulWidget {
   State<MatchesPage> createState() => _MatchesPageState();
 }
 
-class _MatchesPageState extends State<MatchesPage> {
+class _MatchesPageState extends State<MatchesPage> with Asks {
   late final Mine _mine = Frame.of(context)!.mine;
-  int _visit = -1;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final visit = Visit.of(context);
-    if (visit == _visit) return;
-    _visit = visit;
-    _mine.load();
-  }
+  Future<void> load() => _mine.load();
+  @override
+  bool get failed => _mine.error != null;
 
   /// The cup whose results are shown, or null for all.
   int? _cup;
@@ -202,7 +197,6 @@ class SeasonPart extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Fetch(
     '/v1/season',
-    version: Visit.of(context),
     loading: const Loading('Loading the season', [Pale.list], scene: 196),
     around: (blank) => Beach(afloat: blank is Loading, child: blank),
     (context, answer, again) {
@@ -284,24 +278,23 @@ class OwnSeason extends StatelessWidget {
   const OwnSeason({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      Fetch('/v1/season', version: Visit.of(context), instead: (_, _) => const SizedBox(), (context, answer, _) {
-        final Json? season = answer['season'];
-        for (final s in (season?['stages'] as List? ?? const []).cast<Json>().reversed) {
-          for (final g in (s['drawn'] as List).cast<Json>()) {
-            final at = _order(g).indexWhere((t) => t['you'] == true);
-            if (at < 0) continue;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SandHead('Season ${season!['number']}'),
-                RowCard([_Group(g, _on(s), title: '${placeText(at + 1)} of group ${_letter(g)}, stage ${s['stage']}')]),
-              ],
-            );
-          }
-        }
-        return const SizedBox();
-      });
+  Widget build(BuildContext context) => Fetch('/v1/season', instead: (_, _) => const SizedBox(), (context, answer, _) {
+    final Json? season = answer['season'];
+    for (final s in (season?['stages'] as List? ?? const []).cast<Json>().reversed) {
+      for (final g in (s['drawn'] as List).cast<Json>()) {
+        final at = _order(g).indexWhere((t) => t['you'] == true);
+        if (at < 0) continue;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SandHead('Season ${season!['number']}'),
+            RowCard([_Group(g, _on(s), title: '${placeText(at + 1)} of group ${_letter(g)}, stage ${s['stage']}')]),
+          ],
+        );
+      }
+    }
+    return const SizedBox();
+  });
 }
 
 class _Stage extends StatelessWidget {

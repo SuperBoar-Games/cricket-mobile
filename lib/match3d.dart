@@ -353,7 +353,10 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
       return Stack(
         fit: StackFit.expand,
         children: [
-          Offstage(offstage: _shown || bare, child: widget.flat),
+          Offstage(
+            offstage: _shown || bare,
+            child: TickerMode(enabled: !_shown && !bare, child: widget.flat),
+          ),
           if (bare)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -608,7 +611,7 @@ Color bareOf(Film film, Game game) {
   final num cloud = sky?['cloud'] ?? 0.2;
   final dull = sky?['raining'] == true ? 1.0 : ((cloud - 0.55) / 0.35).clamp(0.0, 1.0);
   final day = Color.lerp(const Color(0xff597434), const Color(0xff4b6a35), dull);
-  return Color.lerp(day, const Color(0xff2a5014), ((_hourAt(film, game) - 18.2) / 0.8).clamp(0.0, 1.0))!;
+  return Color.lerp(day, const Color(0xff456031), ((_hourAt(film, game) - 18.2) / 0.8).clamp(0.0, 1.0))!;
 }
 
 /// A ball as the library reads it: match3d/scene/app/delivery.cpp has the same order.

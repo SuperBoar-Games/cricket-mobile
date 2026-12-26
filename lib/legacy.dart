@@ -325,7 +325,6 @@ class Paged extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Fetch(
     path,
-    version: Visit.of(context),
     loading: loading,
     around: sand ? (blank) => Beach(child: blank) : null,
     (context, answer, again) => _Pages(this, answer, again, key: ValueKey((answer[list] as List).firstOrNull?['id'])),
@@ -390,7 +389,6 @@ class HallOfFamePage extends StatelessWidget {
     title: 'Hall of fame',
     body: Fetch(
       '/v1/gullyverse/franchises',
-      version: Visit.of(context),
       loading: Podium.loading(context, 'Loading the hall of fame', Pale.table, above: 0),
       around: (blank) => Beach(child: blank),
       (context, answer, again) {
@@ -546,7 +544,6 @@ class _RecordsState extends State<_Records> {
     return Fetch(
       key: ValueKey(path),
       path,
-      version: Visit.of(context),
       loading: Podium.loading(context, 'Loading the records', Pale.table),
       around: (blank) => Beach(above: pick, child: blank),
       (context, answer, again) {

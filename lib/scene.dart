@@ -217,8 +217,14 @@ class _Bar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    final frame = Frame.of(context), menu = frame != null;
-    final back = !menu && Navigator.canPop(context), top = MediaQuery.paddingOf(context).top;
+    final frame = Frame.around(context), back = Frame.of(context) == null && Navigator.canPop(context);
+    final top = MediaQuery.paddingOf(context).top;
+    var actions = this.actions;
+    if (back && frame != null) {
+      // Three leave no room for the title, and the menu has the inbox too.
+      if (actions.length > 1) actions = [...actions.where((a) => a is! InboxButton)];
+      actions = [...actions, const MenuButton()];
+    }
     final tabs = names.isEmpty ? null : DefaultTabController.of(context);
     frame?.named(context, () => [?title, if (tabs != null) names[tabs.index]].join(', '));
     return Column(
@@ -228,9 +234,19 @@ class _Bar extends StatelessWidget implements PreferredSizeWidget {
           height: _high + top,
           child: Stack(
             children: [
-              Top('', clear: true, actions: actions),
+              Top(
+                '',
+                clear: true,
+                actions: [
+                  for (final (i, action) in actions.indexed)
+                    Padding(
+                      padding: EdgeInsets.only(left: i == 0 ? 0 : 8),
+                      child: action,
+                    ),
+                ],
+              ),
               Positioned(
-                left: menu || back ? 72 : 16,
+                left: frame != null || back ? 72 : 16,
                 right: 16 + 56.0 * actions.length,
                 top: top,
                 height: _high,
@@ -270,10 +286,17 @@ class _Bar extends StatelessWidget implements PreferredSizeWidget {
   }
 
   Widget _title(BuildContext context, Color ink) {
-    Widget line(String text, double size) => FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Text(text, maxLines: 1, style: big(size, color: ink)),
+    // Long text shrinks to fit, down to its [least] size; only then is the end cut.
+    Widget line(String text, TextStyle style, double least) => LayoutBuilder(
+      builder: (context, box) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: box.maxWidth * max(1, MediaQuery.textScalerOf(context).scale(style.fontSize!) / least)),
+          child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+        ),
+      ),
     );
+    Widget name(String text) => line(text, big(26, color: ink), 16);
     final tabs = title == null ? DefaultTabController.of(context) : null;
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3,
@@ -284,24 +307,9 @@ class _Bar extends StatelessWidget implements PreferredSizeWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Flexible(
-              child: tabs == null ? line(title!, 26) : ListenableBuilder(listenable: tabs, builder: (_, _) => line(names[tabs.index], 26)),
+              child: tabs == null ? name(title!) : ListenableBuilder(listenable: tabs, builder: (_, _) => name(names[tabs.index])),
             ),
-            if (about case final about?)
-              // Large text shrinks to fit, down to its normal size; only then is the end cut.
-              LayoutBuilder(
-                builder: (context, box) => FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: box.maxWidth * max(1, MediaQuery.textScalerOf(context).scale(13) / 13)),
-                    child: Text(
-                      about,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13, height: 1.3, color: ink),
-                    ),
-                  ),
-                ),
-              ),
+            if (about case final about?) line(about, TextStyle(fontSize: 13, height: 1.3, color: ink), 13),
           ],
         ),
       ),

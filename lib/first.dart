@@ -20,7 +20,7 @@ import 'theme.dart';
 import 'widgets.dart';
 import 'world.dart';
 
-/// [page], or the home page, once somebody is signed in.
+/// The home page, with [page] on it, once somebody is signed in.
 class Entry extends StatefulWidget {
   const Entry({super.key, this.page, this.invite});
   final Widget? page;
@@ -29,12 +29,29 @@ class Entry extends StatefulWidget {
   final String? invite;
 
   @override
-  State<Entry> createState() => _EntryState();
+  State<Entry> createState() => EntryState();
 }
 
-class _EntryState extends State<Entry> {
+class EntryState extends State<Entry> {
   final _frame = GlobalKey<FrameState>();
   bool _first = false;
+
+  /// What waits for somebody to sign in.
+  late Widget? _page = widget.page;
+  late String? _invite = widget.invite;
+
+  /// A link was opened while the app runs.
+  void follow(Widget? page, String? invite) {
+    final frame = _frame.currentState;
+    if (frame == null) {
+      setState(() {
+        _page = page ?? _page;
+        _invite = invite ?? _invite;
+      });
+    } else if (page != null) {
+      frame.lay(page);
+    }
+  }
 
   /// The stumps are being bowled over the home page, and it is still [_dark] behind them.
   bool _open = false, _dark = false;
@@ -47,8 +64,7 @@ class _EntryState extends State<Entry> {
     if (_begun || session.user == null) return;
     _begun = true;
     // Under the page of a link there is nobody to see it, and later it would be late.
-    final seen = ModalRoute.isCurrentOf(context) ?? true;
-    _open = _dark = seen && widget.page == null && !session.opened && !Motion.still;
+    _open = _dark = _page == null && !session.opened && !Motion.still;
     session.opened = true;
   }
 
@@ -61,6 +77,9 @@ class _EntryState extends State<Entry> {
       _first = true;
       _open = _dark = false;
     }
+    final page = _page;
+    // Taken once: who signs in after this person begins at home.
+    if (user != null) _page = null;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -72,14 +91,14 @@ class _EntryState extends State<Entry> {
               ignoring: _first,
               child: ExcludeSemantics(
                 excluding: _first,
-                child: widget.page ?? Frame(key: _frame),
+                child: Frame(key: _frame, first: page),
               ),
             ),
           ),
         if (_first)
           FirstPage(
-            key: const ValueKey('first'),
-            invite: widget.invite,
+            key: ValueKey(('first', _invite)),
+            invite: _invite,
             mine: () => _frame.currentState?.mine,
             done: () => setState(() => _first = false),
           ),
@@ -320,6 +339,19 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
     }
   }
 
+  bool _asking = false, _told = false;
+
+  /// The same by hand. Within a minute the time of the last answer reads the same, so that the words have to change.
+  Future<void> _press() async {
+    setState(() => _asking = true);
+    await _check();
+    if (!mounted) return;
+    setState(() {
+      _asking = false;
+      _told = true;
+    });
+  }
+
   void _again({bool lost = false}) {
     _own = false;
     if (!mounted || _stage != _Stage.waiting) return;
@@ -511,7 +543,7 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
         children: [
-          Go('Check again', _check),
+          Go('Check again', _press),
           FilledButton(style: second, onPressed: _forget, child: const Text('Use another account')),
         ],
       ),
@@ -523,7 +555,11 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
           style: soft,
         ),
         Text(
-          _lost ? 'No answer from the server. It is asked again.' : 'Last asked at ${timeText(context, _checked ?? DateTime.now())}',
+          _asking
+              ? 'Asking the server'
+              : _lost
+              ? 'No answer from the server. It is asked again.'
+              : '${_told ? 'Not approved yet. ' : ''}Last asked at ${timeText(context, _checked ?? DateTime.now())}',
           style: soft,
         ),
       ],

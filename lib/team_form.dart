@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'cup.dart';
-import 'frame.dart';
 import 'kit.dart';
 import 'kit_picker.dart';
 import 'models.dart';
@@ -56,7 +55,6 @@ class KeptTeam extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Fetch(
     '/v1/team',
-    version: Visit.of(context),
     loading: const Loading('Loading your team', [Pale.list]),
     around: (blank) => Beach(child: blank),
     (context, answer, again) {
@@ -90,14 +88,13 @@ class _Trophies extends StatelessWidget {
   static const _most = 4;
 
   @override
-  Widget build(BuildContext context) =>
-      Fetch('/v1/records', version: Visit.of(context), instead: (context, _) => _shelf(context, const []), (context, answer, _) {
-        final name = context.session.user?.name;
-        return _shelf(context, [
-          for (final c in (answer['champions'] as List).cast<Json>())
-            if (name != null && c['manager'] == name) (c['name'], c['team']),
-        ]);
-      });
+  Widget build(BuildContext context) => Fetch('/v1/records', instead: (context, _) => _shelf(context, const []), (context, answer, _) {
+    final name = context.session.user?.name;
+    return _shelf(context, [
+      for (final c in (answer['champions'] as List).cast<Json>())
+        if (name != null && c['manager'] == name) (c['name'], c['team']),
+    ]);
+  });
 
   Widget _shelf(BuildContext context, List<(String, String)> cups) {
     final all = [if (seasons > 0) (count(seasons, 'season'), 'With this team'), ...cups], won = all.isNotEmpty;

@@ -13,6 +13,7 @@ String? _why(Json j, String action) => j['actions']?[action]?['reason'];
 extension type const User(Json j) implements Object {
   int get id => j['id'];
   String get name => j['name'];
+  bool get administrator => j['administrator'] == true;
 }
 
 extension type const Player(Json j) implements Object {

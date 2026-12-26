@@ -10,6 +10,7 @@ import 'package:cricket/cup_teams.dart';
 import 'package:cricket/first.dart';
 import 'package:cricket/fixture.dart';
 import 'package:cricket/frame.dart';
+import 'package:cricket/front.dart';
 import 'package:cricket/link.dart';
 import 'package:cricket/main.dart';
 import 'package:cricket/match.dart';
@@ -133,7 +134,7 @@ void main() {
     // No link leads to these: they lie on another page always.
     testWidgets('a match, ${end.name}', (tester) async {
       final s = await start(tester, end);
-      open<void>(tester.element(find.byType(Frame)), const MatchPage(2)).ignore();
+      open<void>(tester.element(find.byType(FrontPage)), const MatchPage(2)).ignore();
       await settle(tester);
       refuse((s.link as DeadLink).watcher as MatchRoom, end);
       await back(tester, MatchPage, end);
@@ -147,7 +148,7 @@ void main() {
       // Their cup has loaded before one can open them.
       if (end == _End.loading) continue;
       testWidgets('$name, ${end.name}', (tester) async {
-        final s = await start(tester, end), home = tester.element(find.byType(Frame));
+        final s = await start(tester, end), home = tester.element(find.byType(FrontPage));
         final room = Room(s.api, s.link, 1, me: 1)..receive(cupMessage());
         page == null ? showSquad(home, room, 1) : open<void>(home, page(room)).ignore();
         await settle(tester);

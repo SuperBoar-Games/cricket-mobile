@@ -12,6 +12,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'frame.dart';
 import 'session.dart';
 import 'stumps.dart';
 import 'theme.dart';
@@ -170,8 +171,26 @@ mixin Held<T> on ModalRoute<T> {
 /// Every page change. The page grows out of the [Press] that opened it, or else comes in from the right; the back
 /// gesture holds it at any point of the same way.
 class Turn<T> extends PageRoute<T> with Held<T> {
-  Turn(this.page, {super.settings}) : from = _from;
+  Turn(this.page, {super.settings, this.still = false}) : from = still ? null : _from;
+
+  /// Its settings tell the menu which page it is.
+  Turn.of(Widget page, {bool still = false})
+    : this(
+        (_) => page,
+        settings: RouteSettings(arguments: page),
+        still: still,
+      );
   final WidgetBuilder page;
+
+  /// There at once. It leaves like any other.
+  final bool still;
+
+  @override
+  Duration get transitionDuration => still ? Duration.zero : super.transitionDuration;
+  @override
+  Duration get reverseTransitionDuration => super.transitionDuration;
+  @override
+  Simulation? createSimulation({required bool forward}) => still && forward ? null : super.createSimulation(forward: forward);
 
   /// Where it grows from. Set only while a [Press] calls what it opens, so nothing else can leave a wrong one behind.
   final (RRect, Color)? from;
@@ -316,7 +335,7 @@ class _BackState extends State<Back> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  bool get _may => widget.route.isCurrent && widget.route.popGestureEnabled;
+  bool get _may => widget.route.isCurrent && widget.route.popGestureEnabled && (Frame.around(context)?.answers ?? true);
 
   @override
   bool handleStartBackGesture(PredictiveBackEvent event) {

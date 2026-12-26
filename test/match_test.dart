@@ -947,9 +947,9 @@ void main() {
       ('dot', 0, {'boundary': 0, 'contact': 'pad'}, null, [('pitch', 0.52)]),
       ('late', 60000, {'boundary': 4, 'contact': 'bat'}, null, []),
     ]) {
-      heard.clear();
       now = starts - 500 + late;
       final (room, _) = await show(tester, before, device: () => now);
+      heard.clear();
       final Json was = four['ball'];
       room.receive({
         ...four,
@@ -1197,6 +1197,11 @@ void main() {
           tester.binding.handleAppLifecycleStateChanged(state);
         }
         await tester.pump();
+      }
+      if (away == 'behind another page') {
+        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
       }
       expect(room.game.status, 'finished', reason: away);
       expect(find.text('Match report', skipOffstage: false), findsNothing, reason: away);

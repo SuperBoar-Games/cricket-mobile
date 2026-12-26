@@ -454,8 +454,8 @@ void main() {
       expect(bare(15.5, 0, 0.1), isSameColorAs(const Color(0xff597434)));
       expect(bare(15.5, 0, 0.9), isSameColorAs(const Color(0xff4b6a35)));
       expect(bare(15.5, 0, 0.1, raining: true), isSameColorAs(const Color(0xff4b6a35)));
-      expect(bare(19.5, 0, 0.1), isSameColorAs(const Color(0xff2a5014)));
-      expect(bare(15.5, 3600 * 3.1, 0.1), isSameColorAs(const Color(0xff426224), threshold: 0.004));
+      expect(bare(19.5, 0, 0.1), isSameColorAs(const Color(0xff456031)));
+      expect(bare(15.5, 3600 * 3.1, 0.1), isSameColorAs(const Color(0xff4f6a32), threshold: 0.004));
     });
 
     testWidgets('the first picture comes up over the bare ground, and at once without animations', (tester) async {

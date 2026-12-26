@@ -9,6 +9,7 @@ import 'frame.dart';
 import 'inbox.dart';
 import 'map.dart';
 import 'motion.dart';
+import 'people.dart';
 import 'sea.dart';
 import 'session.dart';
 import 'settings.dart';
@@ -20,7 +21,9 @@ import 'world.dart';
 class Menu extends StatelessWidget {
   const Menu(this.frame, this.place, {super.key});
   final FrameState frame;
-  final Place place;
+
+  /// The one in front, or null when that is a page beside the places.
+  final Place? place;
 
   static const _tiles = [
     (Place.home, Icons.home, 'Home'),
@@ -30,11 +33,6 @@ class Menu extends StatelessWidget {
     (Place.statistics, Icons.bar_chart, 'Records'),
     (Place.guide, Icons.menu_book, 'How to play'),
   ];
-
-  void _leave(BuildContext context, Widget page) {
-    open<void>(context, page).ignore();
-    frame.close();
-  }
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -50,7 +48,9 @@ class Menu extends StatelessWidget {
   );
 
   Widget _page(BuildContext context, Size size) {
-    final edge = MediaQuery.viewPaddingOf(context), free = size.height - edge.vertical, roomy = free >= 654;
+    final administrator = SessionScope.of(context).user?.administrator ?? false;
+    // Its row is one more than others have.
+    final edge = MediaQuery.viewPaddingOf(context), free = size.height - edge.vertical - (administrator ? 60 : 0), roomy = free >= 654;
     // On a lower screen everything moves closer together, and the cards take what is left.
     final gap = roomy ? 10.0 : 8.0, tall = roomy ? 52.0 : 48.0, card = roomy ? 88.0 : ((free - 348) / 3).clamp(64.0, 88.0);
     final wide = size.width - 28, single = MediaQuery.textScalerOf(context).scale(14) > 15.5;
@@ -121,12 +121,14 @@ class Menu extends StatelessWidget {
               Icons.mail,
               'Inbox',
               n == 0 ? 'Inbox' : 'Inbox, $n unread',
-              () => _leave(context, const InboxPage()),
+              () => frame.show(const InboxPage()),
               tall: tall,
+              here: frame.beside == InboxPage,
               end: n == 0 ? null : Tag(n > 99 ? '99+' : '$n', color: Tone.dangerFill, ink: Tone.onNight),
             ),
           ),
     ];
+    final waiting = waitingIn(context.session.api.held);
     final rows = [
       if (single)
         ...tiles
@@ -139,6 +141,16 @@ class Menu extends StatelessWidget {
               Expanded(child: tiles[i + 1]),
             ],
           ),
+      if (administrator)
+        _Tile(
+          Icons.groups,
+          'People',
+          waiting == 0 ? 'People' : 'People, $waiting waiting',
+          () => frame.show(const PeoplePage()),
+          tall: tall,
+          here: frame.beside == PeoplePage,
+          end: waiting == 0 ? null : Tag('$waiting', color: Tone.dangerFill, ink: Tone.onNight),
+        ),
     ];
     return CustomScrollView(
       slivers: [
@@ -206,7 +218,7 @@ class Menu extends StatelessWidget {
   }
 
   Widget _foot(BuildContext context) {
-    final name = SessionScope.of(context).user?.name ?? '';
+    final name = SessionScope.of(context).user?.name ?? '', here = frame.beside == AccountPage, ink = here ? Shade.dark : Tone.onNight;
     Widget button(IconData icon, String label, VoidCallback go, {bool here = false}) => IconButton(
       constraints: const BoxConstraints.tightFor(width: 48, height: 48),
       style: IconButton.styleFrom(
@@ -225,16 +237,16 @@ class Menu extends StatelessWidget {
           Expanded(
             child: Press(
               label: '$name, Your account',
-              color: Colors.transparent,
+              color: here ? Chart.sand : Colors.transparent,
               radius: 12,
-              onTap: () => _leave(context, const AccountPage()),
+              onTap: () => frame.show(const AccountPage()),
               child: ExcludeSemantics(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 48),
                   child: Row(
                     children: [
                       const SizedBox(width: 6),
-                      const Icon(Icons.account_circle, size: 34, color: Tone.onNight),
+                      Icon(Icons.account_circle, size: 34, color: ink),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -245,9 +257,9 @@ class Menu extends StatelessWidget {
                               name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: bold.copyWith(fontSize: 15, color: Tone.onNight, height: 1.3),
+                              style: bold.copyWith(fontSize: 15, color: ink, height: 1.3),
                             ),
-                            Text('Your account', style: small.copyWith(fontSize: 13, color: _pale, height: 1.3)),
+                            Text('Your account', style: small.copyWith(fontSize: 13, color: here ? ink : _pale, height: 1.3)),
                           ],
                         ),
                       ),
@@ -258,7 +270,7 @@ class Menu extends StatelessWidget {
             ),
           ),
           button(Icons.bug_report, Place.bug.label, () => frame.go(Place.bug), here: place == Place.bug),
-          button(Icons.settings, 'Settings', () => _leave(context, const SettingsPage())),
+          button(Icons.settings, 'Settings', () => frame.show(const SettingsPage()), here: frame.beside == SettingsPage),
         ],
       ),
     );

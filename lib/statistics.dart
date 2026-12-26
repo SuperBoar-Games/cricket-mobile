@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'cup.dart';
 import 'fixtures.dart';
-import 'frame.dart';
 import 'models.dart';
 import 'motion.dart';
 import 'players.dart';
@@ -21,14 +20,8 @@ class StatisticsPage extends StatelessWidget {
   const StatisticsPage({super.key});
 
   @override
-  Widget build(BuildContext context) => _Statistics(
-    '/v1/statistics',
-    version: Visit.of(context),
-    eleven: 'Best eleven',
-    over: true,
-    playoffs: true,
-    more: const {'Titles': _Champions()},
-  );
+  Widget build(BuildContext context) =>
+      _Statistics('/v1/statistics', eleven: 'Best eleven', over: true, playoffs: true, more: const {'Titles': _Champions()});
 }
 
 class CupStatistics extends StatelessWidget {
@@ -104,7 +97,6 @@ class _Champions extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Fetch(
     '/v1/records',
-    version: Visit.of(context),
     loading: Podium.loading(context, 'Loading the champions', Pale.list),
     around: (blank) => Beach(child: blank),
     (context, answer, again) {

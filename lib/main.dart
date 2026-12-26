@@ -41,30 +41,64 @@ Future<void> main() async {
   Timer(const Duration(seconds: 3), () => session.load(Sound.values));
 }
 
-class App extends StatelessWidget {
+class App extends StatefulWidget {
   const App(this.session, {super.key});
   final Session session;
 
   @override
+  State<App> createState() => _AppState();
+}
+
+class _AppState extends State<App> with WidgetsBindingObserver {
+  final _entry = GlobalKey<EntryState>(), _way = GlobalKey<NavigatorState>();
+
+  @override
+  void initState() {
+    super.initState();
+    // Before the MaterialApp does, which would open a link over the frame.
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation told) async {
+    final (page, invite) = _read('${told.uri}');
+    _alone(page) ? _way.currentState!.push(Turn<void>((_) => page!)).ignore() : _entry.currentState!.follow(page, invite);
+    return true;
+  }
+
+  /// Watching a cup needs no account.
+  bool _alone(Widget? page) => page is WatchPage && widget.session.user == null;
+
+  @override
   Widget build(BuildContext context) => SessionScope(
-    session: session,
+    session: widget.session,
     child: MaterialApp(
       title: appName,
       debugShowCheckedModeBanner: false,
       theme: theme,
-      // A link opens its cup on top of the home page, so that back leads there.
-      onGenerateInitialRoutes: (name) => [_route('/'), if (name != '/') _route(name)],
-      onGenerateRoute: (settings) => _route(settings.name ?? '/'),
+      navigatorKey: _way,
+      onGenerateInitialRoutes: (name) {
+        final (page, invite) = _read(name);
+        final alone = _alone(page);
+        return [Turn<void>((_) => Entry(key: _entry, page: alone ? null : page, invite: invite)), if (alone) Turn<void>((_) => page!)];
+      },
+      onGenerateRoute: (_) => null,
     ),
   );
 }
 
-Route<void> _route(String name) => Turn((context) {
-  final uri = Uri.tryParse(name) ?? Uri(), token = Uri.splitQueryString(uri.fragment)['token'], cup = CupLink.read(name);
-  final code = uri.queryParameters['code'];
-  if (uri.path.startsWith('/watch/')) return WatchPage(uri.pathSegments.last);
-  if (cup != null) return Entry(page: CupPage(cup));
+/// The page that an address opens on top of the home page, so that back leads there, or the invitation in it.
+(Widget?, String?) _read(String name) {
+  final uri = Uri.tryParse(name) ?? Uri(), code = uri.queryParameters['code'];
+  if (uri.path.startsWith('/watch/')) return (WatchPage(uri.pathSegments.last), null);
+  if (CupLink.read(name) case final cup?) return (CupPage(cup), null);
   final team = RegExp(r'/cups/(\d+)/takeover$').firstMatch(uri.path)?.group(1);
-  if (team != null && code != null) return Entry(page: TakeOverPage(int.parse(team), code));
-  return Entry(invite: uri.path == '/signup' ? token : null);
-});
+  if (team != null && code != null) return (TakeOverPage(int.parse(team), code), null);
+  return (null, uri.path == '/signup' ? Uri.splitQueryString(uri.fragment)['token'] : null);
+}

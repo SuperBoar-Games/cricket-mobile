@@ -88,11 +88,30 @@ class Session extends ChangeNotifier {
 
   void _enter(Json who) {
     user = User(who);
+    _learned = false;
     notice = null;
     waiting = null;
     link.open();
     loadPlayers().ignore();
     countUnread().ignore();
+  }
+
+  bool _learned = false;
+
+  /// Asks once whether the person is an administrator, which signing in does not tell.
+  Future<void> learn() async {
+    final who = user;
+    if (who == null || _learned) return;
+    _learned = true;
+    try {
+      final now = (await api.get('/v1/me'))['administrator'] == true;
+      if (user?.id != who.id || now == who.administrator) return;
+      user = User({...who.j, 'administrator': now});
+      notifyListeners();
+      await _save();
+    } on Exception {
+      _learned = false;
+    }
   }
 
   Future<void> _save() => store.write(
@@ -181,9 +200,10 @@ class Session extends ChangeNotifier {
     if (user == null) return;
     here ? link.open() : link.close();
     if (!here) return;
-    // Nobody told what happened meanwhile.
-    api.held.forgetAfter();
-    countUnread().ignore();
+    // Nobody told what happened meanwhile: what is recent stays, unless there is a message.
+    api.held.changed.value++;
+    final before = link.unread.value;
+    countUnread().then((_) => link.unread.value > before ? api.held.forgetAfter() : null).ignore();
   }
 
   // ---------- The player pool ----------
@@ -267,7 +287,7 @@ class Session extends ChangeNotifier {
     }
   }
 
-  Future<void> countUnread() async => link.unread.value = (await api.call('GET', '/v1/inbox'))['unread'];
+  Future<void> countUnread() async => link.unread.value = (await api.get('/v1/inbox', again: true))['unread'];
 
   // ---------- Settings ----------
 

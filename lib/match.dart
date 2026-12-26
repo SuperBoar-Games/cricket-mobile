@@ -23,6 +23,7 @@ import 'report.dart';
 import 'scene.dart';
 import 'scorecard.dart';
 import 'sections.dart';
+import 'seen.dart';
 import 'session.dart';
 import 'team_sheet.dart';
 import 'theme.dart';
@@ -48,18 +49,15 @@ class _Share extends StatelessWidget {
   final MatchRoom room;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(right: 8),
-    child: IconButton.filled(
-      style: IconButton.styleFrom(backgroundColor: Shade.dark, foregroundColor: Shade.cream, fixedSize: const Size.square(48)),
-      tooltip: 'Share',
-      icon: const Icon(Icons.ios_share_rounded, size: 24),
-      onPressed: () async {
-        final path = room.code == null ? '/matches/${room.id}' : '/watch/${room.code}?match=${room.id}';
-        final url = '${room.api.base.resolve(path)}';
-        if (!await context.session.share(url) && context.mounted) copy(context, url, 'Match link copied.');
-      },
-    ),
+  Widget build(BuildContext context) => IconButton.filled(
+    style: IconButton.styleFrom(backgroundColor: Shade.dark, foregroundColor: Shade.cream, fixedSize: const Size.square(48)),
+    tooltip: 'Share',
+    icon: const Icon(Icons.ios_share_rounded, size: 24),
+    onPressed: () async {
+      final path = room.code == null ? '/matches/${room.id}' : '/watch/${room.code}?match=${room.id}';
+      final url = '${room.api.base.resolve(path)}';
+      if (!await context.session.share(url) && context.mounted) copy(context, url, 'Match link copied.');
+    },
   );
 }
 
@@ -88,11 +86,7 @@ class _MatchPageState extends State<MatchPage> {
   void _ended() {
     final result = _room.moment.value?.part('result'), winner = result?['winner'], own = _room.game.own;
     if (result == null) return;
-    // Behind another page or with the phone put away nobody saw it.
-    _stays =
-        mounted &&
-        TickerMode.valuesOf(context).enabled &&
-        const {null, AppLifecycleState.resumed, AppLifecycleState.inactive}.contains(WidgetsBinding.instance.lifecycleState);
+    _stays = mounted && seenNow(context);
     if (winner != null && own != null) _session.play(winner == own ? 'win' : 'loss');
   }
 
@@ -104,32 +98,43 @@ class _MatchPageState extends State<MatchPage> {
     super.dispose();
   }
 
+  /// While it is played the parts of the page listen for themselves.
+  Object _frame() {
+    if (!_room.loaded || _room.gone) return Object();
+    final g = _room.game, over = g.status == 'finished';
+    if (g.status != 'playing' && !(over && _stays && g.play != null)) return Object();
+    return (g.status, g.j['teams'], _session.players, battingIn(g), g.you == null, g.play == null, _away(g), over ? _room.figures : null);
+  }
+
+  /// The sides that the assistant leads because their manager is away.
+  static String _away(Game g) => [
+    for (final (i, on) in g.assistant.indexed)
+      if (on && !(i == g.own && g.you!.may('back'))) g.name(i),
+  ].join(' and ');
+
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _news,
-    builder: (context, _) {
-      Widget only(Widget blank) => ScenePage(
-        title: 'Match',
-        body: Beach(child: blank),
-      );
-      if (_room.error case final error? when _room.gone) return only(Blank.broken(error));
-      if (_room.error case final error? when !_room.loaded) return only(Blank(error, retry: () => _session.link.catchUp(_room)));
-      if (!_room.loaded) return only(const Loading('Loading the match', [Pale.table], scene: Meeting.height));
-      final g = _room.game, known = _session.players;
-      if (g.cup case final cup? when widget.code == null && known.isNotEmpty && !g.teams.every((t) => t.squad.every(known.containsKey))) {
-        _session.meet(cup).ignore();
-      }
-      _session.called = callNames({
-        for (final t in g.teams)
-          for (final id in t.squad) id: ?known[id]?.name,
-      });
-      return switch (g.status) {
-        'playing' => _play(g),
-        'finished' => _stays && g.play != null ? _play(g) : _over(g),
-        _ => _before(g),
-      };
-    },
-  );
+  Widget build(BuildContext context) => Told(_news, _frame, (context) {
+    Widget only(Widget blank) => ScenePage(
+      title: 'Match',
+      body: Beach(child: blank),
+    );
+    if (_room.error case final error? when _room.gone) return only(Blank.broken(error));
+    if (_room.error case final error? when !_room.loaded) return only(Blank(error, retry: () => _session.link.catchUp(_room)));
+    if (!_room.loaded) return only(const Loading('Loading the match', [Pale.table], scene: Meeting.height));
+    final g = _room.game, known = _session.players;
+    if (g.cup case final cup? when widget.code == null && known.isNotEmpty && !g.teams.every((t) => t.squad.every(known.containsKey))) {
+      _session.meet(cup).ignore();
+    }
+    _session.called = callNames({
+      for (final t in g.teams)
+        for (final id in t.squad) id: ?known[id]?.name,
+    });
+    return switch (g.status) {
+      'playing' => _play(g),
+      'finished' => _stays && g.play != null ? _play(g) : _over(g),
+      _ => _before(g),
+    };
+  });
 
   /// Nobody else may see an invitation, or a match that was closed.
   List<Widget> _actions(Game g) => [
@@ -189,10 +194,13 @@ class _MatchPageState extends State<MatchPage> {
   Widget _play(Game g) {
     final batting = battingIn(g);
     final parts = <String, Widget>{
-      'Live': Kept(_InFront(LiveTab(_room))),
-      'Scorecard': CardTab(_room),
-      'Commentary': Kept(CommentaryTab(_room)),
-      'Shots': Kept(ShotsTab(_room)),
+      for (final (i, (name, part)) in [
+        ('Live', LiveTab(_room)),
+        ('Scorecard', _told(() => CardTab(_room))),
+        ('Commentary', _told(() => CommentaryTab(_room))),
+        ('Shots', _told(() => ShotsTab(_room))),
+      ].indexed)
+        name: Kept(_InFront(i, part)),
     };
     return DefaultTabController(
       key: const ValueKey('play'),
@@ -210,22 +218,21 @@ class _MatchPageState extends State<MatchPage> {
               )
             : g.you == null || g.play == null
             ? null
-            : Orders(_room),
+            : Told(_room, () => (_room.figures, _room.game.j, _room.sending.length), (_) => Orders(_room)),
         foot: const ColoredBox(color: Shade.sand),
         body: Builder(builder: (context) => _live(context, g, parts)),
       ),
     );
   }
 
+  Widget _told(Widget Function() part) => Told(_room, () => _room.figures, (_) => part());
+
   /// The score and the names stay where they are, on the sky and at the edge of the sea, whatever is shown below them.
   Widget _live(BuildContext context, Game g, Map<String, Widget> parts) {
     final top = MediaQuery.paddingOf(context).top,
         score = scoreHeight(context),
-        carded = g.status == 'finished' || g.you != null && g.play != null;
-    final away = [
-      for (final (i, on) in g.assistant.indexed)
-        if (on && !(i == g.own && g.you!.may('back'))) g.name(i),
-    ];
+        carded = g.status == 'finished' || g.you != null && g.play != null,
+        away = _away(g);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -243,7 +250,7 @@ class _MatchPageState extends State<MatchPage> {
               children: [
                 SizedBox(
                   height: score,
-                  child: Align(alignment: Alignment.topCenter, child: ScoreLine(_room)),
+                  child: Align(alignment: Alignment.topCenter, child: _told(() => ScoreLine(_room))),
                 ),
                 OnSea(
                   child: Column(
@@ -254,7 +261,7 @@ class _MatchPageState extends State<MatchPage> {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                           child: Text(
-                            'Manager away, the assistant leads ${away.join(' and ')}',
+                            'Manager away, the assistant leads $away',
                             textAlign: TextAlign.center,
                             style: seaText.copyWith(fontSize: 13),
                           ),
@@ -485,17 +492,19 @@ class _MatchPageState extends State<MatchPage> {
   }
 }
 
-/// The first part of the page, which stays as it is behind the others: nothing in it moves, sounds or is drawn while none of it is seen.
+/// The part at [place] of the page, which stays as it is behind the others: nothing in it moves, sounds or is built while none of
+/// it is seen.
 class _InFront extends StatelessWidget {
-  const _InFront(this.child);
+  const _InFront(this.place, this.child);
+  final int place;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final place = DefaultTabController.of(context).animation!;
+    final at = DefaultTabController.of(context).animation!;
     return AnimatedBuilder(
-      animation: place,
-      builder: (_, child) => TickerMode(enabled: place.value < 1, child: child!),
+      animation: at,
+      builder: (_, child) => TickerMode(enabled: (at.value - place).abs() < 1, child: child!),
       child: child,
     );
   }

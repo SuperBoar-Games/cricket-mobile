@@ -365,6 +365,8 @@ void main() {
       expect(find.textContaining('Being played now'), findsOneWidget);
       expect(find.text('Host 2\nv Guest 2'), findsOneWidget);
       matches = [_match(2, 'finished')];
+      final now = api.held.clock();
+      api.held.clock = () => now + 60000;
       s
         ..foreground(false)
         ..foreground(true);

@@ -3,9 +3,11 @@ library;
 
 import 'dart:math';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'account.dart';
 import 'cups.dart';
 import 'friendly.dart';
 import 'front.dart';
@@ -17,7 +19,9 @@ import 'menu.dart';
 import 'mine.dart';
 import 'motion.dart';
 import 'pages.dart';
+import 'people.dart';
 import 'session.dart';
+import 'settings.dart';
 import 'statistics.dart';
 import 'stumps.dart';
 import 'theme.dart';
@@ -42,12 +46,36 @@ enum Place {
 void openMatch(BuildContext context, int match) => open<void>(context, MatchPage(match)).ignore();
 
 class Frame extends StatefulWidget {
-  const Frame({super.key});
+  const Frame({super.key, this.first});
 
-  static FrameState? of(BuildContext context) => context.findAncestorStateOfType<FrameState>();
+  /// Lies on the home page from the start.
+  final Widget? first;
+
+  /// For a page that the menu leads to. The pages on top of it have only the frame [around] them.
+  static FrameState? of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<Visit>() == null ? null : context.findAncestorStateOfType<FrameState>();
+
+  static FrameState? around(BuildContext context) => context.findAncestorStateOfType<FrameState>();
 
   @override
   State<Frame> createState() => FrameState();
+}
+
+/// The routes inside the frame, the lowest first.
+class _Routes extends NavigatorObserver {
+  final all = <Route<dynamic>>[];
+
+  /// Those that lie on the places of the menu.
+  Iterable<Route<dynamic>> get over => all.skip(1);
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => all.add(route);
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => all.remove(route);
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => all.remove(route);
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) => all[all.indexOf(oldRoute!)] = newRoute!;
 }
 
 class FrameState extends State<Frame> with TickerProviderStateMixin {
@@ -56,7 +84,26 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
   late final mine = Mine(context.session);
   final _visits = {Place.home: 0};
   var _place = Place.home;
-  bool _out = false, _top = true;
+  bool _out = false;
+
+  final _way = GlobalKey<NavigatorState>();
+  final _routes = _Routes();
+  final _shirts = MaterialApp.createMaterialHeroController();
+  late final _observers = [_routes, _shirts];
+
+  /// Whether a page lies on the places.
+  bool _deep = false;
+
+  /// Goes up when the places change, which a route does not build again by itself.
+  final _moved = ValueNotifier(0);
+
+  Route<dynamic>? _over(Set<Type> pages) => _routes.over.where((r) => pages.contains(r.settings.arguments.runtimeType)).lastOrNull;
+
+  /// The page of the menu that is no [Place] and lies on top of one, or null.
+  Type? get beside => _over(const {InboxPage, AccountPage, SettingsPage, PeoplePage})?.settings.arguments.runtimeType;
+
+  /// Whether a page inside answers the back gesture: not while the menu is out or a dialog lies over all of it.
+  bool get answers => !_out && (ModalRoute.of(context)?.isCurrent ?? true);
 
   /// Where the menu came to rest last, or is on its way to.
   bool _open = false;
@@ -73,17 +120,10 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
   ({int part, int times}) chosen = (part: 0, times: 0);
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final top = ModalRoute.isCurrentOf(context) ?? true;
-    // Whatever lay on top may have changed something: a bid, a match, a cup that is no more.
-    if (top && !_top) _visits.update(_place, (n) => n + 1);
-    _top = top;
-  }
-
-  @override
   void dispose() {
     menu.dispose();
+    _shirts.dispose();
+    _moved.dispose();
     _full.dispose();
     _grown.dispose();
     mine.dispose();
@@ -96,25 +136,63 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
   }
 
   void _settle(AnimationStatus status) {
-    if (status.isCompleted && _below != null && mounted) setState(() => _below = _from = null);
+    if (status.isCompleted && _below != null && mounted) _move(() => _below = _from = null);
+  }
+
+  void _move(VoidCallback change) {
+    setState(change);
+    _moved.value++;
   }
 
   /// What a page calls itself while it is in front: its title, and the part of it that is shown.
   final _names = <Place, String Function()>{};
+  final _titles = Expando<String Function()>();
 
   /// The page that led to the one for bugs, for the report.
   ({Place place, String name}) came = (place: Place.home, name: Place.home.label);
 
   void named(BuildContext page, String Function() name) {
     final place = page.getInheritedWidgetOfExactType<Visit>()?.place;
-    if (place != null) _names[place] = name;
+    if (place != null) {
+      _names[place] = name;
+    } else if (ModalRoute.of(page) case final route?) {
+      _titles[route] = name;
+    }
+  }
+
+  /// Takes away the pages on top of [route], or of the places.
+  void _clear([Route<dynamic>? route]) {
+    for (final r in [..._routes.over].reversed) {
+      if (r == route) return;
+      _way.currentState!.removeRoute(r);
+    }
+  }
+
+  /// Opens [page] on what is there, as a link does.
+  void lay(Widget page) {
+    _way.currentState!.push(Turn<void>.of(page)).ignore();
+    if (_open) close();
+  }
+
+  /// Opens a page of the menu that is no [Place], in the place of all that lies on the one below.
+  void show(Widget page) {
+    final there = _over({page.runtimeType});
+    _clear(there);
+    if (there == null) _way.currentState!.push(Turn<void>.of(page, still: true)).ignore();
+    // For the mark in the menu.
+    setState(() {});
+    close();
   }
 
   /// With [from] the page grows out of that place on the home page. It is there, and loads, from the start.
   void go(Place place, {(RRect, Color)? from}) {
-    if (place == Place.bug && _place != place) came = (place: _place, name: _names[_place]?.call() ?? _place.label);
+    if (place == Place.bug && (_place != place || _deep)) {
+      final route = _routes.over.lastOrNull;
+      came = (place: _place, name: (route == null ? _names[_place] : _titles[route])?.call() ?? _place.label);
+    }
+    _clear();
     final grows = from != null && place.index > _place.index && !Motion.still;
-    setState(() {
+    _move(() {
       _below = grows ? _place : null;
       _from = grows ? from : null;
       _place = place;
@@ -140,8 +218,22 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
   void _slide(bool out, [double velocity = 0]) {
     if (out && menu.value < 1) context.session.buzz(HapticFeedback.selectionClick);
     if (out != _open) context.session.play(out ? 'menuOpen' : 'menuClose');
+    // The keyboard would stay before the menu.
+    if (out) FocusManager.instance.primaryFocus?.unfocus();
+    // It says how things stand, also over a page that does not.
+    if (out && mine.due) mine.load().ignore();
+    if (out) context.session.learn().ignore();
     _open = out;
     menu.spring(out ? 1 : 0, Motion.page, velocity);
+  }
+
+  /// The phone asks who answers its back gesture. The pages inside know nothing of the menu and of the way back to the home page.
+  bool _hear(NavigationNotification told) {
+    final deep = _way.currentState!.canPop();
+    if (deep != _deep) setState(() => _deep = deep);
+    if (told.canHandlePop || !_out && _place == Place.home) return false;
+    const NavigationNotification(canHandlePop: true).dispatch(context);
+    return true;
   }
 
   double get _width => min(318.0, MediaQuery.sizeOf(context).width * 0.84);
@@ -157,16 +249,27 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final width = _width;
     return PopScope(
-      canPop: !_out && _place == Place.home,
+      canPop: !_out && !_deep && _place == Place.home,
       onPopInvokedWithResult: (done, _) {
         if (done) return;
-        _out ? _slide(false) : go(Place.home);
+        _out
+            ? _slide(false)
+            : _deep
+            ? _way.currentState!.maybePop().ignore()
+            : go(Place.home);
       },
-      child: GestureDetector(
-        // From anywhere on the page, because Android keeps the edge itself for going back.
-        onHorizontalDragStart: (_) => menu.stop(),
-        onHorizontalDragUpdate: (d) => drag(d.primaryDelta!),
-        onHorizontalDragEnd: (d) => letGo(d.primaryVelocity!),
+      child: RawGestureDetector(
+        gestures: {
+          // From anywhere on the page, because Android keeps the edge itself for going back. On top of the places a drag belongs
+          // to the page, and only takes the menu back.
+          _Sideways: GestureRecognizerFactoryWithHandlers<_Sideways>(
+            () => _Sideways(() => _out || !_deep),
+            (r) => r
+              ..onStart = ((_) => menu.stop())
+              ..onUpdate = ((d) => drag(d.primaryDelta!))
+              ..onEnd = ((d) => letGo(d.primaryVelocity!)),
+          ),
+        },
         child: ColoredBox(
           color: Shade.dark,
           child: Stack(
@@ -176,7 +279,7 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
                 top: 0,
                 bottom: 0,
                 width: width,
-                child: Offstage(offstage: !_out, child: Menu(this, _place)),
+                child: Offstage(offstage: !_out, child: Menu(this, beside == null ? _place : null)),
               ),
               AnimatedBuilder(
                 animation: menu,
@@ -196,23 +299,17 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
                         child: ValueListenableBuilder(
                           valueListenable: _full,
                           builder: (_, full, pages) => TickerMode(enabled: !full, child: pages!),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              for (final p in Place.values)
-                                if (_visits[p] case final visit?)
-                                  Offstage(
-                                    key: ValueKey(p),
-                                    offstage: p != _place && p != _below,
-                                    child: TickerMode(
-                                      enabled: p == _place || p == _below,
-                                      child: ExcludeSemantics(
-                                        excluding: p != _place,
-                                        child: Grow(_grown, p == _place ? _from : null, child: Visit(p, visit, child: p.page)),
-                                      ),
-                                    ),
-                                  ),
-                            ],
+                          child: NotificationListener<NavigationNotification>(
+                            onNotification: _hear,
+                            child: Navigator(
+                              key: _way,
+                              observers: _observers,
+                              onGenerateInitialRoutes: (_, _) => [
+                                Turn<void>((_) => _Places(this)),
+                                if (widget.first case final first?) Turn<void>.of(first),
+                              ],
+                              onGenerateRoute: (_) => null,
+                            ),
                           ),
                         ),
                       ),
@@ -240,6 +337,62 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
       ),
     );
   }
+}
+
+class _Sideways extends HorizontalDragGestureRecognizer {
+  _Sideways(this.may);
+  final bool Function() may;
+
+  @override
+  bool isPointerAllowed(PointerEvent event) => may() && super.isPointerAllowed(event);
+}
+
+/// The pages that the menu leads to, the ones that were seen, with the one in front.
+class _Places extends StatefulWidget {
+  const _Places(this.frame);
+  final FrameState frame;
+
+  @override
+  State<_Places> createState() => _PlacesState();
+}
+
+class _PlacesState extends State<_Places> {
+  bool _top = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final top = ModalRoute.isCurrentOf(context) ?? true, frame = widget.frame;
+    // Whatever lay on top may have changed something: a bid, a match, a cup that is no more.
+    if (top && !_top) frame._visits.update(frame._place, (n) => n + 1);
+    _top = top;
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.frame._moved,
+    builder: (context, _) {
+      final FrameState(:_place, :_below, :_from, :_grown, :_visits) = widget.frame;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          for (final p in Place.values)
+            if (_visits[p] case final visit?)
+              Offstage(
+                key: ValueKey(p),
+                offstage: p != _place && p != _below,
+                child: TickerMode(
+                  enabled: p == _place || p == _below,
+                  child: ExcludeSemantics(
+                    excluding: p != _place,
+                    child: Grow(_grown, p == _place ? _from : null, child: Visit(p, visit, child: p.page)),
+                  ),
+                ),
+              ),
+        ],
+      );
+    },
+  );
 }
 
 /// Goes up each time a page of the menu is in front again, which then asks the server for what is new.
@@ -275,7 +428,7 @@ class Top extends StatelessWidget implements PreferredSizeWidget {
     backgroundColor: clear ? Colors.transparent : null,
     automaticallyImplyLeading: false,
     leadingWidth: 72,
-    leading: Frame.of(context) == null ? null : const Center(child: _Stumps()),
+    leading: Frame.of(context) == null ? null : const Center(child: MenuButton()),
     titleSpacing: 0,
     title: MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3,
@@ -287,12 +440,12 @@ class Top extends StatelessWidget implements PreferredSizeWidget {
 }
 
 /// The game's own menu button: three stumps under their bails, which fly off as the menu opens.
-class _Stumps extends StatelessWidget {
-  const _Stumps();
+class MenuButton extends StatelessWidget {
+  const MenuButton({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final frame = Frame.of(context)!;
+    final frame = Frame.around(context)!;
     return IconButton(
       constraints: const BoxConstraints.tightFor(width: 48, height: 48),
       padding: EdgeInsets.zero,

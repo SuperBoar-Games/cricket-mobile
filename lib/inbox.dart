@@ -11,6 +11,7 @@ import 'letters.dart';
 import 'match.dart';
 import 'models.dart';
 import 'motion.dart';
+import 'people.dart';
 import 'scene.dart';
 import 'session.dart';
 import 'settings.dart';
@@ -149,9 +150,10 @@ class _InboxPageState extends State<InboxPage> {
   }
 }
 
-/// The way to the match or the cup that an entry is about.
+/// The way to the match, the cup or the people that an entry is about.
 VoidCallback? _wayOf(BuildContext context, Entry e) {
   final Widget? page = switch ((e.match, e.cup)) {
+    _ when e.last.kind == 'signUp' => const PeoplePage(),
     (final match?, _) => MatchPage(match),
     (_, final cup?) => CupPage(CupLink(cup, e.of((m) => m.code))),
     _ => null,
@@ -273,6 +275,33 @@ class _NewestState extends State<_Newest> {
     ];
   }
 
+  /// Lets whoever waits in at once, unless somebody has answered them already.
+  Widget _signUp(String? name, VoidCallback all) {
+    final others = FilledButton(
+      style: second,
+      onPressed: all,
+      child: const Text('All sign-ups', textAlign: TextAlign.center),
+    );
+    Widget words(String text) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        Text(text, style: seaText),
+        others,
+      ],
+    );
+    return Fetch(signUpsPath, instead: (_, error) => words(error ?? 'Loading the sign-up'), (context, answer, _) {
+      final found = (answer['signUps'] as List).cast<Json>().where((s) => s['name'] == name).firstOrNull;
+      return found == null
+          ? words('Already answered')
+          : Abreast([
+              // By the card's own context: this part is another one as soon as it is done.
+              Go('Approve', () => approve(this.context, found)),
+              others,
+            ]);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final e = widget.entry, m = e.last, result = m.kind == 'matchResult', way = _gone ? null : _wayOf(context, e);
@@ -309,12 +338,15 @@ class _NewestState extends State<_Newest> {
           if (_gone) const Text('There is nothing more to see of it.', style: seaText),
           if (way != null) ...[
             const SizedBox(height: 12),
-            Give(
-              FilledButton(
-                onPressed: way,
-                child: Text(_do[m.kind] ?? (e.match != null ? 'Go to the match' : 'See the cup'), textAlign: TextAlign.center),
+            if (m.kind == 'signUp')
+              _signUp(m.who, way)
+            else
+              Give(
+                FilledButton(
+                  onPressed: way,
+                  child: Text(_do[m.kind] ?? (e.match != null ? 'Go to the match' : 'See the cup'), textAlign: TextAlign.center),
+                ),
               ),
-            ),
           ],
         ],
         size: 0.74,

@@ -481,7 +481,7 @@ void main() {
     await show(tester, const Frame(), api: FakeApi(cup)..held.clock = () => now);
     await tester.pumpAndSettle();
     expect(asked, 1);
-    final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator).last);
     for (final (later, times) in [(0, 1), (60000, 2)]) {
       for (var i = 0; i < 2; i++) {
         navigator.push(MaterialPageRoute<void>(builder: (_) => const Scaffold())).ignore();

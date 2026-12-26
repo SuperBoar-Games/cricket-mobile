@@ -11,10 +11,12 @@ import 'session.dart';
 
 class Mine extends ChangeNotifier {
   Mine(this.session) {
-    session.link.unread.addListener(load);
-    session.link.addListener(_back);
     session.api.held.changed.addListener(_changed);
   }
+
+  /// Something may have changed since it was asked for. Whoever shows it asks again.
+  bool due = false;
+  void _changed() => due = true;
 
   final Session session;
   static const _followed = 6, _shown = 3;
@@ -50,19 +52,9 @@ class Mine extends ChangeNotifier {
   /// Your running cups, so that a bid or a trade shows at once and a cup opens without waiting.
   final rooms = <int, Room>{};
 
-  void _back() {
-    if (error != null && !session.link.offline) load();
-  }
-
-  void _changed() {
-    if (session.user != null) load();
-  }
-
   @override
   void dispose() {
     _over = true;
-    session.link.unread.removeListener(load);
-    session.link.removeListener(_back);
     session.api.held.changed.removeListener(_changed);
     for (final r in rooms.values) {
       r.dispose();
@@ -91,6 +83,7 @@ class Mine extends ChangeNotifier {
   }
 
   Future<void> ask({bool again = true}) async {
+    due = false;
     final asked = ++_asked;
     Future<Json?> maybe(String path, {required bool again}) async {
       try {

@@ -131,9 +131,9 @@ class WorldMap extends StatefulWidget {
   /// The [opening], when the map builds itself.
   final Animation<double>? rise;
 
-  /// The smallest map. Its islands are 53 pixels high above their names, which stay as large as ever; below that the names
-  /// and the crowns would hide them.
-  static const least = 0.65;
+  /// The smallest mountain, on which the ten steps still lie apart, and the smallest sea, whose regions are still easy to
+  /// hit: 48 pixels high with their names, which stay as large as ever. Below [good] neither is as fine to look at.
+  static const least = (land: 0.46, sea: 0.4), good = (land: 0.6, sea: 0.65);
 
   @override
   State<WorldMap> createState() => _WorldMapState();
@@ -154,12 +154,12 @@ class _WorldMapState extends State<WorldMap> {
   // In pixels: the title of Immortal, below everything, and around the notice.
   static const _title = 36.0, _end = 8.0, _round = EdgeInsets.fromLTRB(16, 4, 16, 8);
 
-  /// The largest scale at which everything lies between the buttons and the bar. Room is kept for the panel of the first
-  /// open even without it, so that the map has one size there and at home. With large text, or on a very low screen, the
-  /// map is as wide as the page and scrolls.
-  double _scale(BuildContext context, double wide, double high) {
-    final widest = wide / 390;
-    if (largeText(context)) return widest;
+  /// The largest scales of the mountain and of the sea at which everything lies between the buttons and the bar. The mountain
+  /// gives way first. While there is enough of it, room is kept for the panel of the first open even without it, so that the
+  /// map has one size there and at home. With large text, or on a very low screen, the map is as wide as the page and scrolls.
+  ({double land, double sea}) _scales(BuildContext context, double wide, double high) {
+    final widest = wide / 390, whole = (land: widest, sea: widest);
+    if (largeText(context)) return whole;
     final text = MediaQuery.textScalerOf(context), padding = MediaQuery.paddingOf(context), view = View.of(context);
     var note = 0.0;
     if (widget.notice case final notice?) {
@@ -172,12 +172,17 @@ class _WorldMapState extends State<WorldMap> {
       words.dispose();
     }
     final panel = max(view.viewPadding.bottom / view.devicePixelRatio, 12) + 84 + text.scale(65);
-    final fit = (high - _fixed(context) - max(panel, padding.bottom + note) - 1) / _high;
-    return fit < WorldMap.least ? widest : min(fit, widest);
+    const least = WorldMap.least, good = WorldMap.good;
+    final all = high - _fixed(context) - 1, own = all - padding.bottom - note, kept = min(own, all - panel);
+    final room = kept < good.land * mountain + good.sea * _sea ? own : kept;
+    double left(double sea) => (room - sea * _sea) / mountain;
+    final land = max(left(widest), min(good.land, left(good.sea))).clamp(least.land, widest);
+    final sea = min((room - land * mountain) / _sea, widest);
+    return sea < least.sea ? whole : (land: land, sea: sea);
   }
 
-  /// How high the map is without what is left over: what grows with it, in units, and what does not, in pixels.
-  static const _high = mountain + _over + _under + 2 * isle + _gap + _isle;
+  /// How high the sea is without what is left over, in units, and the rest of the map that does not grow, in pixels.
+  static const _sea = _over + _under + 2 * isle + _gap + _isle;
   static double _fixed(BuildContext context) {
     final text = MediaQuery.textScalerOf(context);
     return MediaQuery.paddingOf(context).top - 6 + text.scale(_title) + 2 * text.scale(sign) + _end;
@@ -208,9 +213,10 @@ class _WorldMapState extends State<WorldMap> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final WorldMap(:notice, :rise) = widget;
-      final wide = min(box.maxWidth, 390 * 1.5), k = _scale(context, wide, box.maxHeight), large = largeText(context);
+      final wide = min(box.maxWidth, 390 * 1.5), large = largeText(context);
+      final (:land, sea: k) = _scales(context, wide, box.maxHeight);
       // At home the parts move apart to fill the page.
-      final spare = box.maxHeight - _fixed(context) - MediaQuery.paddingOf(context).bottom - k * _high - 2;
+      final spare = box.maxHeight - _fixed(context) - MediaQuery.paddingOf(context).bottom - land * mountain - k * _sea - 2;
       final rest = large || rise != null || notice != null ? 0.0 : max(0.0, spare);
       return Units(
         k,
@@ -225,7 +231,7 @@ class _WorldMapState extends State<WorldMap> {
                 rise: rise,
                 child: Column(
                   children: [
-                    _glory(context, k, wide),
+                    _glory(context, land, wide),
                     SizedBox(height: rest * 0.10),
                     SizedBox(
                       width: wide,
@@ -314,6 +320,7 @@ class _WorldMapState extends State<WorldMap> {
                         child: Climber(
                           jersey,
                           emblem,
+                          scale: k,
                           step: divisions - division,
                           count: divisions,
                           from: from == null || from > divisions ? null : divisions - from,

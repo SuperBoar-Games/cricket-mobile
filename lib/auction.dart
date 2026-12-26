@@ -36,11 +36,9 @@ String saleText(Room room, Map<String, Player> pool) {
   if (lot.phase != 'bidding') return 'Nominations';
   final set = lot.set;
   final left = set == null ? lot.coming.length : lot.coming.where((id) => pool[id]?.set == set['number'] - 1).length;
-  return [
-    if (set == null) lot.accelerated ? 'Accelerated auction' : 'Nominated players' else set['name'],
-    left == 0 ? 'last player' : '$left more',
-    if (set != null) 'set ${set['number']} of ${set['of']}',
-  ].join(', ');
+  // The names of the sets are too long for the bar.
+  final part = set == null ? (lot.accelerated ? 'Accelerated' : 'Nominated') : 'Set ${set['number']} of ${set['of']}';
+  return '$part, ${left == 0 ? 'last player' : '$left more'}';
 }
 
 class AuctionPage extends StatelessWidget {

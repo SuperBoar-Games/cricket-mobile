@@ -2,6 +2,7 @@
 /// tracking at the server's time. Also where all the balls of an innings went.
 library;
 
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/scheduler.dart';
@@ -14,6 +15,7 @@ import 'live.dart';
 import 'match_room.dart';
 import 'oval.dart';
 import 'places.dart';
+import 'seen.dart';
 import 'session.dart';
 import 'theme.dart';
 import 'turf.dart';
@@ -59,12 +61,10 @@ class BallView extends StatefulWidget {
   State<BallView> createState() => _BallViewState();
 }
 
-class _BallViewState extends State<BallView> with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker((_) => _tick());
-  final _now = ValueNotifier(0);
+class _BallViewState extends State<BallView> {
   _Show? _show;
   bool _calm = false;
-  double _pixels = 1;
+  var _sounds = const <Timer>[];
 
   /// Painted once for a light and an end; the end changes with every over.
   final _grounds = <Object, Outfield>{};
@@ -82,14 +82,13 @@ class _BallViewState extends State<BallView> with SingleTickerProviderStateMixin
   void didChangeDependencies() {
     super.didChangeDependencies();
     _calm = MediaQuery.disableAnimationsOf(context);
-    _pixels = MediaQuery.devicePixelRatioOf(context);
     _words.scaler = MediaQuery.textScalerOf(context);
     _take();
   }
 
   void _take() {
     final film = _room.shown.value, last = _show, session = context.session;
-    final ball = film?.event.ball, now = _room.link.now;
+    final ball = film?.event.ball;
     if (last != null && last.film == film && last.played?.scene.calm == _calm) return;
     final ground = _groundIn(ball?.over ?? 0), side = ball?.batting ?? 0, teams = _room.game.teams;
     final String? keeper = _room.game.play?.side(1 - side)['keeper'];
@@ -108,9 +107,9 @@ class _BallViewState extends State<BallView> with SingleTickerProviderStateMixin
               calm: _calm,
             ),
           );
-    if (film != null && played != null && last?.film != film) {
-      _heard = film.seconds(now);
-      _sounds = soundsOf(film, played, keeper, _room.game.own);
+    if (last?.film != film) {
+      _hush();
+      if (film != null && played != null) _listen(film, soundsOf(film, played, keeper, _room.game.own));
     }
     int skin(String id) => [for (final t in teams) ?t.j['styles']?[id]?['look']?['skin'] as int?].firstOrNull ?? 4;
     setState(() {
@@ -126,8 +125,25 @@ class _BallViewState extends State<BallView> with SingleTickerProviderStateMixin
         played,
       );
     });
-    if (!_ticker.isActive) _ticker.start();
-    _tick();
+  }
+
+  void _hush() {
+    for (final t in _sounds) {
+      t.cancel();
+    }
+  }
+
+  /// By timers and not by the frames, of which there are none while the ball is shown in 3D.
+  void _listen(Film film, List<(double, String)> sounds) {
+    final from = film.seconds(_room.link.now);
+    _sounds = [
+      for (final (at, sound) in sounds)
+        if (at > from)
+          Timer(Duration(microseconds: ((at - from) * film.pace * 1e6).round()), () {
+            // What passed while the page was away is not played afterwards.
+            if (seenNow(context) && film.seconds(_room.link.now) - at < 0.3) context.session.play(sound);
+          }),
+    ];
   }
 
   Outfield _groundIn(int over) {
@@ -151,28 +167,10 @@ class _BallViewState extends State<BallView> with SingleTickerProviderStateMixin
     return ground;
   }
 
-  void _tick() {
-    final now = _room.link.now, film = _show?.film, played = _show?.played;
-    _now.value = now;
-    if (film == null || played == null) return _ticker.stop();
-    final t = film.seconds(now);
-    for (final (at, sound) in _sounds) {
-      // What passed while the page was away is not played afterwards.
-      if (at > _heard && at <= t && t - at < 0.3) context.session.play(sound);
-    }
-    _heard = t;
-    if (now > film.event.at + film.event.takes && (_calm || t > played.rests)) _ticker.stop();
-  }
-
-  /// How far into the ball its [_sounds] were played, in the seconds of the film.
-  double _heard = 0;
-  var _sounds = const <(double, String)>[];
-
   @override
   void dispose() {
     _room.shown.removeListener(_take);
-    _ticker.dispose();
-    _now.dispose();
+    _hush();
     _words.clear();
     for (final ground in _grounds.values) {
       ground.dispose();
@@ -182,11 +180,64 @@ class _BallViewState extends State<BallView> with SingleTickerProviderStateMixin
 
   @override
   Widget build(BuildContext context) {
-    final flat = RepaintBoundary(
-      child: CustomPaint(size: Size.infinite, painter: _BallPainter(_show!, _now, _pixels, _words, context.who)),
-    );
+    final flat = _Flat(_room, _show!, _words);
     return scene3d != null && SessionScope.of(context).settings['match3d']! ? scene3d!(_room, flat) : flat;
   }
+}
+
+/// The flat view itself, which moves only while it is seen.
+class _Flat extends StatefulWidget {
+  const _Flat(this.room, this.show, this.words);
+  final MatchRoom room;
+  final _Show show;
+  final Words words;
+
+  @override
+  State<_Flat> createState() => _FlatState();
+}
+
+class _FlatState extends State<_Flat> with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker((_) => _tick());
+  final _now = ValueNotifier(0);
+
+  @override
+  void initState() {
+    super.initState();
+    _go();
+  }
+
+  @override
+  void didUpdateWidget(_Flat old) {
+    super.didUpdateWidget(old);
+    if (old.show != widget.show) _go();
+  }
+
+  void _go() {
+    if (!_ticker.isActive) _ticker.start();
+    _tick();
+  }
+
+  void _tick() {
+    final now = widget.room.link.now, film = widget.show.film, played = widget.show.played;
+    _now.value = now;
+    if (film == null || played == null) return _ticker.stop();
+    if (now > film.event.at + film.event.takes && (played.scene.calm || film.seconds(now) > played.rests)) _ticker.stop();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _now.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      size: Size.infinite,
+      painter: _BallPainter(widget.show, _now, MediaQuery.devicePixelRatioOf(context), widget.words, context.who),
+    ),
+  );
 }
 
 /// One ball on its ground; without a film the ground lies empty before the first.

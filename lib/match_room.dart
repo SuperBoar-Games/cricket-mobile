@@ -72,6 +72,10 @@ class MatchRoom extends ChangeNotifier implements Watcher, Rests {
   final events = <Event>[];
   bool whole = false;
 
+  /// Another one once anything has changed that scores, cards and words about the play are made of. A ball that begins or an
+  /// order that is taken changes none of it.
+  Object get figures => (game.j['play'], events.length, whole, timeouts, again, game.stop, game.status);
+
   /// The ball in the air or the last one seen, and whether its outcome may be shown.
   final film = ValueNotifier<Film?>(null);
   bool settled = true;

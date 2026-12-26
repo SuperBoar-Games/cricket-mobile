@@ -16,6 +16,7 @@ import 'mine.dart';
 import 'models.dart';
 import 'motion.dart';
 import 'room.dart';
+import 'seen.dart';
 import 'session.dart';
 import 'spotlight.dart';
 import 'theme.dart';
@@ -40,8 +41,14 @@ class FrontPage extends StatefulWidget {
   State<FrontPage> createState() => _FrontPageState();
 }
 
-class _FrontPageState extends State<FrontPage> {
+class _FrontPageState extends State<FrontPage> with Asks {
   late final Mine _mine = Frame.of(context)!.mine..addListener(_note);
+
+  @override
+  Future<void> load() => _mine.load();
+  @override
+  bool get failed => _mine.error != null;
+
   int _visit = -1;
 
   /// What the map showed when it was open before, for the same person.
@@ -54,7 +61,6 @@ class _FrontPageState extends State<FrontPage> {
     final visit = Visit.of(context);
     if (visit == _visit) return;
     _visit = visit;
-    _mine.load();
     WidgetsBinding.instance.addPostFrameCallback((_) => _spot.currentState?.home());
   }
 
@@ -93,8 +99,8 @@ class _FrontPageState extends State<FrontPage> {
   }
 
   void _verseAt(int part, String name, (RRect, Color) from) => _play(name, () => Frame.of(context)?.verse(part, from: from), (page) {
-    Frame.of(context)?.verse(part);
     Navigator.pop(page);
+    Frame.of(context)?.verse(part);
   });
 
   void _region(Region r) {
@@ -353,7 +359,7 @@ class _Bar extends StatelessWidget {
         if (!large) ?button,
       ],
     );
-    return SafeArea(
+    final bar = SafeArea(
       top: false,
       minimum: const EdgeInsets.only(bottom: 12),
       child: Center(
@@ -374,5 +380,8 @@ class _Bar extends StatelessWidget {
         ),
       ),
     );
+    // Two long names in larger letters would leave a low phone no room for the map.
+    final tight = now.rank == 0 && !large && MediaQuery.sizeOf(context).height < 700;
+    return tight ? MediaQuery.withClampedTextScaling(maxScaleFactor: 1, child: bar) : bar;
   }
 }

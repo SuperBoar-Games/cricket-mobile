@@ -8,7 +8,6 @@ import 'package:cricket/first.dart';
 import 'package:cricket/first_parts.dart';
 import 'package:cricket/frame.dart';
 import 'package:cricket/models.dart';
-import 'package:cricket/motion.dart';
 import 'package:cricket/session.dart';
 import 'package:cricket/theme.dart';
 import 'package:flutter/services.dart';
@@ -187,6 +186,8 @@ void main() {
       await tester.pump();
       expect(server.asked, asked + 1);
       expect(find.text('Waiting for approval'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Not approved yet. Last asked at'), findsOneWidget);
       server.pending = false;
       await tester.ensureVisible(button('Check again'));
       await tester.tap(button('Check again'));
@@ -265,18 +266,16 @@ void main() {
         session: s,
         child: MaterialApp(
           theme: theme,
-          onGenerateInitialRoutes: (_) => [
-            Turn<void>((_) => const Entry()),
-            Turn<void>((_) => const Entry(page: Scaffold(body: Text('A cup')))),
-          ],
-          onGenerateRoute: (_) => null,
+          home: const Entry(page: Scaffold(body: Text('A cup'))),
         ),
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('A cup').hitTestable(), findsOneWidget);
     expect(find.byType(Bowled, skipOffstage: false), findsNothing);
-    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+    expect(find.text('A cup'), findsNothing);
     expect(find.byType(Frame), findsOneWidget);
     expect(find.byType(Bowled), findsNothing);
     await end(tester, s);

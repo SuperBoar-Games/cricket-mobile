@@ -655,7 +655,8 @@ void main() {
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expect(find.byType(FranchisePage), findsNothing);
-        expect(words.hitTestable(), findsOneWidget);
+        // The words of Glory stand beside the mountain, on the sky that takes the tap for them.
+        expect(find.byType(FrontPage).hitTestable(), findsOneWidget);
 
         await go();
         Finder on(Finder what) => find.descendant(of: find.byType(FranchisePage), matching: what);
