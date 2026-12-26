@@ -50,11 +50,12 @@ List<Rated> mindRatings(Player p, {required bool keeps}) => [
 
 /// Ratings from 0 to 100, three in a row, each with its bar and, where it is known, a mark at the average.
 class Ratings extends StatelessWidget {
-  const Ratings(this.title, this.rows, {super.key, this.average, this.aside});
+  const Ratings(this.title, this.rows, {super.key, this.average, this.aside, this.labelColor});
 
   /// Null where nothing else stands beside them.
   final String? title;
   final List<Rated> rows;
+  final Color? labelColor;
 
   /// The same ratings in the same order.
   final List<Rated>? average;
@@ -64,7 +65,7 @@ class Ratings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colours = Theme.of(context).colorScheme, soft = colours.onSurfaceVariant;
+    final colours = Theme.of(context).colorScheme, soft = labelColor ?? colours.onSurfaceVariant;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -101,7 +102,7 @@ class Ratings extends StatelessWidget {
                           label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: small.copyWith(color: soft, height: 1.2),
+                          style: small.copyWith(color: soft, height: 1.2, fontWeight: labelColor == null ? null : FontWeight.w700),
                         ),
                       ),
                       Text('${value.round()}', style: big(19, color: colours.onSurface)),

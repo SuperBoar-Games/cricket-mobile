@@ -78,13 +78,13 @@ class AuctionPage extends StatelessWidget {
           told(() => _Highest(room, lot, player)),
           // The second line of the words above is mostly free.
           SizedBox(height: own == null ? 12 : 4),
-          SandCard([Ratings(null, player.role == 'Bowler' ? bowlRatings(player) : batRatings(player))]),
+          SandCard([Ratings(null, player.role == 'Bowler' ? bowlRatings(player) : batRatings(player), labelColor: Shade.dark)]),
           told(() => _Bids(room, lot, player)),
           // Below what has to keep its place from one player to the next.
           if (player.role == 'All-rounder')
             Padding(
               padding: const EdgeInsets.only(top: 14),
-              child: SandCard([Ratings(player.spins ? 'Spin bowling' : 'Pace bowling', bowlRatings(player))]),
+              child: SandCard([Ratings(player.spins ? 'Spin bowling' : 'Pace bowling', bowlRatings(player), labelColor: Shade.dark)]),
             ),
         ],
         if (room.you.can('endBreak'))
@@ -460,7 +460,12 @@ class _Highest extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              OneLine(large ? '$what\n$whose' : '$what, $whose', const TextStyle(fontSize: 15, height: 1.2), lines: large ? 2 : 1),
+              Text(
+                large ? '$what\n$whose' : '$what, $whose',
+                maxLines: large ? 2 : 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 15, height: 1.2, fontWeight: FontWeight.w700, color: Shade.dark),
+              ),
               SizedBox(
                 key: const ValueKey('highest'),
                 width: double.infinity,
