@@ -89,6 +89,7 @@ jobs:
             - name: Build
               env:
                   API: ${{ vars.API }}
+                  ACCOUNTS: ${{ vars.ACCOUNTS }}
                   RELEASES: ${{ github.repository }}
                   KEY: ${{ secrets.CRICKET_KEY_BASE64 }}
                   CRICKET_KEY_PASSWORD: ${{ secrets.CRICKET_KEY_PASSWORD }}
@@ -138,8 +139,9 @@ jobs:
             - name: Starts in a simulator
               env:
                   API: ${{ vars.API }}
+                  ACCOUNTS: ${{ vars.ACCOUNTS }}
               run: |
-                  flutter build ios --simulator --debug --dart-define="API=$API"
+                  flutter build ios --simulator --debug --dart-define="API=$API" --dart-define="ACCOUNTS=$ACCOUNTS"
                   phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
                   app=build/ios/iphonesimulator/Runner.app
                   xcrun simctl boot "$phone"
@@ -151,8 +153,9 @@ jobs:
             - name: Build
               env:
                   API: ${{ vars.API }}
+                  ACCOUNTS: ${{ vars.ACCOUNTS }}
               run: |
-                  flutter build ios --release --no-codesign --build-name "$NAME" --build-number $(($(date +%s) / 60)) --dart-define="API=$API"
+                  flutter build ios --release --no-codesign --build-name "$NAME" --build-number $(($(date +%s) / 60)) --dart-define="API=$API" --dart-define="ACCOUNTS=$ACCOUNTS"
                   python3 tool/ipa.py build/ios/iphoneos/Runner.app "$NAME" "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG" \
                       "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png" out
             - name: Publish

@@ -57,7 +57,7 @@ class SettingsPage extends StatelessWidget {
         (
           session.user?.name ?? '',
           SandCard([
-            SandRow('Your account', about: 'Name, password and devices', onTap: () => open<void>(context, const AccountPage())),
+            SandRow('Your account', about: 'What you have won, and your details', onTap: () => open<void>(context, const AccountPage())),
             SandRow('Licences', onTap: () => open<void>(context, const LicencesPage()), last: true),
             const SizedBox(height: 8),
             Go('Sign out', () async {

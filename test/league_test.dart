@@ -291,12 +291,6 @@ void main() {
         'user': {'id': 1, 'name': 'me'},
         'email': 'somebody.with.a.long.name@example.com',
       },
-      'GET /v1/me/sessions': (_) => {
-        'sessions': [
-          for (final here in [true, false])
-            {'id': here ? 1 : 2, 'userAgent': 'Dart/3.14', 'lastSeenAt': '2026-12-24T12:00:00.000Z', 'current': here},
-        ],
-      },
       'GET /v1/push': (_) => {
         'groups': [
           {
@@ -854,17 +848,17 @@ void main() {
 
     testWidgets('an account that waits for approval says so', (tester) async {
       final api = FakeApi({
-        'POST /v1/accounts': (_) => {'status': 'pending'},
+        'POST /v1/sign-in/app': (_) => throw const Refused(403, 'account_pending', 'Your account is waiting for approval.'),
       });
-      final s = Session(api, link: DeadLink());
+      final s = session(api)..user = null;
       await tester.pumpWidget(App(s));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Create account'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
-      for (final (i, word) in ['new', 'new@example.com', 'password'].indexed) {
+      for (final (i, word) in ['new', 'password'].indexed) {
         await tester.enterText(find.byType(TextField).at(i), word);
       }
-      await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
       await tester.pump();
       await tester.pump();
       expect(find.text('Waiting for approval'), findsOneWidget);

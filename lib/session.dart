@@ -9,28 +9,43 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'accounts.dart';
 import 'api.dart';
 import 'link.dart';
 import 'models.dart';
 import 'sounds.dart';
 
 class Session extends ChangeNotifier {
-  Session(this.api, {this.store = const FlutterSecureStorage(), Link? link}) {
-    api.onEnded = _ended;
+  Session(this.api, this.accounts, {this.store = const FlutterSecureStorage(), Link? link}) {
+    api
+      ..token = accounts.token
+      ..onEnded = _ended;
+    accounts.onEnded = _ended;
     this.link = link ?? Link(dial: _dial, onEnded: _ended);
     this.link.onMessage = (_) => play('message');
   }
 
   final Api api;
+  final Accounts accounts;
   final FlutterSecureStorage store;
   static const _key = 'cricket';
 
   late final Link link;
 
-  Future<WebSocket> _dial() => WebSocket.connect(
-    '${api.base.replace(scheme: api.base.scheme == 'https' ? 'wss' : 'ws', path: '/v1/live')}',
-    headers: api.headers,
-  );
+  Future<WebSocket> _dial() async {
+    final url = '${api.base.replace(scheme: api.base.scheme == 'https' ? 'wss' : 'ws', path: '/v1/live')}';
+    try {
+      final own = await accounts.token();
+      try {
+        return await WebSocket.connect(url, headers: Api.headers(own));
+      } on WebSocketException catch (e) {
+        if (own == null || e.httpStatusCode != HttpStatus.unauthorized) rethrow;
+        return await WebSocket.connect(url, headers: Api.headers(await accounts.token(own)));
+      }
+    } on NoAnswer {
+      throw const SocketException('No newer token');
+    }
+  }
 
   User? user;
 
@@ -39,21 +54,25 @@ class Session extends ChangeNotifier {
 
   Future<void> restore() async {
     try {
+      await accounts.restore();
       final saved = await store.read(key: _key);
       if (saved == null) return;
       final Json j = jsonDecode(saved);
       settings.addAll((j['settings'] as Json).cast());
       seen = j['seen'];
       waiting = j['waiting'];
-      if (j['token'] != null) _enter(j['token'], j['user']);
+      invite = j['invite'];
+      if (j['user'] == null) return;
+      if (accounts.signedIn) return _enter(j['user']);
+      // An older version of the app had a sign-in of its own.
+      notice = 'Signing in is new. Please do it once more, with your name and password as before.';
     } on PlatformException {
       // A phone restored from a backup cannot read the old phone's secrets: sign in again.
-      await store.delete(key: _key);
+      await store.deleteAll();
     }
   }
 
-  void _enter(String token, Json who) {
-    api.token = token;
+  void _enter(Json who) {
     user = User(who);
     notice = null;
     waiting = null;
@@ -64,8 +83,16 @@ class Session extends ChangeNotifier {
 
   Future<void> _save() => store.write(
     key: _key,
-    value: jsonEncode({'token': api.token, 'user': user?.j, 'settings': settings, 'seen': seen, 'waiting': waiting}),
+    value: jsonEncode({'user': user?.j, 'settings': settings, 'seen': seen, 'waiting': waiting, 'invite': invite}),
   );
+
+  /// From a tester's link: the account needs no approval. It is kept until the mail for a new account has been read.
+  String? invite;
+
+  void invited(String token) {
+    invite = token;
+    _save().ignore();
+  }
 
   /// The name of a new account that nobody has approved yet.
   String? waiting;
@@ -86,23 +113,27 @@ class Session extends ChangeNotifier {
     _save().ignore();
   }
 
-  Future<void> signIn(String name, String password) => _signIn('/v1/sessions', {'identifier': name, 'password': password});
-
-  /// Without an [invite] an administrator has to approve the account first, and nobody is signed in yet.
-  Future<void> register(String name, String email, String password, [String? invite]) =>
-      _signIn('/v1/accounts', {'username': name, 'email': email, 'password': password, 'invite': ?invite});
-
-  Future<void> _signIn(String path, Json body) async {
-    final Json answer = await api.call('POST', path, body: {...body, 'session': 'token'});
-    if (answer['token'] == null) return;
-    _enter(answer['token'], answer['user']);
-    notifyListeners();
-    await _save();
+  Future<void> signIn(String name, String password) async {
+    await accounts.signIn(name, password);
+    try {
+      await letIn();
+    } on Exception catch (e) {
+      if (e is! Refused || e.code != 'account_pending') accounts.signOut().ignore();
+      rethrow;
+    }
   }
 
-  /// After the person changed their name.
-  Future<void> rename(Json who) async {
-    user = User(who);
+  /// Enters the game with the account that has signed in. Without an [invite] an administrator has to approve a new one first.
+  Future<void> letIn() async {
+    final Json answer;
+    try {
+      answer = await api.call('POST', '/v1/sign-in/app', body: {'invite': ?invite});
+    } on Refused catch (e) {
+      if (e.code == 'bad_invite') invite = null;
+      rethrow;
+    }
+    invite = null;
+    _enter(answer['user']);
     notifyListeners();
     await _save();
   }
@@ -121,7 +152,7 @@ class Session extends ChangeNotifier {
   }
 
   void _leave() {
-    api.token = null;
+    accounts.signOut().ignore();
     user = null;
     link.close();
     _save();

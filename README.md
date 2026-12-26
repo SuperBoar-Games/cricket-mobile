@@ -2,19 +2,19 @@
 
 Flutter, Android and iPhone from one code. It shows pages only: every rule, price, clock and permission is the server's.
 
-    flutter run --dart-define=API=http://10.0.2.2:18080
+    flutter run --dart-define=API=http://10.0.2.2:18080 --dart-define=ACCOUNTS=http://10.0.2.2:18090
     flutter test
-    flutter build apk --release --dart-define=API=https://...
+    flutter build apk --release --dart-define=API=https://... --dart-define=ACCOUNTS=https://...
 
 After a clone, turn on the checks before each commit (`.githooks/pre-commit`: formatting, secrets, analysis): `git config core.hooksPath .githooks`.
 
-`API` defaults to a server on port 18080 of the machine that runs the emulator.
+`API` defaults to a server on port 18080 of the machine that runs the emulator, `ACCOUNTS` to the sign-in service on port 18090.
 
 | File | Holds |
 | --- | --- |
 | `link.dart` | the one WebSocket, the server's clock, coming back after a break |
 | `room.dart` | one cup and its chat as last described by the server, and the player's actions |
-| `api.dart`, `session.dart`, `models.dart` | HTTP, who is signed in, names for the JSON |
+| `api.dart`, `accounts.dart`, `session.dart`, `models.dart` | HTTP, the sign-in service and its tokens, who is signed in, names for the JSON |
 | `cups.dart`, `cup.dart`, `team_form.dart` | list of cups, one cup and its tabs, the team |
 | `auction.dart`, `nominate.dart`, `bid_bar.dart`, `countdown.dart`, `feel.dart` | the auction, choosing unsold players, its buttons, the clock, sound and vibration |
 | `frame.dart`, `menu.dart` | the pages over the menu: a new one is a value of `Place`; the menu itself, where it needs a tile |
@@ -29,7 +29,6 @@ After a clone, turn on the checks before each commit (`.githooks/pre-commit`: fo
 | `pages.dart`, `guide.dart` | matches and results, season, player pool; how to play and reporting a bug |
 | `statistics.dart`, `career.dart`, `compare.dart` | the boards and records, one player's matches in the game, search, sorting and marks of the player pool |
 | `players.dart`, `chat.dart`, `settings.dart` | the other pages |
-| `sign_in.dart` | the pages behind the links in emails: a new password, a confirmed address |
 | `update.dart`, `Updates.kt` | new versions from GitHub releases, see Releases |
 | `theme.dart`, `widgets.dart` | colours and type, shared parts |
 | `sheet.dart`, `sections.dart` | sheets and the parts of a page, both follow the finger |
@@ -103,5 +102,5 @@ The app does not update itself on an iPhone, and has no Updates group there.
 
    A reviewer for the environment would also have to approve every nightly version.
 6. Under Rules, let only the people who may release push to `main` and make tags `v*`: whoever can do that can sign a version.
-7. Under Secrets and variables, Actions, add the variable `API`, the address of the server (`https://...`). Without it the workflow does nothing.
+7. Under Secrets and variables, Actions, add the variables `API`, the address of the server (`https://...`), and `ACCOUNTS`, that of the sign-in service. Without `API` the workflow does nothing.
 8. Install the first released file by hand on each phone. An app signed with the debug key has to be removed first.

@@ -412,8 +412,8 @@ void main() {
   });
 
   testWidgets('a refused sign-in shows the sentence of the server', (tester) async {
-    final api = FakeApi({'POST /v1/sessions': (_) => throw const Refused(401, 'bad_login', 'Wrong name or password.')});
-    await tester.pumpWidget(App(Session(api)));
+    final accounts = FakeAccounts((_, _) => (403, {'error': 'insufficient_authorization', 'error_description': 'Wrong name or password.'}));
+    await tester.pumpWidget(App(session(FakeApi(), accounts)..user = null));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();

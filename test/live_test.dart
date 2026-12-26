@@ -78,7 +78,7 @@ void main() {
     final whole = record.first;
     var now = _ms(whole['now']);
     final ids = [for (final t in whole['teams'] as List) ...(t['squad'] as List).cast<String>()];
-    final s = Session(FakeApi(), link: DeadLink(device: () => now))
+    final s = Session(FakeApi(), FakeAccounts(), link: DeadLink(device: () => now))
       ..user = User({'id': 1, 'name': 'me'})
       ..players = {for (final (i, id) in ids.indexed) id: Player(player(id, name: 'Orlo ${'Velako'.substring(0, 3 + i % 4)}$i'))};
     await tester.pumpWidget(

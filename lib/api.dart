@@ -65,14 +65,16 @@ String newId() => [for (var i = 0; i < 4; i++) Random.secure().nextInt(1 << 32).
 class Api {
   Api(this.base);
   final Uri base;
-  String? token;
+
+  /// The token of whoever is signed in; a newer one than `stale`, which the server has refused.
+  Future<String?> Function([String? stale])? token;
 
   /// Called when the server no longer knows the session.
   void Function()? onEnded;
 
   HttpClient? _client;
 
-  Map<String, String> get headers => {if (token != null) 'authorization': 'Bearer $token'};
+  static Map<String, String> headers(String? token) => {if (token != null) 'authorization': 'Bearer $token'};
 
   /// With [kept], null when the server has nothing newer than that file.
   Future<dynamic> call(String method, String path, {Json? body, Duration within = const Duration(seconds: 10), Kept? kept}) =>
@@ -81,23 +83,30 @@ class Api {
   Future<void> sendPicture(String path, Uint8List png) => _call('PUT', path, png, const Duration(minutes: 1), null);
 
   Future<dynamic> _call(String method, String path, Object? body, Duration within, Kept? kept) async {
+    final own = await token?.call();
+    var (status, answer) = await _ask(method, path, body, within, kept, own);
+    if (status == 401 && own != null) {
+      final newer = await token!(own);
+      if (newer != null) (status, answer) = await _ask(method, path, body, within, kept, newer);
+      if (status == 401) onEnded?.call();
+    }
+    if (status == HttpStatus.notModified) return null;
+    if (status < 400) return answer;
+    final error = answer is Json ? answer['error'] as Json? : null;
+    if (error == null) throw const NoAnswer();
+    throw Refused(status, error['code'], error['message'], answer['current'], DateTime.tryParse(error['at'] ?? '')?.toLocal());
+  }
+
+  Future<(int, dynamic)> _ask(String method, String path, Object? body, Duration within, Kept? kept, String? token) async {
     final client = _client ??= HttpClient()..connectionTimeout = const Duration(seconds: 5);
-    final int status;
-    final dynamic answer;
     try {
-      (status, answer) = await _send(client, method, path, body, kept).timeout(within);
+      return await _send(client, method, path, body, kept, token).timeout(within);
     } on Exception {
       // The network may have changed: a kept connection would swallow the next request too.
       if (identical(client, _client)) _client = null;
       client.close(force: true);
       throw const NoAnswer();
     }
-    if (status == HttpStatus.notModified) return null;
-    if (status < 400) return answer;
-    final error = answer is Json ? answer['error'] as Json? : null;
-    if (error == null) throw const NoAnswer();
-    if (status == 401 && token != null) onEnded?.call();
-    throw Refused(status, error['code'], error['message'], answer['current'], DateTime.tryParse(error['at'] ?? '')?.toLocal());
   }
 
   /// Sends [body], which has an id, again until there is an answer, as long as it [still] makes sense.
@@ -113,9 +122,9 @@ class Api {
     }
   }
 
-  Future<(int, dynamic)> _send(HttpClient client, String method, String path, Object? body, Kept? kept) async {
+  Future<(int, dynamic)> _send(HttpClient client, String method, String path, Object? body, Kept? kept, String? token) async {
     final request = await client.openUrl(method, base.resolve(path));
-    headers.forEach(request.headers.set);
+    headers(token).forEach(request.headers.set);
     if (kept?.tag != null) request.headers.set(HttpHeaders.ifNoneMatchHeader, kept!.tag!);
     if (body is Uint8List) {
       request.headers.contentType = ContentType('image', 'png');

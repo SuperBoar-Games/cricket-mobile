@@ -1,4 +1,4 @@
-/// The drop-down, which is a route of its own, the settings, and what asks before it signs out everywhere.
+/// The drop-down, which is a route of its own, the settings, and deleting the game.
 library;
 
 import 'package:cricket/account.dart';
@@ -121,16 +121,10 @@ void main() {
     expect(tester.getRect(list).top, tester.getRect(find.byType(InputDecorator).first).bottom + 8);
   });
 
-  testWidgets('signing out everywhere asks first, and signs out here too', (tester) async {
+  testWidgets('the game is deleted once the name is typed, and signs out', (tester) async {
     final api = FakeApi({
-      'GET /v1/me': (_) => {'email': 'me@example.com'},
-      'GET /v1/me/sessions': (_) => {
-        'sessions': [
-          for (var i = 0; i < 2; i++)
-            {'id': i, 'userAgent': '', 'createdAt': '2026-12-01T10:00:00Z', 'lastSeenAt': '2026-12-01T10:00:00Z', 'current': i == 0},
-        ],
-      },
-      'DELETE /v1/me/sessions': (_) => null,
+      'GET /v1/me': (_) => {'email': 'me@example.com', 'accountPage': 'https://accounts.example/account'},
+      'POST /v1/me/delete': (body) => body!['username'] == 'me' ? null : throw const Refused(400, 'wrong_name', 'Type your username.'),
     });
     final s = session(api);
     await tester.pumpWidget(
@@ -140,21 +134,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    Future<void> press(String answer) async {
-      await tester.ensureVisible(find.text('Sign out everywhere'));
-      await tester.pump();
-      await tester.tap(find.text('Sign out everywhere'));
+    await tester.ensureVisible(find.text('Delete your game'));
+    await tester.pump();
+    await tester.tap(find.text('Delete your game'));
+    await tester.pumpAndSettle();
+    for (final (name, stays) in [('somebody', true), ('me', false)]) {
+      await tester.enterText(find.byType(TextField), name);
+      await tester.tap(find.text('Delete it'));
       await tester.pumpAndSettle();
-      expect(find.text('This device is signed out too.'), findsOneWidget);
-      await tester.tap(find.text(answer).last);
-      await tester.pumpAndSettle();
+      expect((find.text('Type your username.').evaluate().isNotEmpty, s.user != null), (stays, stays));
     }
-
-    bool asked() => api.asked.any((a) => a.$1 == 'DELETE /v1/me/sessions');
-    await press('Cancel');
-    expect((asked(), s.user != null), (false, true));
-    await press('Sign out everywhere');
-    expect((asked(), s.user), (true, null));
   });
 
   testWidgets('a group of messages is turned on and off as one, and shows again what the server knows when that fails', (tester) async {

@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:cricket/accounts.dart';
 import 'package:cricket/api.dart';
 import 'package:cricket/link.dart';
 import 'package:cricket/models.dart';
@@ -185,7 +186,26 @@ class DeadLink extends Link {
   void watch(Watcher watcher) => super.watch(this.watcher = watcher);
 }
 
-Session session(Api api) => Session(api, link: DeadLink())
+/// The sign-in service, which lets everybody in unless [answer] says otherwise.
+class FakeAccounts extends Accounts {
+  FakeAccounts([this.answer]) : super(Uri.parse('http://accounts'));
+  final FutureOr<(int, dynamic)?> Function(String path, Map<String, String> form)? answer;
+  final asked = <(String, Map<String, String>)>[];
+  int _given = 0;
+
+  @override
+  Future<(int, dynamic)> send(String path, Map<String, String> form) async {
+    asked.add((path, form));
+    if (await answer?.call(path, form) case final own?) return own;
+    return switch (path) {
+      '/oauth/authorize-challenge' => (200, {'authorization_code': 'code', 'device_token': 'device ${++_given}'}),
+      '/oauth/token' => (200, {'access_token': 'access ${++_given}', 'refresh_token': 'refresh $_given', 'expires_in': 600}),
+      _ => (204, null),
+    };
+  }
+}
+
+Session session(Api api, [Accounts? accounts]) => Session(api, accounts ?? FakeAccounts(), link: DeadLink())
   ..user = User({'id': 1, 'name': 'me'})
   ..players = pool
   ..pool = [...pool.values]

@@ -47,8 +47,7 @@ class _Server {
   };
 
   late final api = FakeApi({
-    'POST /v1/sessions': (_) => {
-      'token': 't',
+    'POST /v1/sign-in/app': (_) => {
       'user': {'id': 9, 'name': 'nila'},
     },
     'GET /v1/gullyverse': (_) {

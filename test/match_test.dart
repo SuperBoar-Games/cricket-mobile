@@ -358,7 +358,7 @@ void main() {
         ],
       },
     });
-    final s = Session(api, link: DeadLink(device: device))
+    final s = Session(api, FakeAccounts(), link: DeadLink(device: device))
       ..user = User({'id': 1, 'name': 'me'})
       ..players = _players;
     await tester.pumpWidget(

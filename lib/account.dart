@@ -1,4 +1,5 @@
-/// The person's account: what they have won, name, email, password, where they are signed in, and which messages they want.
+/// The person's account: what they have won, their name and email, leaving the game, and which messages they want. The name, the
+/// email, the password and the devices are changed on the pages of Accounts.
 library;
 
 import 'package:material_ui/material_ui.dart';
@@ -17,9 +18,7 @@ class AccountPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final session = SessionScope.of(context), api = session.api;
-    final password = line('currentPassword', 'Your password', secret: true);
-    void ask(Widget sheet) => openSheet<void>(context, sheet).ignore();
+    final session = SessionScope.of(context);
     return Fetch(
       '/v1/me',
       loading: const Loading('Loading your account', [Pale.list]),
@@ -38,64 +37,38 @@ class AccountPage extends StatelessWidget {
           body: SandList('account', [
             const _Won(),
             SandPart('Your details', [
+              SandRow('Username', about: name),
+              SandRow('Email', about: email),
               SandRow(
-                'Username',
-                about: name,
-                onTap: () => ask(
-                  Fill('Change your username', [line('username', 'New username', start: name), password], 'Save', (v) async {
-                    final Json answer = await api.call('PATCH', '/v1/me', body: v);
-                    await session.rename(answer['user'] ?? answer);
-                  }),
-                ),
+                'Change name, email or password',
+                about: 'On the page of your account, with your devices. The game takes a new name when you sign in again.',
+                onTap: () => session.browse(me['accountPage']),
               ),
               SandRow(
-                'Email',
-                about: email,
-                onTap: () => ask(
-                  Fill('Change your email', [line('email', 'New email'), password], 'Send the link', (v) async {
-                    await api.call('PUT', '/v1/me/email', body: v);
-                    if (context.mounted) say(context, 'Open the link in the email we sent to ${v['email']}.');
-                  }, about: 'It changes once you open the link that we send to the new address.'),
-                ),
-              ),
-              SandRow(
-                'Password',
-                onTap: () => ask(
-                  Fill(
-                    'Change your password',
-                    [password, line('newPassword', 'New password, 8 or more characters', secret: true)],
-                    'Save',
-                    (v) async {
-                      await api.call('PUT', '/v1/me/password', body: v);
-                      if (context.mounted) say(context, 'Password changed.');
-                    },
-                    about: 'You stay signed in here and are signed out everywhere else.',
-                  ),
-                ),
-              ),
-              SandRow(
-                'Delete your account',
+                'Delete your game',
+                about: 'Your teams and your name in it',
                 last: true,
-                onTap: () => ask(
+                onTap: () => openSheet<void>(
+                  context,
                   Fill(
-                    'Delete your account',
-                    [password],
+                    'Delete your game',
+                    [line('username', 'Type your username, $name')],
                     'Delete it',
                     (v) async {
                       final navigator = Navigator.of(context);
-                      await api.call('POST', '/v1/me/delete', body: v);
+                      await session.api.call('POST', '/v1/me/delete', body: v);
                       navigator.popUntil((r) => r.isFirst);
                       await session.signOut();
                     },
                     about:
                         'Your name goes, and the computer takes over your teams. It cannot be undone. '
-                        'Messages already sent to others may still show your name for up to 90 days.',
+                        'Messages already sent to others may still show your name for up to 90 days. '
+                        'Your Superboar account stays. Deleting that one, on its own page, deletes your game here too.',
                     danger: true,
                   ),
                 ),
               ),
             ]),
-            const _Sessions(),
           ]),
         );
       },
@@ -201,90 +174,6 @@ class _Won extends StatelessWidget {
           ? Night(padding: EdgeInsets.zero, child: card)
           : Press(onTap: go, radius: 18, label: 'What you have won', child: card),
     );
-  }
-}
-
-/// Where the person is signed in. Last on the page, so that nothing moves when it comes.
-class _Sessions extends StatefulWidget {
-  const _Sessions();
-
-  @override
-  State<_Sessions> createState() => _SessionsState();
-}
-
-class _SessionsState extends State<_Sessions> {
-  static const _first = 3;
-  bool _all = false;
-
-  static (IconData, String) _device(String agent) {
-    for (final (part, icon, name) in const [
-      ('Dart', Icons.smartphone, 'The app on a phone'),
-      ('iPhone', Icons.smartphone, 'iPhone'),
-      ('iPad', Icons.tablet_mac, 'iPad'),
-      ('Android', Icons.smartphone, 'Android, in a browser'),
-      ('Windows', Icons.computer, 'Windows'),
-      ('Mac OS', Icons.computer, 'Mac'),
-      ('Linux', Icons.computer, 'Linux'),
-    ]) {
-      if (agent.contains(part)) return (icon, name);
-    }
-    return (Icons.devices, 'Another device');
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      Fetch('/v1/me/sessions', instead: (_, error) => _missing('Signed in on', 'your devices', error), (context, answer, again) {
-        final all = (answer['sessions'] as List).cast<Json>(), here = [...all.where((s) => s['current'])];
-        final rows = [...here, ...all.where((s) => !s['current'])], shown = [...rows.take(_all ? rows.length : _first)];
-        return SandPart('Signed in on', aside: Text(count(rows.length, 'device')), [
-          for (final s in shown) _row(context, s, again, last: s == shown.last),
-          if (rows.length > _first)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: FilledButton(
-                style: secondOnSand,
-                onPressed: () => setState(() => _all = !_all),
-                child: Text(_all ? 'Show fewer' : 'Show all ${rows.length}', textAlign: TextAlign.center),
-              ),
-            ),
-          if (rows.length > 1)
-            Padding(
-              padding: const EdgeInsets.only(top: 8, bottom: 6),
-              child: Go('Sign out everywhere', () => _everywhere(context), primary: false),
-            ),
-        ]);
-      });
-
-  Widget _row(BuildContext context, Json s, Future<void> Function() again, {required bool last}) {
-    final (icon, name) = _device(s['userAgent']);
-    final seen = DateTime.parse(s['lastSeenAt']).toLocal(), day = dayMid(context, seen);
-    final leave = s['current']
-        ? null
-        : FilledButton(
-            style: secondOnSand,
-            onPressed: () => attempt(context, () async {
-              await context.session.api.call('DELETE', '/v1/me/sessions/${s['id']}');
-              await again();
-            }),
-            child: Text('Sign out', semanticsLabel: 'Sign out: $name'),
-          );
-    final below = largeText(context);
-    return SandRow(
-      name,
-      about: s['current'] ? 'This phone' : 'Last seen ${day == 'today' ? 'at ${timeText(context, seen)}' : day}',
-      lead: Disc(Icon(icon)),
-      more: below && leave != null ? Padding(padding: const EdgeInsets.only(top: 8), child: leave) : null,
-      end: below ? null : leave,
-      last: last,
-    );
-  }
-
-  Future<void> _everywhere(BuildContext context) async {
-    final session = context.session, navigator = Navigator.of(context);
-    if (!await confirm(context, title: 'Sign out everywhere?', body: 'This device is signed out too.', yes: 'Sign out everywhere')) return;
-    await session.api.call('DELETE', '/v1/me/sessions');
-    navigator.popUntil((route) => route.isFirst);
-    await session.signOut();
   }
 }
 

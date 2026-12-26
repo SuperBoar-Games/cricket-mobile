@@ -15,25 +15,7 @@ import 'kit.dart';
 import 'models.dart';
 import 'motion.dart';
 import 'oval.dart' show Turf;
-import 'scene.dart'
-    show
-        Abreast,
-        Beach,
-        Coast,
-        FarShore,
-        Footed,
-        Guard,
-        OnSand,
-        OnSea,
-        SandCard,
-        ScenePage,
-        Shade,
-        Wicket,
-        bay,
-        largeText,
-        sandText,
-        second,
-        secondOnSand;
+import 'scene.dart' show Abreast, Beach, Coast, FarShore, OnSand, OnSea, SandCard, Shade, Wicket, largeText, sandText, second, secondOnSand;
 import 'session.dart';
 import 'sheet.dart';
 import 'theme.dart';
@@ -279,20 +261,17 @@ class _FetchState extends State<Fetch> {
   }
 }
 
-typedef Line = ({String key, String label, bool secret, String start});
+typedef Line = ({String key, String label, String start});
 
-Line line(String key, String label, {bool secret = false, String start = ''}) => (key: key, label: label, secret: secret, start: start);
+Line line(String key, String label, {String start = ''}) => (key: key, label: label, start: start);
 
 /// A sheet with a few lines to fill in, for one request.
 class Fill extends StatefulWidget {
-  const Fill(this.title, this.lines, this.yes, this.action, {super.key, this.about, this.danger = false}) : page = false;
-
-  /// The same as a page of its own, for a link that opens the app.
-  const Fill.page(this.title, this.lines, this.yes, this.action, {super.key, this.about}) : danger = false, page = true;
+  const Fill(this.title, this.lines, this.yes, this.action, {super.key, this.about, this.danger = false});
   final String title, yes;
   final String? about;
   final List<Line> lines;
-  final bool danger, page;
+  final bool danger;
   final Future<void> Function(Json values) action;
 
   @override
@@ -301,7 +280,6 @@ class Fill extends StatefulWidget {
 
 class _FillState extends State<Fill> {
   late final _texts = [for (final l in widget.lines) TextEditingController(text: l.start)];
-  bool _shown = false;
 
   @override
   void dispose() {
@@ -314,64 +292,18 @@ class _FillState extends State<Fill> {
   @override
   Widget build(BuildContext context) {
     final lines = [
-      for (final (i, l) in widget.lines.indexed)
-        Named(
-          l.label,
-          TextField(
-            controller: _texts[i],
-            autofocus: i == 0,
-            autocorrect: false,
-            obscureText: l.secret && !_shown,
-            keyboardType: l.key == 'email' ? TextInputType.emailAddress : null,
-            decoration: InputDecoration(
-              suffixIcon: l.secret
-                  ? Builder(
-                      // In the colour of the ground it stands on, which is only known from here on.
-                      builder: (context) => IconButton(
-                        tooltip: _shown ? 'Hide password' : 'Show password',
-                        icon: Icon(_shown ? Icons.visibility_off : Icons.visibility),
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        onPressed: () => setState(() => _shown = !_shown),
-                      ),
-                    )
-                  : null,
-            ),
-          ),
-        ),
+      for (final (i, l) in widget.lines.indexed) Named(l.label, TextField(controller: _texts[i], autofocus: i == 0, autocorrect: false)),
     ];
     final go = Go(
       widget.yes,
       () async {
-        await widget.action({for (final (i, l) in widget.lines.indexed) l.key: l.secret ? _texts[i].text : _texts[i].text.trim()});
+        await widget.action({for (final (i, l) in widget.lines.indexed) l.key: _texts[i].text.trim()});
         if (context.mounted) Navigator.pop(context);
       },
       danger: widget.danger,
       inline: true,
     );
-    if (!widget.page) return Sheet(widget.title, [if (widget.about != null) Text(widget.about!, style: small), ...lines, go]);
-    return ScenePage(
-      title: widget.title,
-      actions: const [],
-      body: Footed(
-        foot: go,
-        child: Coast(
-          widget.title,
-          refresh: null,
-          scene: bay(150, const Guard()),
-          sand: [
-            const SizedBox(height: 12),
-            SandCard([
-              if (widget.about != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(widget.about!, style: sandText.copyWith(fontSize: 16)),
-                ),
-              for (final l in lines) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: l),
-            ]),
-          ],
-        ),
-      ),
-    );
+    return Sheet(widget.title, [if (widget.about != null) Text(widget.about!, style: small), ...lines, go]);
   }
 }
 

@@ -89,7 +89,7 @@ class _EntryState extends State<Entry> {
   }
 }
 
-enum _Stage { start, join, enter, waiting }
+enum _Stage { start, join, mailed, enter, waiting }
 
 class FirstPage extends StatefulWidget {
   const FirstPage({super.key, this.invite, required this.mine, required this.done});
@@ -107,6 +107,8 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
   late final Session _session = context.session;
   late var _stage = widget.invite != null
       ? _Stage.join
+      : _session.waiting != null && _session.accounts.signedIn
+      ? _Stage.waiting
       : _session.notice != null || _session.waiting != null
       ? _Stage.enter
       : _Stage.start;
@@ -129,6 +131,8 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
   void initState() {
     super.initState();
     _life;
+    if (widget.invite case final token?) _session.invited(token);
+    _back();
     if (_session.opened || Motion.still || _stage != _Stage.start) {
       _skip();
     } else {
@@ -199,24 +203,18 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
 
   // ---------- The account ----------
 
-  Future<void> _join() => _signing(() async {
-    await _session.register(_name.text.trim(), _email.text.trim(), _password.text, widget.invite);
-    if (_session.user == null) _pending();
-  });
+  Future<void> _join() async {
+    await _session.accounts.create(_name.text.trim(), _email.text.trim());
+    if (mounted) _to(_Stage.mailed);
+  }
 
-  Future<void> _enter() => _signing(() async {
+  Future<void> _enter() async {
+    _own = true;
     try {
       await _session.signIn(_name.text.trim(), _password.text);
     } on Refused catch (e) {
       if (e.code != 'account_pending') rethrow;
       _pending();
-    }
-  });
-
-  Future<void> _signing(Future<void> Function() ask) async {
-    _own = true;
-    try {
-      await ask();
     } finally {
       if (_session.user == null) _own = false;
     }
@@ -270,7 +268,7 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
 
   void _back() => _stage == _Stage.waiting ? _plan(soon: true) : null;
 
-  /// After 5 seconds, 15, and then once a minute. The server allows 10 tries in 5 minutes: this never takes more than 6.
+  /// After 5 seconds, 15, and then once a minute, and never more than 6 times in 5 minutes.
   void _plan({bool soon = false}) {
     _next?.cancel();
     final now = DateTime.now();
@@ -295,13 +293,14 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
     _tries.add(DateTime.now());
     _own = true;
     try {
-      await _session.signIn(_name.text.trim(), _password.text);
+      await _session.letIn();
       if (mounted && _stage == _Stage.waiting) return await _arrive();
     } on NoAnswer {
       _again(lost: true);
     } on Refused catch (e) {
-      if (e.code == 'account_pending' || e.status == 429) return _again();
+      if (e.code == 'account_pending' || e.status == 429 || e.status >= 500) return _again(lost: e.status >= 500);
       _own = false;
+      _session.accounts.signOut().ignore();
       _session.waitFor(null);
       if (!mounted || _stage != _Stage.waiting) return;
       _session.notice = e.message;
@@ -324,6 +323,7 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
   void _forget() {
     _next?.cancel();
     _tries.clear();
+    _session.accounts.signOut().ignore();
     _session.waitFor(null);
     for (final c in [_name, _email, _password]) {
       c.clear();
@@ -460,8 +460,16 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
     _Stage.join => _form('Create account', _join, [
       _line(_name, 'Username', AutofillHints.newUsername),
       _line(_email, 'Email', AutofillHints.email, TextInputType.emailAddress),
-      _secret('Password, 8 or more characters', AutofillHints.newPassword),
+      Text('We send you a link to choose a password. The account opens every Superboar game.', style: soft),
     ]),
+    _Stage.mailed => PanelCard(
+      key: const ValueKey(_Stage.mailed),
+      foot: FilledButton(onPressed: () => _to(_Stage.enter), child: const Text('Sign in')),
+      children: [
+        PanelTitle('Look at your mail', back: () => _to(_Stage.join)),
+        Text('We sent a link to ${_email.text.trim()}. Open it to choose a password, then come back and sign in.', style: soft),
+      ],
+    ),
     _Stage.enter => _form(
       'Sign in',
       _enter,
@@ -471,15 +479,15 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
             case final notice?)
           Notice(notice, warn: true),
         _line(_name, 'Username or email', AutofillHints.username),
-        _secret('Password', AutofillHints.password),
+        _secret(),
       ],
       FilledButton(
         style: second,
         onPressed: () => openSheet<void>(
           context,
-          Fill('Forgot your password?', [line('email', 'Email')], 'Send the link', (v) async {
-            await _session.api.call('POST', '/v1/password-resets', body: v);
-            if (mounted) say(context, 'If an account has that email, a link is on its way.');
+          Fill('Forgot your password?', [line('name', 'Username or email', start: _name.text.trim())], 'Send the link', (v) async {
+            await _session.accounts.forgotten(v['name']);
+            if (mounted) say(context, 'If there is such an account, a link is on its way.');
           }, about: 'We send you a link to choose a new password.'),
         ),
         child: const Text('Forgot your password?'),
@@ -522,13 +530,13 @@ class _FirstPageState extends State<FirstPage> with TickerProviderStateMixin, Bo
 
   final _button = GlobalKey<GoState>();
 
-  Widget _secret(String name, String fill) => Named(
-    name,
+  Widget _secret() => Named(
+    'Password',
     TextField(
       controller: _password,
       obscureText: !_shown,
       onSubmitted: (_) => _button.currentState?.press(),
-      autofillHints: [fill],
+      autofillHints: const [AutofillHints.password],
       decoration: InputDecoration(
         suffixIcon: IconButton(
           tooltip: _shown ? 'Hide password' : 'Show password',

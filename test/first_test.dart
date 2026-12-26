@@ -1,6 +1,8 @@
 /// The first open: from the launcher's picture to the home page, and what can go wrong on the way.
 library;
 
+import 'dart:io';
+
 import 'package:cricket/api.dart';
 import 'package:cricket/first.dart';
 import 'package:cricket/first_parts.dart';
@@ -35,28 +37,30 @@ Json _career(Json? franchise) => {
 };
 
 class _Server {
-  Refused? refused;
-  bool lost = false;
+  bool pending = false, lost = false;
   Json? franchise;
-  int signIns = 0;
 
-  dynamic _say(dynamic answer) => lost
-      ? throw const NoAnswer()
-      : refused != null
-      ? throw refused!
-      : answer;
+  /// What the sign-in service says to a password.
+  (int, Json)? refused;
 
-  static const _in = {
-    'token': 't',
-    'user': {'id': 9, 'name': 'nila'},
-  };
+  late final accounts = FakeAccounts(
+    (path, _) => lost
+        ? throw const SocketException('lost')
+        : path == '/oauth/authorize-challenge'
+        ? refused
+        : null,
+  );
+
+  int get asked => api.asked.where((a) => a.$1 == 'POST /v1/sign-in/app').length;
 
   late final api = FakeApi({
-    'POST /v1/accounts': (body) => _say(body!['invite'] == null ? {'status': 'pending'} : _in),
-    'POST /v1/sessions': (_) {
-      signIns++;
-      return _say(_in);
-    },
+    'POST /v1/sign-in/app': (body) => lost
+        ? throw const NoAnswer()
+        : pending && body!['invite'] == null
+        ? throw const Refused(403, 'account_pending', 'Your account is waiting for approval.')
+        : {
+            'user': {'id': 9, 'name': 'nila'},
+          },
     'GET /v1/gullyverse': (_) => _career(franchise),
     'GET /v1/gullyverse/world': (_) => _world,
     'GET /v1/cups?limit=50': (_) => {'cups': <Json>[], 'more': false},
@@ -97,7 +101,7 @@ void main() {
     if (still) tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
-    final s = session(server.api)..user = null;
+    final s = session(server.api, server.accounts)..user = null;
     before?.call(s);
     await tester.pumpWidget(
       SessionScope(
@@ -127,6 +131,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// A new account, up to the page that asks for its password.
+  Future<void> create(WidgetTester tester) async {
+    await tap(tester, button('Create account'));
+    await fill(tester, ['nila', 'nila@example.com']);
+    await tap(tester, button('Create account'));
+    expect(find.textContaining('nila@example.com'), findsOneWidget);
+    await tap(tester, button('Sign in'));
+    expect(find.text('nila'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'long enough');
+    await tester.pumpAndSettle();
+  }
+
   Future<void> end(WidgetTester tester, Session s) async {
     s
       ..user = null
@@ -143,29 +159,27 @@ void main() {
     (const Size(800, 1280), 1.0),
   ]) {
     testWidgets('from nothing to home once the account is approved, $size, text x$text', (tester) async {
-      final server = _Server();
+      final server = _Server()..pending = true;
       final s = await show(tester, server, size: size, text: text);
       await tester.pumpAndSettle();
-      await tap(tester, button('Create account'));
+      await create(tester);
       tester.view
         ..viewInsets = const FakeViewPadding(bottom: 520)
         ..padding = const FakeViewPadding(top: 48);
       await tester.pumpAndSettle();
-      await fill(tester, ['nila', 'nila@example.com', 'long enough']);
       // Neither the line being typed in nor, when scrolled to, the button is under the keyboard.
       final edge = size.height - 260;
       expect(tester.getBottomLeft(find.byType(TextField).last).dy, lessThanOrEqualTo(edge));
-      await tester.ensureVisible(button('Create account'));
+      await tester.ensureVisible(button('Sign in'));
       await tester.pumpAndSettle();
-      expect(tester.getBottomLeft(button('Create account')).dy, lessThanOrEqualTo(edge));
-      server.refused = const Refused(403, 'account_pending', 'Your account is waiting for approval.');
-      server.refused = null;
-      await tester.tap(button('Create account'));
+      expect(tester.getBottomLeft(button('Sign in')).dy, lessThanOrEqualTo(edge));
+      await tester.tap(button('Sign in'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       tester.view.viewInsets = FakeViewPadding.zero;
       expect(find.text('Waiting for approval'), findsOneWidget);
       expect(s.waiting, 'nila');
+      server.pending = false;
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       expect(s.waiting, isNull);
@@ -331,8 +345,16 @@ void main() {
   });
 
   for (final (name, refused, says) in [
-    ('a wrong password', const Refused(401, 'wrong_password', 'Wrong username or password.'), 'Wrong username or password.'),
-    ('too many tries', const Refused(429, 'too_many_sign_ins', 'Too many tries. Wait a moment.'), 'Too many tries. Wait a moment.'),
+    (
+      'a wrong password',
+      (403, {'error': 'insufficient_authorization', 'error_description': 'Wrong username or password.'}),
+      'Wrong username or password.',
+    ),
+    (
+      'too many tries',
+      (429, {'error': 'slow_down', 'error_description': 'Too many tries. Wait a minute.'}),
+      'Too many tries. Wait a minute.',
+    ),
     ('no network', null, 'No answer from the server. Check your connection.'),
   ]) {
     for (final text in [1.0, 2.0]) {
@@ -360,10 +382,11 @@ void main() {
 
   for (final still in [false, true]) {
     testWidgets('a tester with a link is home at once${still ? ', without animations' : ''}', (tester) async {
-      final s = await show(tester, _Server(), invite: 'tester', still: still);
+      final s = await show(tester, _Server()..pending = true, invite: 'tester', still: still);
       await tester.pumpAndSettle();
-      await fill(tester, ['nila', 'nila@example.com', 'long enough']);
-      await tap(tester, button('Create account'));
+      await tap(tester, find.byTooltip('Back'));
+      await create(tester);
+      await tap(tester, button('Sign in'));
       expect(find.byType(FirstPage), findsNothing);
       expect(find.byType(Frame), findsOneWidget);
       await end(tester, s);
@@ -371,29 +394,29 @@ void main() {
   }
 
   testWidgets('waiting asks at most 6 times in 5 minutes, and stops with another account', (tester) async {
-    final server = _Server(), s = await show(tester, server);
+    final server = _Server()..pending = true, s = await show(tester, server);
     await tester.pumpAndSettle();
-    await tap(tester, button('Create account'));
-    await fill(tester, ['nila', 'nila@example.com', 'long enough']);
-    await tester.tap(button('Create account'));
+    await create(tester);
+    await tester.tap(button('Sign in'));
     await tester.pump();
-    server.refused = const Refused(403, 'account_pending', 'Your account is waiting for approval.');
+    await tester.pump();
+    final before = server.asked;
     await tester.pump(const Duration(seconds: 6));
-    expect(server.signIns, 1);
+    expect(server.asked - before, 1);
     server.lost = true;
     await tester.pump(const Duration(seconds: 16));
     await tester.pump();
-    expect(server.signIns, 2);
+    expect(server.asked - before, 2);
     expect(find.textContaining('No answer from the server'), findsOneWidget);
     server.lost = false;
     for (var i = 0; i < 270; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
-    expect(server.signIns, 6);
+    expect(server.asked - before, 6);
     await tap(tester, button('Use another account'));
     await tester.pump(const Duration(minutes: 10));
-    expect(server.signIns, 6);
-    expect(s.waiting, isNull);
+    expect(server.asked - before, 6);
+    expect((s.waiting, s.accounts.signedIn), (null, false));
     await end(tester, s);
   });
 
