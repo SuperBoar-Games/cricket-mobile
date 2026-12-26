@@ -368,7 +368,12 @@ class _Over extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
-          beside(Text('Over ${(film?.ball?.over ?? 0) + 1}', style: seaText)),
+          beside(
+            ColoredBox(
+              color: const Color(0xff102738),
+              child: Text('Over ${(film?.ball?.over ?? 0) + 1}', style: seaText.copyWith(color: const Color(0xffffffff))),
+            ),
+          ),
           Expanded(
             child: SizedBox(
               // Also when wides make the balls smaller: the ground above fills what is left.
