@@ -38,6 +38,7 @@ class TeamForm extends StatelessWidget {
           emblem: someEmblem({for (final t in others) t.emblem}),
         ),
         worn: {for (final t in others) t.jersey},
+        wornEmblems: {for (final t in others) t.emblem},
         button: own == null ? 'Register team' : 'Save team',
         save: (team) async {
           await room.act('team', 'PUT', 'team', {...team, 'code': ?code});
@@ -145,6 +146,7 @@ class _Form extends StatefulWidget {
     this.head,
     this.foot,
     this.worn = const {},
+    this.wornEmblems = const {},
     this.both = false,
   });
   final Team? own;
@@ -158,7 +160,7 @@ class _Form extends StatefulWidget {
   final Widget? head, foot;
 
   /// As in [KitPicker].
-  final Set<String> worn;
+  final Set<String> worn, wornEmblems;
   final bool both;
 
   @override
@@ -257,7 +259,7 @@ class _FormState extends State<_Form> {
                 ],
               ),
             ),
-            KitPicker(_kit, (kit) => setState(() => _kit = kit), worn: widget.worn, both: widget.both),
+            KitPicker(_kit, (kit) => setState(() => _kit = kit), worn: widget.worn, wornEmblems: widget.wornEmblems, both: widget.both),
             if (widget.foot != null)
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),

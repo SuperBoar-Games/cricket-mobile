@@ -15,6 +15,7 @@ import 'package:cricket/frame.dart';
 import 'package:cricket/friendly.dart';
 import 'package:cricket/guide.dart';
 import 'package:cricket/main.dart';
+import 'package:cricket/kit_picker.dart';
 import 'package:cricket/models.dart';
 import 'package:cricket/players.dart';
 import 'package:cricket/room.dart';
@@ -72,6 +73,50 @@ void main() {
     await tester.pump();
     return room;
   }
+
+  testWidgets('the organiser gives the cup another name', (tester) async {
+    final api = FakeApi({
+      'PATCH /v1/cups/1': (_) => {'version': 2},
+    });
+    await cup(
+      tester,
+      cupMessage(
+        status: 'open',
+        me: you(can: ['editTeam', 'settings']),
+      ),
+      api: api,
+    );
+    await tester.ensureVisible(find.text('Change the name'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Change the name'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, ' Lane Trophy ');
+    await tester.tap(find.text('Save name'));
+    await tester.pumpAndSettle();
+    expect(api.asked.where((a) => a.$1.startsWith('PATCH')).single.$2, {'name': 'Lane Trophy'});
+    expect(find.text('Save name'), findsNothing);
+  });
+
+  testWidgets('the emblem of another team cannot be chosen', (tester) async {
+    final picked = <String>[];
+    await show(
+      tester,
+      session(FakeApi()),
+      Material(
+        child: CustomScrollView(
+          slivers: [
+            KitPicker((jersey: 'tea', backup: null, emblem: 'Owl'), (k) => picked.add(k.emblem), wornEmblems: const {'Tiger'}),
+          ],
+        ),
+      ),
+    );
+    await tester.tap(find.text('Emblem'));
+    await tester.pump();
+    expect(find.text('Taken'), findsOneWidget);
+    await tester.tap(find.text('Taken'));
+    await tester.tap(find.text('Wolf'));
+    expect(picked, ['Wolf']);
+  });
 
   group('at 360 by 640', () {
     final states = <String, Json>{
