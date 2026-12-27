@@ -244,7 +244,7 @@ extension type const Fixture(Json j) implements Object {
   DateTime? get startsAt => _time(j['startsAt']);
   DateTime? get startedAt => _time(j['startedAt']);
 
-  /// When the server plays it if nobody starts it, in a cup without an organiser.
+  /// When the server plays it if nobody starts it.
   DateTime? get playsAt => _time(j['playsAt']);
 
   /// The latest time it can be moved to, or null.
@@ -252,10 +252,17 @@ extension type const Fixture(Json j) implements Object {
 
   /// The number of the match played for it, once both managers were in.
   int? get match => j['match'];
+  int? get invitedBy => j['invitedBy'];
   int? get askedBy => j['proposal']?['team'];
   DateTime? get askedFor => _time(j['proposal']?['at']);
   Score? get result => j['result'];
   bool has(int? team) => team != null && (home == team || away == team);
+
+  String? playLabel(Cup cup, int? team, DateTime now) {
+    if (invitedBy case final sender?) return sender == team ? 'Invitation sent' : 'Play this match';
+    if (cup.team(team == home ? away : home)?.manager != null) return 'Send invitation';
+    return startsAt?.isAfter(now) == true ? null : 'Play this match';
+  }
 }
 
 /// "163/7 (20)", and "163 (18.3)" for a side that is all out.
