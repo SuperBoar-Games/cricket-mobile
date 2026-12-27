@@ -72,6 +72,11 @@ class MainActivity : FlutterActivity() {
                     return@setMethodCallHandler
                 }
                 "stopCommentary" -> stopCommentary()
+                "commentaryLevels" -> {
+                    commentaryLevel = (call.argument<Number>("voice")?.toFloat() ?: 1f).coerceIn(0f, 1f)
+                    ambienceLevel = (call.argument<Number>("ambience")?.toFloat() ?: 1f).coerceIn(0f, 1f)
+                    commentary?.setVolume(commentaryLevel, commentaryLevel)
+                }
                 "load" -> (call.arguments as List<*>).forEach { load(it as String) }
                 "sea" -> {
                     seaWanted = call.arguments as Boolean
@@ -102,9 +107,14 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var commentaryLevel = 1f
+    private var ambienceLevel = 1f
+    private val matchSounds = setOf("toss", "pitch", "bat1", "bat2", "bat3", "gloves", "four", "six", "wicket", "wicketAgainst", "win", "loss")
+    private fun loud(name: String): Float = if (name in matchSounds) ambienceLevel * (if (commentary != null) 0.3f else 1f) else 1f
+
     private fun playCommentary(name: String): Int? {
         stopCommentary()
-        if (!name.matches(Regex("[a-z]+-[a-zA-Z]+-[a-f0-9]{16}\\.m4a"))) return null
+        if (!name.matches(Regex("([a-z]+-[a-zA-Z]+-[a-f0-9]{16}\\.m4a|Gullyverse_[A-Za-z0-9_]+\\.mp3)"))) return null
         val file = File(voiceDirectory, name)
         if (!file.isFile) return null
         val player = MediaPlayer()
@@ -116,6 +126,7 @@ class MainActivity : FlutterActivity() {
             player.prepare()
             commentary = player
             player.setOnCompletionListener { if (commentary == it) stopCommentary() }
+            player.setVolume(commentaryLevel, commentaryLevel)
             player.start()
             player.duration
         } catch (_: IOException) {
@@ -194,7 +205,7 @@ class MainActivity : FlutterActivity() {
 
     private fun play(name: String) {
         val id = load(name)
-        if (id in ready) pool().play(id, 1f, 1f, 0, 0, 1f) else asked[id] = SystemClock.uptimeMillis()
+        if (id in ready) pool().play(id, loud(name), loud(name), 0, 0, 1f) else asked[id] = SystemClock.uptimeMillis()
     }
 
     /** Brings the waves in or takes them away, softly. They keep their place meanwhile. */

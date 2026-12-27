@@ -48,9 +48,26 @@ void main() {
     expect(find.textContaining('Arjun Menon', findRichText: true), findsOneWidget);
     expect(find.textContaining('That races away for four.', findRichText: true), findsOneWidget);
 
+    room.moment.value = const Event({
+      'number': 4,
+      'voice': {'clip': clip, 'speaker': 'Arjun Menon & Rajeev Sharma', 'text': 'A second exchange.'},
+    });
+    await tester.pump();
+    expect(calls.where((call) => call == 'playCommentary'), hasLength(1));
+    expect(find.textContaining('That races away for four.', findRichText: true), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 2400));
+    room.moment.value = const Event({
+      'number': 5,
+      'voice': {'clip': clip, 'speaker': 'Arjun Menon & Rajeev Sharma', 'text': 'The next exchange.'},
+    });
+    await tester.pump();
+    await tester.pump();
+    expect(calls.where((call) => call == 'playCommentary'), hasLength(2));
+    expect(find.textContaining('The next exchange.', findRichText: true), findsOneWidget);
+
     active.set('sound', false);
     await tester.pump();
     expect(calls, contains('stopCommentary'));
-    expect(find.textContaining('That races away for four.', findRichText: true), findsNothing);
+    expect(find.textContaining('The next exchange.', findRichText: true), findsNothing);
   });
 }

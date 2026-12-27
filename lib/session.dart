@@ -75,6 +75,13 @@ class Session extends ChangeNotifier {
       if (saved == null) return;
       final Json j = jsonDecode(saved);
       settings.addAll((j['settings'] as Json).cast());
+      if (j['audioLevels'] case final Map<String, dynamic> levels) {
+        for (final key in audioLevels.keys) {
+          final value = levels[key];
+          if (value is num) audioLevels[key] = value.toDouble().clamp(0, 1);
+        }
+      }
+      _phone.invokeMethod<void>('commentaryLevels', audioLevels).ignore();
       seen = j['seen'];
       waiting = j['waiting'];
       invite = j['invite'];
@@ -120,7 +127,14 @@ class Session extends ChangeNotifier {
 
   Future<void> _save() => store.write(
     key: _key,
-    value: jsonEncode({'user': user?.j, 'settings': settings, 'seen': seen, 'waiting': waiting, 'invite': invite}),
+    value: jsonEncode({
+      'user': user?.j,
+      'settings': settings,
+      'audioLevels': audioLevels,
+      'seen': seen,
+      'waiting': waiting,
+      'invite': invite,
+    }),
   );
 
   /// From a tester's link: the account needs no approval. It is kept until the mail for a new account has been read.
@@ -298,12 +312,25 @@ class Session extends ChangeNotifier {
 
   // ---------- Settings ----------
 
+  final audioLevels = <String, double>{'voice': 1, 'ambience': 1};
+  void setAudioLevel(String key, double value) {
+    audioLevels[key] = value.clamp(0, 1);
+    _phone.invokeMethod<void>('commentaryLevels', audioLevels).ignore();
+    notifyListeners();
+    _save();
+  }
+
   final settings = <String, bool>{
     'match3d': true,
     'sea': true,
     'sound': true,
     for (final g in SoundGroup.values) g.setting: true,
     'vibration': true,
+    'commentarySubtitles': true,
+    'commentaryExtended': true,
+    'commentaryLight': false,
+    'commentaryImmersive': false,
+    for (final name in ['aditya', 'arvind', 'karthik', 'vikram', 'marcus', 'oliver']) 'mute-$name': false,
   };
 
   void set(String name, bool value) {

@@ -9,6 +9,9 @@ import UniformTypeIdentifiers
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, PHPickerViewControllerDelegate {
   private var sounds: [String: AVAudioPlayer] = [:]
   private var commentary: AVAudioPlayer?
+  private var commentaryLevel: Float = 1
+  private var ambienceLevel: Float = 1
+  private let matchSounds: Set<String> = ["toss", "pitch", "bat1", "bat2", "bat3", "gloves", "four", "six", "wicket", "wicketAgainst", "win", "loss"]
   private var seaWanted = false
   private var picked: FlutterResult?
 
@@ -22,6 +25,12 @@ import UniformTypeIdentifiers
         case "voiceDirectory": result(self?.voiceDirectory()?.path); return
         case "playCommentary": result(self?.playCommentary(call.arguments as! String)); return
         case "stopCommentary": self?.stopCommentary()
+        case "commentaryLevels":
+          if let levels = call.arguments as? [String: NSNumber] {
+            self?.commentaryLevel = min(1, max(0, levels["voice"]?.floatValue ?? 1))
+            self?.ambienceLevel = min(1, max(0, levels["ambience"]?.floatValue ?? 1))
+            if let self { commentary?.volume = commentaryLevel }
+          }
         case "load": (call.arguments as! [String]).forEach { self?.load($0, registrar) }
         case "sea": self?.moveSea(call.arguments as! Bool, registrar)
         case "awake": UIApplication.shared.isIdleTimerDisabled = call.arguments as! Bool
@@ -51,10 +60,11 @@ import UniformTypeIdentifiers
 
   private func playCommentary(_ name: String) -> Int? {
     stopCommentary()
-    guard name.range(of: #"^[a-z]+-[a-zA-Z]+-[a-f0-9]{16}\.m4a$"#, options: .regularExpression) != nil,
+    guard name.range(of: #"^([a-z]+-[a-zA-Z]+-[a-f0-9]{16}\.m4a|Gullyverse_[A-Za-z0-9_]+\.mp3)$"#, options: .regularExpression) != nil,
           let directory = voiceDirectory(),
           let player = try? AVAudioPlayer(contentsOf: directory.appendingPathComponent(name)) else { return nil }
     try? AVAudioSession.sharedInstance().setCategory(.ambient)
+    player.volume = commentaryLevel
     guard player.play() else { return nil }
     commentary = player
     return Int(player.duration * 1000)
@@ -121,6 +131,9 @@ import UniformTypeIdentifiers
 
   private func play(_ name: String, _ registrar: FlutterPluginRegistrar) {
     guard let player = load(name, registrar) else { return }
+    if matchSounds.contains(name) {
+      player.volume = ambienceLevel * (commentary?.isPlaying == true ? 0.3 : 1)
+    }
     player.currentTime = 0
     player.play()
   }
