@@ -126,8 +126,6 @@ class _PeoplePageState extends State<PeoplePage> with Asks {
     return ScenePage(
       title: 'Players',
       body: SandList('people', refresh: _ask, [
-        // A server from before this count says nothing of it.
-        if (signUps['players'] case final Json players) _count(players),
         SandPart('Waiting for approval', aside: waiting.isEmpty ? null : Text('${waiting.length}'), [
           if (waiting.isEmpty)
             SandRow(
@@ -140,6 +138,8 @@ class _PeoplePageState extends State<PeoplePage> with Asks {
           for (final s in waiting) _signUp(s, last: s == waiting.last),
         ]),
         _links((invites['invites'] as List).cast()),
+        // A server from before this count says nothing of it.
+        if (signUps['players'] case final Json players) _count(players),
       ]),
     );
   }

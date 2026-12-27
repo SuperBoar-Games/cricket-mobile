@@ -183,8 +183,8 @@ class Lights extends CustomPainter {
     final dot = max(1.0, 0.86 / scale);
     for (var i = 0; i < 10; i++) {
       final lit = (step - i + 0.5).clamp(0.0, 1.0);
-      if (lit > 0)
-        _climb.step(canvas, _climb.at(i.toDouble(), 10), 10 - i, (8 + 3 * sin(pi * lit)) * dot + 1, lit: true, scale: dot, alpha: alpha);
+      if (lit == 0) continue;
+      _climb.step(canvas, _climb.at(i.toDouble(), 10), 10 - i, (8 + 3 * sin(pi * lit)) * dot + 1, lit: true, scale: dot, alpha: alpha);
     }
   }
 

@@ -12,6 +12,7 @@ import 'package:cricket/menu.dart';
 import 'package:cricket/models.dart';
 import 'package:cricket/motion.dart';
 import 'package:cricket/people.dart';
+import 'package:cricket/scene.dart';
 import 'package:cricket/session.dart';
 import 'package:cricket/theme.dart';
 import 'package:cricket/trend.dart';
@@ -279,10 +280,15 @@ void main() {
       final (frame, s) = await show(tester, _Server(waiting: ['orla'])..counts = counts);
       frame.show(const PeoplePage());
       await tester.pumpAndSettle();
+      // Below those who wait and the links.
+      await tester.drag(find.byType(SandList), const Offset(0, -3000));
+      await tester.pumpAndSettle();
       expect(find.text('Registered'), counts ? findsOneWidget : findsNothing);
       expect(find.byType(Trend), counts ? findsNWidgets(2) : findsNothing);
       if (counts) {
         final all = find.byType(Trend).last;
+        await tester.ensureVisible(all);
+        await tester.pumpAndSettle();
         expect(find.descendant(of: all, matching: find.text('48')), findsOneWidget);
         // The day under the finger.
         final line = tester.getRect(find.descendant(of: all, matching: find.byType(GestureDetector)));
