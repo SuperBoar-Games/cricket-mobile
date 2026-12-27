@@ -4,10 +4,12 @@ library;
 enum SoundGroup {
   menus('soundMenus', 'Menus and messages'),
   matches('soundMatches', 'Matches and auctions'),
+  voices('soundVoices', 'Voice commentary', false),
   waves('soundWaves', 'Waves on Home');
 
-  const SoundGroup(this.setting, this.title);
+  const SoundGroup(this.setting, this.title, [this.usual = true]);
   final String setting, title;
+  final bool usual;
 }
 
 enum Sound {

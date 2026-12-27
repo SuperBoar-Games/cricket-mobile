@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.SoundPool
 import android.net.Uri
 import android.os.Build
@@ -17,6 +18,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.IOException
+import java.io.File
 import kotlin.concurrent.thread
 
 private const val PICTURE = 71
@@ -28,6 +30,8 @@ private const val LATE = 200
 /** Plays the short sounds without delay, keeps the screen on during an auction, and lets the player choose a picture. */
 class MainActivity : FlutterActivity() {
     private var pool: SoundPool? = null
+    private var commentary: MediaPlayer? = null
+    private val voiceDirectory get() = File(filesDir, "voices")
     private val sounds = HashMap<String, Int>()
     private val ready = HashSet<Int>()
 
@@ -58,6 +62,16 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cricket/phone").setMethodCallHandler { call, result ->
             when (call.method) {
                 "play" -> play(call.arguments as String)
+                "voiceDirectory" -> {
+                    val folder = voiceDirectory
+                    result.success(if (folder.isDirectory || folder.mkdirs()) folder.absolutePath else null)
+                    return@setMethodCallHandler
+                }
+                "playCommentary" -> {
+                    result.success(playCommentary(call.arguments as String))
+                    return@setMethodCallHandler
+                }
+                "stopCommentary" -> stopCommentary()
                 "load" -> (call.arguments as List<*>).forEach { load(it as String) }
                 "sea" -> {
                     seaWanted = call.arguments as Boolean
@@ -86,6 +100,44 @@ class MainActivity : FlutterActivity() {
             }
             result.success(null)
         }
+    }
+
+    private fun playCommentary(name: String): Int? {
+        stopCommentary()
+        if (!name.matches(Regex("[a-z]+-[a-zA-Z]+-[a-f0-9]{16}\\.m4a"))) return null
+        val file = File(voiceDirectory, name)
+        if (!file.isFile) return null
+        val player = MediaPlayer()
+        return try {
+            player.setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            player.setDataSource(file.absolutePath)
+            player.prepare()
+            commentary = player
+            player.setOnCompletionListener { if (commentary == it) stopCommentary() }
+            player.start()
+            player.duration
+        } catch (_: IOException) {
+            player.release()
+            commentary = null
+            null
+        } catch (_: IllegalStateException) {
+            player.release()
+            commentary = null
+            null
+        }
+    }
+
+    private fun stopCommentary() {
+        val player = commentary
+        commentary = null
+        player?.release()
+    }
+
+    override fun onPause() {
+        stopCommentary()
+        super.onPause()
     }
 
     private fun pick(result: MethodChannel.Result) {

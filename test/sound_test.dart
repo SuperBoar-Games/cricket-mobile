@@ -48,11 +48,12 @@ void main() {
     expect(files, unorderedEquals([for (final s in Sound.values) s.name]));
   });
 
-  test('all are on for someone who has chosen nothing, also with settings from before', () async {
+  test('the bundled sounds are on but voice commentary is opt-in, including with older settings', () async {
     FlutterSecureStorage.setMockInitialValues({'cricket': '{"settings": {"sea": false}}'});
     final s = session(FakeApi({}));
     await s.restore();
     expect(await all(s), of(SoundGroup.values));
+    expect(s.hears(SoundGroup.voices), isFalse);
   });
 
   for (final group in SoundGroup.values) {
@@ -104,11 +105,16 @@ void main() {
     await tester.tap(find.text('All sounds'));
     await tester.pumpAndSettle();
     expect(s.settings['sound'], isFalse);
-    for (final (title, on) in [('Menus and messages', true), ('Matches and auctions', false), ('Waves on Home', true)]) {
+    for (final (title, on) in [
+      ('Menus and messages', true),
+      ('Matches and auctions', false),
+      ('Voice commentary', false),
+      ('Waves on Home', true),
+    ]) {
       expect((at(title).onChanged, at(title).value), (null, on));
       await tester.tap(find.text(title));
     }
     await tester.pumpAndSettle();
-    expect([for (final g in SoundGroup.values) s.settings[g.setting]], [true, false, true]);
+    expect([for (final g in SoundGroup.values) s.settings[g.setting]], [true, false, false, true]);
   });
 }
