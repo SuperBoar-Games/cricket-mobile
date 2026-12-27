@@ -280,9 +280,9 @@ class _MatchHighlightsState extends State<MatchHighlights> {
         _room.replay();
       },
       child: _fullScreen
-          ? Scaffold(
-              backgroundColor: Shade.sand,
-              body: SafeArea(
+          ? Material(
+              color: Shade.sand,
+              child: SafeArea(
                 child: Padding(padding: const EdgeInsets.all(12), child: body),
               ),
             )
