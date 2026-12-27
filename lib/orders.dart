@@ -251,6 +251,15 @@ class Orders extends StatelessWidget {
           must: team.decides('bowler'),
           onTap: () => _pick(context, 'Who bowls next?', bowlers, (id) => {'kind': 'bowler', 'player': id}, captain: true),
         ),
+      if (!bats && g.stop == 'timeout' && can('bowlers'))
+        _Choice(
+          room,
+          'bowlers',
+          'Bowling order',
+          now: const ['Remaining overs', 'Overs'],
+          said: (_) => const ['Saved'],
+          onTap: () => open<void>(context, _Plans(room, bowlingOnly: true)),
+        ),
       if (bats && can('batter') && batters.isNotEmpty)
         _Choice(
           room,
@@ -686,8 +695,9 @@ class _RetireState extends State<_Retire> {
 
 /// The tactics that count now, changed in a break and sent together.
 class _Plans extends StatefulWidget {
-  const _Plans(this.room);
+  const _Plans(this.room, {this.bowlingOnly = false});
   final MatchRoom room;
+  final bool bowlingOnly;
 
   @override
   State<_Plans> createState() => _PlansState();
@@ -696,15 +706,21 @@ class _Plans extends StatefulWidget {
 class _PlansState extends State<_Plans> {
   late final _before = _read(), _sheet = _read();
   late final List<String> _toBat = [...widget.room.game.you!.team!.ids('toBat')];
+  late final _from = widget.room.game.j['break']?['from'];
 
   Sheet11 _read() {
     final g = widget.room.game, team = g.you!.team!, now = team.inForce;
-    return Sheet11.of({
-      'xi': team.ids('eleven'),
-      'bowlers': team.ids('plan'),
-      'tactics': {'bat': now['bat'], 'bowl': now['bowl'], 'fields': now['fields']},
-      'against': now['against'],
-    }, g.teams[g.own!].squad);
+    final eleven = team.ids('eleven');
+    return Sheet11.of(
+      {
+        'xi': eleven,
+        'leaders': {'keeper': g.play!.side(g.own!)['keeper']},
+        'bowlers': team.ids('plan'),
+        'tactics': {'bat': now['bat'], 'bowl': now['bowl'], 'fields': now['fields']},
+        'against': now['against'],
+      },
+      [...g.teams[g.own!].squad, ...eleven],
+    );
   }
 
   static bool _same(Object? a, Object? b) => jsonEncode(a) == jsonEncode(b);
@@ -742,17 +758,53 @@ class _PlansState extends State<_Plans> {
     listenable: widget.room,
     builder: (context, _) {
       final g = widget.room.game, team = g.you?.team, play = g.play!, bats = play.now.batting == g.own;
-      final changes = _changes, over = g.stop == null;
+      final bowlingOnly = widget.bowlingOnly;
+      final changes = bowlingOnly ? _changes.where((c) => c['kind'] == 'bowlers').toList() : _changes;
+      final over =
+          g.stop == null ||
+          (bowlingOnly &&
+              (g.stop != 'timeout' ||
+                  g.j['break']?['from'] != _from ||
+                  bats ||
+                  team?.may('bowlers') != true ||
+                  g.you?.orders('bowlers') != true ||
+                  g.you?.may('orders') != true));
       void change([void Function()? what]) => setState(() => what?.call());
       final phase = play.now.phase.clamp(0, 2);
+      final first = play.now.over + (play.now.bowler != null || play.now.number > 0 ? 1 : 0);
+      final limit = ((play.cards.lastOrNull?.limit ?? 120) / 6).ceil();
+      final remaining = {for (final id in team?.ids('eleven') ?? const <String>[]) id: team?.man(id)?['oversLeft'] as int? ?? 0};
       final tabs = <String, Widget>{
-        if (bats && _toBat.length > 1) 'Order': _order(context),
-        'Tactics': TacticsTab(_sheet, change, surge: false, playing: bats, phase: phase),
-        if (!bats) 'Bowlers': BowlingTab(_sheet, change, phase: phase),
-        if (!bats) 'Field': FieldTab(_sheet, change, edge: g.edge, rivals: play.eleven(1 - g.own!), phase: phase, playing: true),
+        if (bowlingOnly)
+          'Overs': BowlingTab(
+            _sheet,
+            change,
+            firstOver: min(first, limit),
+            overs: limit,
+            previousBowler: play.now.bowler ?? play.now.j['lastBowler'] as String?,
+            remaining: remaining,
+          )
+        else ...{
+          if (bats && _toBat.length > 1) 'Order': _order(context),
+          'Tactics': TacticsTab(_sheet, change, surge: false, playing: bats, phase: phase),
+          if (!bats)
+            'Bowlers': BowlingTab(
+              _sheet,
+              change,
+              firstOver: min(first, limit),
+              overs: limit,
+              previousBowler: play.now.bowler ?? play.now.j['lastBowler'] as String?,
+              remaining: remaining,
+            ),
+          if (!bats) 'Field': FieldTab(_sheet, change, edge: g.edge, rivals: play.eleven(1 - g.own!), phase: phase, playing: true),
+        },
       };
       return PlanPage(
-        title: over ? 'Play has gone on' : 'Tactics',
+        title: over
+            ? 'Play has gone on'
+            : bowlingOnly
+            ? 'Bowling order'
+            : 'Tactics',
         about: over ? null : _stop(g),
         clock: over ? null : Countdown(link: widget.room.link, end: g.endsAt, size: 48, face: Face.disc),
         parts: tabs,
@@ -762,13 +814,15 @@ class _PlansState extends State<_Plans> {
                 ? 'Only in a break'
                 : changes.isEmpty
                 ? 'Nothing changed'
+                : bowlingOnly
+                ? 'Save bowling order'
                 : 'Use these tactics',
             over || changes.isEmpty || team == null
                 ? null
                 : () async {
                     // The server takes at most 20 at a time.
                     for (var i = 0; i < changes.length; i += 20) {
-                      await widget.room.orders(changes.sublist(i, (i + 20).clamp(0, changes.length)));
+                      await widget.room.orders(changes.sublist(i, (i + 20).clamp(0, changes.length)), keepTurn: bowlingOnly);
                     }
                     if (context.mounted) Navigator.pop(context);
                   },
