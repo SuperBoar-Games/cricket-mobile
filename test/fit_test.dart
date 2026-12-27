@@ -183,11 +183,16 @@ void main() {
 
   for (final phone in [..._phones, _low]) {
     testWidgets('home tells of a new version until that is closed, ${phone.wide} x ${phone.high}', (tester) async {
-      Updates.news.value = const Release('nightly-2026-12-24', 2, '', 1, '', '');
+      Updates.news.value = const Release('nightly-2026-12-24', 2, '- Faster\n- Louder', 1, '', '');
       addTearDown(() => Updates.news.value = null);
       final s = await show(tester, phone, _Server()), told = find.text('Version nightly-2026-12-24 is out').hitTestable();
       expect(told, findsOneWidget);
       fits(tester, phone, tester.getRect(find.byType(NewVersion)).top);
+      await tester.tap(find.text("What's new"));
+      await tester.pumpAndSettle();
+      expect(find.text('• Faster\n• Louder').hitTestable(), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Update'));
       await tester.pumpAndSettle();
       expect(tester.widget<SettingsPage>(find.byType(SettingsPage)).updates, isTrue);
@@ -201,6 +206,21 @@ void main() {
       await end(tester, s);
     });
   }
+
+  testWidgets('home says once what an update brought', (tester) async {
+    Updates.brought.value = const [Release('0.2.0', 2, '- Faster', 1, '', ''), Release('0.1.0', 1, '- Louder', 1, '', '')];
+    addTearDown(() => Updates.brought.value = []);
+    final s = await show(tester, _phones.first, _Server());
+    expect(find.text('Update'), findsNothing);
+    fits(tester, _phones.first, tester.getRect(find.byType(NewVersion)).top);
+    await tester.tap(find.text('Updated to 0.2.0'));
+    await tester.pumpAndSettle();
+    expect(find.text('• Louder').hitTestable(), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Updated to 0.2.0'), findsNothing);
+    await end(tester, s);
+  });
 
   testWidgets('home tells of no new version while a match is on', (tester) async {
     Updates.news.value = const Release('0.1.0', 2, '', 1, '', '');

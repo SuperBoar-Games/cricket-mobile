@@ -46,4 +46,5 @@ The six are `cricket-engine`, `cricket-backend`, `cricket-web`, `cricket-mobile`
 - The engine owns the rules of cricket, the server everything else that is decided or counted. Website and app show what the server sends and work nothing out again.
 - Tests run only against the throwaway database at `127.0.0.1:55497`. Never point anything at a database with people's data, and never delete a container, volume or backup unasked.
 - Other people's code, fonts, pictures and data need a licence that allows it, and a line in `THIRD_PARTY_NOTICES.md` where the repository has one.
+- What a pull request changes gets a line under Next in `CHANGELOG.md`, in plain words. A release takes its notes from there, and stops when there are none.
 - Do what was asked. Report other faults you find instead of mending them along the way.
