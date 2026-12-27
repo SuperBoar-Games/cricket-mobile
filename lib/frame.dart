@@ -27,6 +27,7 @@ import 'settings.dart';
 import 'statistics.dart';
 import 'stumps.dart';
 import 'theme.dart';
+import 'trail.dart';
 import 'widgets.dart';
 
 enum Place {
@@ -75,6 +76,7 @@ class _Routes extends NavigatorObserver {
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     all.add(route);
+    if (route.settings.arguments case final MatchPage page) trail.note('opened match ${page.match}');
     turned();
   }
 
@@ -194,6 +196,7 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
     if (place != null) {
       _names[place] = name;
     } else if (ModalRoute.of(page) case final route?) {
+      if (_titles[route] == null) scheduleMicrotask(() => trail.note('opened ${name()}'));
       _titles[route] = name;
     }
   }
@@ -228,6 +231,9 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
       final route = _routes.over.lastOrNull;
       came = (place: _place, name: (route == null ? _names[_place] : _titles[route])?.call() ?? _place.label);
     }
+    trail
+      ..reporting = place == Place.bug
+      ..note('opened ${place.label}');
     _clear();
     final grows = from != null && place.index > _place.index && !Motion.still;
     _move(() {

@@ -19,6 +19,7 @@ import 'sea.dart';
 import 'session.dart';
 import 'sounds.dart';
 import 'theme.dart';
+import 'trail.dart';
 import 'update.dart';
 import 'watch.dart';
 
@@ -30,6 +31,7 @@ const _accounts = String.fromEnvironment('ACCOUNTS', defaultValue: 'http://10.0.
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  trail.follow();
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]).ignore();
   final session = Session(Api(Uri.parse(_api)), Accounts(Uri.parse(_accounts)))..load([.open]);
   await Future.wait([session.restore(), Water.load()]);

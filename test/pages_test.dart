@@ -426,7 +426,8 @@ void main() {
     await tester.pumpAndSettle();
     frame.go(Place.bug);
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).hitTestable(), 'It stops.');
+    await tester.enterText(find.widgetWithText(TextField, 'Title, in a few words'), 'The clock');
+    await tester.enterText(find.widgetWithText(TextField, 'What you did, what you saw, and what you expected instead'), 'It stops.');
     await tester.pumpAndSettle();
     for (final fact in ['me', 'Friendly, Season', '0.1.0 (1)', 'Pixel 8, Android 16', 'Chat, email address, codes']) {
       expect(
@@ -437,10 +438,14 @@ void main() {
     }
     await tester.tap(find.text('Send the report'));
     await tester.pumpAndSettle();
-    expect(api.asked.where((a) => a.$1 == 'POST /v1/bug-reports').single.$2, {
+    final told = {...api.asked.where((a) => a.$1 == 'POST /v1/bug-reports').single.$2! as Map};
+    expect(told.remove('trail'), allOf(startsWith('Window: '), contains('opened Friendly'), isNot(contains('Report a bug'))));
+    expect(told, {
+      'title': 'The clock',
       'text': 'It stops.',
       'screen': 'Friendly, Season',
       'appVersion': '0.1.0 (1), Pixel 8, Android 16',
+      'picture': false,
     });
     expect(find.text('Your report was sent as number 12.'), findsOneWidget);
     await tester.tap(find.text('Done'));
