@@ -397,20 +397,21 @@ class MatchRoom extends ChangeNotifier implements Watcher, Rests {
     'commands': [command],
   });
 
-  Future<void> orders(List<Json> commands) => _act('plans', const {}, 'orders', {'commands': commands});
+  Future<void> orders(List<Json> commands, {bool keepTurn = false}) =>
+      _act('plans', const {}, 'orders', {'commands': commands}, turn: keepTurn ? _turn : null);
 
   Future<void> act(String kind, [Json more = const {}]) => _act(kind, more, kind, more);
 
-  Future<void> _act(String key, Json shown, String kind, Json more) async {
+  Future<void> _act(String key, Json shown, String kind, Json more, {int? turn}) async {
     if (sending.containsKey(key)) return;
     sending[key] = shown;
     notifyListeners();
     // A break may begin or end while an order is chosen. The order means the same in the next turn, and the server checks it.
     try {
       try {
-        await _send(kind, more);
+        await _send(kind, more, turn);
       } on Refused catch (e) {
-        if (e.code != 'moved_on' || !const {'orders', 'finish', 'back'}.contains(kind) || _gone) rethrow;
+        if (turn != null || e.code != 'moved_on' || !const {'orders', 'finish', 'back'}.contains(kind) || _gone) rethrow;
         await _send(kind, more, e.current?['turn']);
       }
     } finally {

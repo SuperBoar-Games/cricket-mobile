@@ -33,12 +33,27 @@ class PhasePick extends StatelessWidget {
 // ---------- Who bowls when ----------
 
 class BowlingTab extends StatefulWidget {
-  const BowlingTab(this.sheet, this.change, {super.key, this.phase = 0, this.saveDraft, this.previous, this.autoPick});
+  const BowlingTab(
+    this.sheet,
+    this.change, {
+    super.key,
+    this.phase = 0,
+    this.saveDraft,
+    this.previous,
+    this.autoPick,
+    this.firstOver = 0,
+    this.overs = Sheet11.overs,
+    this.previousBowler,
+    this.remaining,
+  });
   final Sheet11 sheet;
   final Change change;
   final Future<void> Function()? saveDraft;
   final List<String>? previous;
   final Widget? autoPick;
+  final int firstOver, overs;
+  final String? previousBowler;
+  final Map<String, int>? remaining;
 
   /// The part of the innings to begin with.
   final int phase;
@@ -48,7 +63,6 @@ class BowlingTab extends StatefulWidget {
 }
 
 class _BowlingTabState extends State<BowlingTab> with AutomaticKeepAliveClientMixin {
-  static const _each = 4;
   static const _names = ['Control', 'Threat'];
   static final Columns _columns = [...columnsOf(_names), ('Overs', 58)];
 
@@ -58,13 +72,15 @@ class _BowlingTabState extends State<BowlingTab> with AutomaticKeepAliveClientMi
   bool get wantKeepAlive => true;
 
   List<dynamic> get _plan => widget.sheet.bowlers;
-  int _given(String id) => _plan.where((b) => b == id).length;
+  int _given(String id) => _plan.skip(widget.firstOver).take(widget.overs - widget.firstOver).where((b) => b == id).length;
+  int _quota(String id) => widget.remaining?[id] ?? 4;
 
   /// Why this bowler cannot have this over.
   String? _closed(String id, int over) {
     if (_plan[over] == id) return null;
-    if (over > 0 && _plan[over - 1] == id || over + 1 < _plan.length && _plan[over + 1] == id) return 'Never two overs in a row.';
-    return _given(id) >= _each ? '${context.session.players[id]!.name} has no overs left.' : null;
+    final previous = over == widget.firstOver ? widget.previousBowler : _plan[over - 1];
+    if (previous == id || over + 1 < widget.overs && _plan[over + 1] == id) return 'Never two overs in a row.';
+    return _given(id) >= _quota(id) ? '${context.session.players[id]!.name} has no overs left.' : null;
   }
 
   void _tap(String id, int over) {
@@ -76,16 +92,24 @@ class _BowlingTabState extends State<BowlingTab> with AutomaticKeepAliveClientMi
   Widget build(BuildContext context) {
     super.build(context);
     final pool = context.session.players, sheet = widget.sheet;
-    final (_, from, end) = phases[_phase];
+    final parts = [
+      for (final (name, from, end) in phases)
+        if (end > widget.firstOver && from < widget.overs) (name, max(from, widget.firstOver), min(end, widget.overs)),
+    ];
+    if (parts.isEmpty) return const Center(child: Text('No overs remain to plan.'));
+    final phase = max(0, parts.indexWhere((part) => part.$1 == phases[_phase].$1));
+    final (_, from, end) = parts[phase];
     final bowlers = <Player>[
       for (final id in [...sheet.xi, ...sheet.impact])
-        if (id != sheet.leaders['keeper'])
+        if (id != sheet.leaders['keeper'] && (widget.remaining == null || (widget.remaining![id] ?? 0) > 0))
           if (pool[id] case final p? when p.bowl != null) p,
     ];
     const hint = Text('Empty overs: your captain decides', style: sandText);
     final reset = FilledButton(
       style: secondOnSand,
-      onPressed: _plan.every((b) => b == '') ? null : () => widget.change(() => _plan.fillRange(0, _plan.length, '')),
+      onPressed: _plan.skip(widget.firstOver).take(widget.overs - widget.firstOver).every((b) => b == '')
+          ? null
+          : () => widget.change(() => _plan.fillRange(widget.firstOver, widget.overs, '')),
       child: const Text('Reset plan'),
     );
     final previous = widget.previous;
@@ -100,7 +124,10 @@ class _BowlingTabState extends State<BowlingTab> with AutomaticKeepAliveClientMi
         spacing: 8,
         children: [
           const SizedBox(height: 2),
-          PhasePick(_phase, (i) => setState(() => _phase = i)),
+          if (parts.length > 1)
+            Segments([for (final (name, _, _) in parts) name], {phase}, (i) {
+              setState(() => _phase = phases.indexWhere((part) => part.$1 == parts[i].$1));
+            }),
           if (largeText(context)) ...[
             hint,
             reset,
@@ -177,7 +204,7 @@ class _BowlingTabState extends State<BowlingTab> with AutomaticKeepAliveClientMi
           FigureRow(
             p.name,
             _columns,
-            [for (final name in _names) measured(name, p), '${_given(p.id)} of $_each'],
+            [for (final name in _names) measured(name, p), '${_given(p.id)} of ${_quota(p.id)}'],
             last: true,
             onTap: () => showPlayer(context, p),
           ),
