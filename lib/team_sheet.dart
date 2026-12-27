@@ -36,8 +36,11 @@ extension type Sheet11(Json j) {
     j['bowlers'] = [
       for (var i = 0; i < overs; i++) i < bowlers.length && xi.contains(bowlers[i]) && bowlers[i] != leaders['keeper'] ? bowlers[i] : '',
     ];
-    j['impact'] = [...(j['impact'] as List? ?? []).where(players.contains)];
-    if (!players.contains(j['substitute'])) j['substitute'] = '';
+    j['impact'] = [
+      for (final id in j['impact'] as List? ?? [])
+        if (players.contains(id) && !xi.contains(id)) id,
+    ];
+    if (!players.contains(j['substitute']) || xi.contains(j['substitute'])) j['substitute'] = '';
     j['training'] = [...(j['training'] as List? ?? []).where((t) => players.contains(t['player']))];
     j['against'] ??= <dynamic>[];
     j['surge'] ??= 0;
@@ -48,6 +51,20 @@ extension type Sheet11(Json j) {
   }
 
   static const overs = 20, most = 11;
+
+  static Json? previousForFixture(Json? previous, List<String> rivals) {
+    if (previous == null) return null;
+    final fields = previous['tactics']?['fields'] as List?;
+    final hasFields = fields?.any((f) => (f['pace'] as List?)?.isNotEmpty == true || (f['spin'] as List?)?.isNotEmpty == true) ?? false;
+    return {
+      ...previous,
+      'tactics': hasFields ? previous['tactics'] : null,
+      'against': [
+        for (final plan in previous['against'] as List? ?? [])
+          if (rivals.contains(plan['batter'])) plan,
+      ],
+    };
+  }
 
   List<dynamic> get xi => j['xi'];
   Json get leaders => j['leaders'];
@@ -71,6 +88,25 @@ extension type Sheet11(Json j) {
       ..insert(place, id);
   }
 
+  void useBattingOrder(List<String> previous, List<String> players) {
+    final order = xi.isEmpty
+        ? previous.where(players.contains).toSet().take(most).toList()
+        : <String>{...previous.where(xi.contains), ...xi.cast<String>()};
+    for (final id in order) {
+      if (!xi.contains(id)) add(id);
+    }
+    xi
+      ..clear()
+      ..addAll(order);
+  }
+
+  void useBowlingOrder(List<String> previous, Set<String> eligible) {
+    for (var over = 0; over < bowlers.length; over++) {
+      final id = over < previous.length ? previous[over] : '';
+      bowlers[over] = eligible.contains(id) ? id : '';
+    }
+  }
+
   void drop(String id) {
     xi.remove(id);
     // One skill at a time is only for those who play.
@@ -84,6 +120,18 @@ extension type Sheet11(Json j) {
   void lead(String role, String id) {
     if (role != 'keeper') leaders.updateAll((other, who) => other != 'keeper' && who == id ? '' : who);
     leaders[role] = id;
+    if (role == 'keeper' && id.isNotEmpty) {
+      for (final (over, bowler) in bowlers.indexed) {
+        if (bowler == id) bowlers[over] = '';
+      }
+    }
+  }
+
+  void defaultKeeper(List<String> ranked) {
+    if (leaders['keeper'] == '') {
+      final keeper = ranked.where(xi.contains).firstOrNull;
+      if (keeper != null) lead('keeper', keeper);
+    }
   }
 
   String? load(String id) => training.where((t) => t['player'] == id).firstOrNull?['load'];
@@ -162,18 +210,20 @@ class PlannedRow extends StatelessWidget {
 
 /// A page to plan on, before the match and in its breaks: the parts of the plan under their names, and what to do with it.
 class PlanPage extends StatelessWidget {
-  const PlanPage({super.key, required this.title, this.about, this.clock, required this.parts, required this.buttons});
+  const PlanPage({super.key, required this.title, this.about, this.clock, this.initialTab = 0, required this.parts, required this.buttons});
   final String title;
   final String? about;
 
   /// The time left, where there is a limit.
   final Widget? clock;
   final Map<String, Widget> parts;
+  final int initialTab;
   final List<Widget> buttons;
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
     length: parts.length,
+    initialIndex: initialTab,
     child: ScenePage(
       title: title,
       about: about,
@@ -219,26 +269,34 @@ class TeamSheetPage extends StatefulWidget {
     this.previous,
     this.again = 'Last team',
     this.keep,
+    this.keepers = const [],
+    this.suggest,
     this.states = const [],
     this.rivals = const [],
     this.impact = false,
     this.surge = false,
     this.bySkill = false,
     this.clock,
+    this.initialTab = 0,
   });
 
   /// A match of a cup; every change is kept as a draft.
-  factory TeamSheetPage.fixture(Room room, Preparation match) {
+  factory TeamSheetPage.fixture(Room room, Preparation match, {bool bowling = false}) {
     final f = match.fixture, cup = room.cup, path = 'fixtures/${f.id}/team';
     final rival = cup.team(f.home == match.team ? f.away : f.home);
+    final rivals = [for (final p in rival?.squad ?? const <Purchase>[]) p.player];
+    final previous = Sheet11.previousForFixture(match.previous, rivals);
     return TeamSheetPage(
+      initialTab: bowling ? 1 : 0,
       rival: rival?.name ?? '',
       players: match.players,
       edge: match.ground.edge,
-      from: match.draft ?? match.saved ?? match.previous,
-      previous: match.previous,
+      from: match.draft ?? match.saved ?? previous,
+      previous: previous,
+      keepers: match.keepers,
+      suggest: (selection) => room.api.call('POST', '/v1/cups/${room.id}/$path/suggestion', body: selection),
       states: match.teams.where((t) => t.team == match.team).firstOrNull?.players ?? const [],
-      rivals: [for (final p in rival?.squad ?? const <Purchase>[]) p.player],
+      rivals: rivals,
       impact: cup.impactPlayer,
       surge: cup.powerSurge,
       bySkill: cup.skillTraining,
@@ -248,12 +306,12 @@ class TeamSheetPage extends StatefulWidget {
             !match.can('chooseStrip') ||
             await confirm(
               context,
-              title: 'Save without choosing the strip?',
-              body: 'You are at home. Once a team is saved, you cannot choose the strip for this match any more.',
-              yes: 'Save team',
+              title: 'Sign off without choosing the strip?',
+              body: 'You are at home. Once you sign off your team, the strip for this match is locked.',
+              yes: 'Sign off team',
             );
         if (sure) await room.act('saveTeam', 'PUT', path, {'draft': false, 'team': sheet});
-        if (sure && context.mounted) say(context, 'Team saved');
+        if (sure && context.mounted) say(context, 'Team signed off');
         return sure;
       },
     );
@@ -265,12 +323,15 @@ class TeamSheetPage extends StatefulWidget {
   final List<String> players;
   final List<num> edge;
   final Json? from, previous;
+  final List<String> keepers;
+  final Future<dynamic> Function(Json selection)? suggest;
 
   /// What the button that brings [previous] back says.
   final String again;
   final List<Fitness> states;
   final List<String> rivals;
   final bool impact, surge;
+  final int initialTab;
 
   /// Training improves one skill, of those who play.
   final bool bySkill;
@@ -292,20 +353,23 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
   Timer? _later;
   Future<void> _keeping = Future.value();
   bool _saving = false;
+  int _revision = 0;
 
   @override
   void initState() {
     super.initState();
     final from = widget.from;
-    from?['tactics'] == null ? _begin() : _sheet = Sheet11.of(from!, widget.players);
+    from?['tactics'] == null ? _begin() : _sheet = _readSheet(from!);
   }
+
+  Sheet11 _readSheet(Json from) => Sheet11.of(from, widget.players)..defaultKeeper(widget.keepers);
 
   /// A first team starts with the usual tactics, which the server knows.
   Future<void> _begin() async {
     setState(() => _error = null);
     try {
       final tactics = (await context.session.api.get('/v1/matches/squads'))['tactics'];
-      if (mounted) setState(() => _sheet = Sheet11.of({...?widget.from, 'tactics': tactics}, widget.players));
+      if (mounted) setState(() => _sheet = _readSheet({...?widget.from, 'tactics': tactics}));
     } on Exception catch (e) {
       if (mounted) setState(() => _error = '$e');
     }
@@ -319,7 +383,20 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
 
   void _change([void Function()? what]) {
     if (_saving) return;
-    setState(() => what?.call());
+    setState(() {
+      final before = _sheet;
+      final oldXi = before?.xi.toSet() ?? {};
+      final oldKeeper = before?.leaders['keeper'];
+      what?.call();
+      if (before != null &&
+          before.j == _sheet?.j &&
+          (oldXi.length != before.xi.length || !oldXi.containsAll(before.xi)) &&
+          oldKeeper == widget.keepers.where(oldXi.contains).firstOrNull) {
+        if (widget.keepers.where(before.xi.contains).firstOrNull case final String best) before.lead('keeper', best);
+      }
+      _sheet?.defaultKeeper(widget.keepers);
+      _revision++;
+    });
     _later?.cancel();
     _later = Timer(const Duration(seconds: 1), () => _keep().ignore());
   }
@@ -341,6 +418,39 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
     if (_saving) return;
     await _keep();
     if (mounted) say(context, message);
+  }
+
+  Future<void> _suggest(Sheet11 sheet, {bool bowling = false}) async {
+    if (_saving) return;
+    final before = _revision;
+    final Json pick = await widget.suggest!(
+      bowling
+          ? {
+              'xi': [...sheet.xi],
+              'keeper': sheet.leaders['keeper'],
+            }
+          : {},
+    );
+    if (!mounted || before != _revision) return;
+    _change(() {
+      if (bowling) {
+        sheet.lead('keeper', pick['leaders']['keeper'] as String);
+        sheet.useBowlingOrder((pick['bowlers'] as List).cast<String>(), sheet.xi.cast<String>().toSet());
+      } else {
+        final retain = widget.previous != null || widget.from != null || sheet.xi.isNotEmpty;
+        _sheet = _readSheet({
+          ...sheet.j,
+          'xi': pick['xi'],
+          'leaders': {...(retain ? sheet.leaders : pick['leaders'] as Json), 'keeper': pick['leaders']['keeper']},
+          'impact': widget.impact ? (retain ? sheet.impact : pick['impact']) : [],
+          'substitute': retain ? sheet.j['substitute'] : pick['substitute'],
+          'training': [
+            for (final t in sheet.training)
+              if ((pick['xi'] as List).contains(t['player'])) t,
+          ],
+        });
+      }
+    });
   }
 
   Future<void> _save() async {
@@ -367,12 +477,25 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
       );
     }
     return PlanPage(
+      initialTab: widget.initialTab,
       title: 'Your team',
       about: 'Against ${widget.rival}',
       clock: widget.clock,
       parts: {
         'Eleven': _eleven(context, sheet),
-        'Bowling': BowlingTab(sheet, _change, saveDraft: widget.keep == null ? null : () => _saveDraft('Bowling order draft saved')),
+        'Bowling': BowlingTab(
+          sheet,
+          _change,
+          previous: (widget.previous?['bowlers'] as List?)?.cast<String>(),
+          saveDraft: widget.keep == null ? null : () => _saveDraft('Bowling order draft saved'),
+          autoPick: widget.suggest == null
+              ? null
+              : Go(
+                  'Auto pick bowling order',
+                  sheet.xi.length == Sheet11.most ? () => _suggest(sheet, bowling: true) : null,
+                  primary: false,
+                ),
+        ),
         'Tactics': TacticsTab(sheet, _change, surge: widget.surge),
         'Fields': FieldTab(sheet, _change, edge: widget.edge, rivals: widget.rivals),
       },
@@ -380,10 +503,11 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
         if (widget.previous != null)
           FilledButton(
             style: second,
-            onPressed: () => _change(() => _sheet = Sheet11.of(widget.previous!, widget.players)),
+            onPressed: () =>
+                _change(() => _sheet = _readSheet({...widget.previous!, 'tactics': widget.previous!['tactics'] ?? sheet.tactics})),
             child: Text(widget.again, textAlign: TextAlign.center),
           ),
-        Go('Save team', _save),
+        Go(widget.keep == null ? 'Save team' : 'Sign off team', widget.keep != null && sheet.xi.length < Sheet11.most ? null : _save),
       ],
     );
   }
@@ -400,6 +524,7 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
         if (!sheet.xi.contains(id) && pool[id] != null) pool[id]!,
     ]..sort((a, b) => a.kind - b.kind);
     final left = Sheet11.most - sheet.xi.length;
+    final lastBatting = (widget.previous?['xi'] as List?)?.cast<String>() ?? const <String>[];
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + MediaQuery.paddingOf(context).bottom),
       child: Movable(
@@ -409,11 +534,17 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
         head: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.keep != null)
-              Align(
-                alignment: Alignment.centerRight,
-                child: Go('Save playing XI', () => _saveDraft('Playing XI draft saved'), primary: false),
-              ),
+            if (lastBatting.isNotEmpty || widget.keep != null)
+              Abreast([
+                if (widget.suggest != null) Go('Auto pick playing XI', () => _suggest(sheet), primary: false),
+                if (lastBatting.isNotEmpty)
+                  FilledButton(
+                    style: secondOnSand,
+                    onPressed: () => _change(() => sheet.useBattingOrder(lastBatting, widget.players)),
+                    child: const Text('Use last batting order', textAlign: TextAlign.center),
+                  ),
+                if (widget.keep != null) Go('Save playing XI', () => _saveDraft('Playing XI draft saved'), primary: false),
+              ]),
             if (sheet.xi.isEmpty)
               const SandHead('Batting order')
             else

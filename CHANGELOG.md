@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- Gully match previews can reuse last-match tactics, auto-pick an XI and bowling order, save drafts and sign off before inviting the opponent.
+
 ## 0.0.10 (2026-12-27)
 
 - Bug reports have a title of their own, and reach us within seconds when they have no picture.
