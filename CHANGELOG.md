@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- In 3D replays, fielders collect the ball inside the rope and side wides visibly clear the batter.
+
 - Next Batter hides dismissed players and lists an eligible Impact Player first. Reusing a team keeps its batting intent.
 
 ## 0.0.11 (2026-12-27)

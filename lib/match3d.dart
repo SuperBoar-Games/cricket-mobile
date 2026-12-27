@@ -623,22 +623,49 @@ Float32List numbersOf(Film film, Game game, Session session, [int ended = 0, int
   final side = game.play?.side(1 - b.batting), field = b.field;
   final fielding = b.fielding, told = fielding['droppedAt'] ?? fielding['misfieldedAt'];
   final hunter = b.out?['fielder'] ?? (told == null ? fielding['dropped'] ?? fielding['misfielded'] : null) ?? fielding['stopped'];
+  final rope = day == null ? const <num>[] : game.edge;
+  final left = session.players[b.batter]?.leftHanded ?? false;
+  (double, double) insideField(double x, double y) {
+    final centre = y - 10.06;
+    final distance = sqrt(x * x + centre * centre);
+    if (rope.isEmpty) return distance <= 66.5 ? (x, y) : (x * 66.5 / distance, 10.06 + centre * 66.5 / distance);
+    final angle = atan2(left ? -x : x, centre) / (2 * pi) + (b.over.isOdd ? (rope.length ~/ 2) / rope.length : 0);
+    final position = (angle % 1) * rope.length;
+    final index = position.floor() % rope.length;
+    final low = rope[index].clamp(40.0, 110.0);
+    final high = rope[(index + 1) % rope.length].clamp(40.0, 110.0);
+    final reach = low + (high - low) * (position - position.floor()) - 1.5;
+    if (distance <= reach) return (x, y);
+    return (x * reach / distance, 10.06 + centre * reach / distance);
+  }
+
   double number(Object? v) => (v as num? ?? 0).toDouble();
   List<double> slip(String did) {
     final id = fielding[did], at = fielding['${did}At'];
     if (id == null || at == null) return const [-1, 0, 0, 0, 0];
-    return [
-      field.indexWhere((p) => p['player'] == id).toDouble(),
-      for (final key in const ['x', 'y', 'z', 'seconds']) number(at[key]),
-    ];
+    final xAt = number(at['x']), yAt = number(at['y']);
+    final (x, y) = b.boundary > 0 ? (xAt, yAt) : insideField(xAt, yAt);
+    return [field.indexWhere((p) => p['player'] == id).toDouble(), x, y, number(at['z']), number(at['seconds'])];
   }
 
   final broke = b.out?['brokenAt'], aim = broke ?? (b.boundary > 0 ? null : fielding['missedRunOutAt']);
   final wide = b.j['tracking']?['wide'], runs = number(b.j['bat']) + number(b.j['byes']) + number(b.j['legByes']) + max(0, b.wides - 1);
-  double t(String key) => switch (b.j['tracking']?[key]) {
+  double recorded(String key) => switch (b.j['tracking']?[key]) {
     final num n => n.toDouble(),
     true => 1,
     _ => 0,
+  };
+  final end = b.boundary == 0 && field.any((p) => p['player'] == hunter)
+      ? insideField(recorded('endX'), recorded('endY'))
+      : (recorded('endX'), recorded('endY'));
+  final sideWide = b.wides > 0 && b.contact == 'none' && wide?['by'] != 'over';
+  final sign = wide?['by'] == 'leg' || (wide?['by'] == null && recorded('batX') < 0) ? -1 : 1;
+  final edge = max(sign > 0 ? 0.95 : 0.65, number(wide?['x']).abs());
+  double t(String key) => switch (key) {
+    'endX' => end.$1,
+    'endY' => end.$2,
+    'batX' || 'stumpX' when sideWide => sign * max(edge, sign * recorded(key)),
+    _ => recorded(key),
   };
   double flag(bool on) => on ? 1 : 0;
   double at(List<Object?> all, Object? one) => max(0, all.indexOf(one)).toDouble();
@@ -649,10 +676,9 @@ Float32List numbersOf(Film film, Game game, Session session, [int ended = 0, int
     fields = (name: fields.name, base: fields.trim, trim: fields.base, text: fields.text, cuff: fields.cuff);
   }
   List<double> colour(int c) => [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255];
-  final rope = day == null ? const <num>[] : game.edge;
   final covered = _coveredAfter(film, game, now);
   final numbers = [
-    flag(session.players[b.batter]?.leftHanded ?? false),
+    flag(left),
     flag(session.players[b.bowler]?.spins ?? t('speed') < 27),
     flag(b.wides > 0),
     flag(b.noBalls > 0),
