@@ -6,6 +6,11 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 - The fielding manager can change the bowling order for remaining overs during a strategic timeout.
 
+- The 3D view shows free hits after no-balls and displays six distance once the shot is complete.
+
+- In 3D replays, fielders collect the ball inside the rope and side wides visibly clear the batter.
+
+- Licences is a short page of pictures, sounds, the 3D and fonts. It credits the makers of the players' movements, and one row leads to the list of the software.
 - Next Batter hides dismissed players and lists an eligible Impact Player first. Reusing a team keeps its batting intent.
 
 ## 0.0.11 (2026-12-27)

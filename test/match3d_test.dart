@@ -144,6 +144,50 @@ void main() {
     expect(told, 1);
   });
 
+  test('3D keeps pickups inside the rope and side wides outside the batter', () {
+    final d = jsonDecode(utf8.decode(gzip.decode(File('test/match3d.json.gz').readAsBytesSync()))) as Map;
+    final row = d['balls'][0] as Map;
+    final event = (row['event'] as Map).cast<String, dynamic>();
+    final source = (event['ball'] as Map).cast<String, dynamic>();
+    final trajectory = (source['tracking'] as Map).cast<String, dynamic>();
+    final field = source['field'] as List;
+    final game = Game((row['game'] as Map).cast());
+    final all = session(FakeApi());
+
+    List<double> picture({int boundary = 0, int wides = 1, String side = 'leg'}) => numbersOf(
+      Film(
+        Event({
+          ...event,
+          'ball': {
+            ...source,
+            'contact': 'none',
+            'boundary': boundary,
+            'wides': wides,
+            'fielding': {'stopped': field.first['player']},
+            'tracking': {
+              ...trajectory,
+              'batX': -0.05,
+              'stumpX': 0.03,
+              'endX': 140,
+              'endY': 10.06,
+              'wide': {'by': side, 'x': -0.2},
+            },
+          },
+        }),
+      ),
+      game,
+      all,
+    );
+
+    final wide = picture();
+    expect(wide[18], closeTo(-0.65, 0.001));
+    expect(wide[20], closeTo(-0.65, 0.001));
+    expect(wide[26], lessThan(110));
+    expect(picture(boundary: 4)[26], 140);
+    expect(picture(wides: 0)[20], closeTo(0.03, 0.001));
+    expect(picture(side: 'over')[20], closeTo(0.03, 0.001));
+  });
+
   test('a ball knows what was over with it, and only from what came right after it', () {
     final d = jsonDecode(utf8.decode(gzip.decode(File('test/match3d.json.gz').readAsBytesSync()))) as Map;
     final film = Film(Event((d['balls'][0]['event'] as Map).cast())), e = film.event, batting = e.ball!.batting;
