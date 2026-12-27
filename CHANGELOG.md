@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- Show who requested a review in the 3D match.
+
 - The fielding manager can change the bowling order for remaining overs during a strategic timeout.
 
 - The 3D view shows free hits after no-balls and displays six distance once the shot is complete.
