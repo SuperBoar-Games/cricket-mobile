@@ -1,5 +1,8 @@
-/// For administrators: the accounts that wait for approval, and links for testers. The server decides who is one.
+/// For administrators: how many people play, the accounts that wait for approval, and links for testers. The server decides who
+/// is one.
 library;
+
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -114,16 +117,18 @@ class _PeoplePageState extends State<PeoplePage> with Asks {
     final signUps = _signUps, invites = _invites;
     if (signUps == null || invites == null) {
       return ScenePage(
-        title: 'Sign-ups',
+        title: 'Players',
         body: Beach(
-          child: _error == null ? const Loading('Loading the sign-ups', [Pale.list]) : Blank.failed(_error!, gone: _gone, again: load),
+          child: _error == null ? const Loading('Loading the players', [Pale.list]) : Blank.failed(_error!, gone: _gone, again: load),
         ),
       );
     }
     final waiting = (signUps['signUps'] as List).cast<Json>(), open = signUps['open'] == true;
     return ScenePage(
-      title: 'Sign-ups',
+      title: 'Players',
       body: SandList('people', refresh: _ask, [
+        // A server from before this count says nothing of it.
+        if (signUps['players'] case final Json players) _count(players),
         SandPart('Waiting for approval', aside: waiting.isEmpty ? null : Text('${waiting.length}'), [
           if (waiting.isEmpty)
             SandRow(
@@ -138,6 +143,45 @@ class _PeoplePageState extends State<PeoplePage> with Asks {
         _links((invites['invites'] as List).cast()),
       ]),
     );
+  }
+
+  Widget _count(Json players) {
+    final int registered = players['registered'];
+    return SandPart('How many play', [
+      for (final (name, about, int n) in [
+        ('Registered', 'Everyone let in', registered),
+        ('Active this week', 'Here in the last 7 days', players['activeThisWeek']),
+        ('Active today', 'Here in the last 24 hours', players['activeToday']),
+        ('New this week', 'Signed up in the last 7 days', players['newThisWeek']),
+      ])
+        MergeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 6,
+              children: [
+                Row(
+                  spacing: 12,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(name, style: bold.copyWith(color: Shade.dark)),
+                          Text(about, style: sandText),
+                        ],
+                      ),
+                    ),
+                    Text('$n', style: big(23, color: Shade.dark)),
+                  ],
+                ),
+                ExcludeSemantics(child: LinearProgressIndicator(value: n / max(registered, 1))),
+              ],
+            ),
+          ),
+        ),
+    ]);
   }
 
   Widget _signUp(Json s, {required bool last}) => SandRow(
