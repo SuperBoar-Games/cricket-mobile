@@ -27,6 +27,7 @@ flutter:
     - licences/TigerHead-LICENSE.txt
     - licences/Sounds-LICENSE.txt
     - licences/Match3d-LICENSE.txt
+    - licences/Moves-LICENSE.txt
   assets:
     - assets/
     - assets/shirts/

@@ -4,6 +4,7 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- Licences is a short page of pictures, sounds, the 3D and fonts. It credits the makers of the players' movements, and one row leads to the list of the software.
 - Next Batter hides dismissed players and lists an eligible Impact Player first. Reusing a team keeps its batting intent.
 
 ## 0.0.11 (2026-12-27)

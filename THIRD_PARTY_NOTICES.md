@@ -1,6 +1,6 @@
 # Third-party notices
 
-What this app contains that is not ours, each under its own licence. The app shows the same licences under Settings, Licences.
+What this app contains that is not ours, each under its own licence. Settings, Licences in the app shows the first four parts and leads here for the software.
 `LICENSE` covers the rest.
 
 ## Jerseys and emblems
@@ -25,10 +25,22 @@ Both were changed: cut down to the letters the app needs, and Instrument Sans to
 - All other recordings: CC0 1.0 (public domain), [named one by one](licences/Sounds-LICENSE.txt).
 - Sounds made for the game: © 2026 Superboar Pvt Ltd.
 
+## The match in 3D
+
+© 2026 Superboar Pvt Ltd, with these parts of others:
+
+| Part                                                                                                                 | Copyright                                                                              | Licence                                                         |
+| -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| [Filament](https://github.com/google/filament) 1.82.0, which draws it                                                | The Android Open Source Project                                                        | Apache License 2.0, [text](licences/Match3d-LICENSE.txt)        |
+| Abseil, Perfetto, LLVM C++ library, Zstandard, robin-map and SMOL-V, parts of Filament                               | their authors, named in the text                                                       | [Apache License 2.0, BSD and MIT](licences/Match3d-LICENSE.txt) |
+| Body, skeleton, faces, eyes, hair and skin of the players                                                            | 2020 Data Collection AB, Joel Palmius, Jonas Hauquier (MakeHuman)                      | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)   |
+| Walking, running, standing, stopping, turning and picking up, changed: fitted to our players, shortened and averaged | [Open Motion Project](https://accad.osu.edu) by ACCAD, The Ohio State University       | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)       |
+| Jogging, throwing and catching, changed in the same way                                                              | [mocap.cs.cmu.edu](http://mocap.cs.cmu.edu), created with funding from NSF EIA-0196217 | free to use                                                     |
+
 ## Flutter and Dart
 
 Flutter 3.50.4 with Dart 3.14.4. The engine contains many libraries of its own; their notices are long, stand in
-[Flutter's repository](https://github.com/flutter/flutter/blob/3.50.4/engine/src/flutter/sky/packages/sky_engine/LICENSE), and are complete in the app under Settings, Licences.
+[Flutter's repository](https://github.com/flutter/flutter/blob/3.50.4/engine/src/flutter/sky/packages/sky_engine/LICENSE), and are complete in the app's file `NOTICES.Z`.
 The Material icons that Flutter brings are under the Apache License 2.0.
 
 ```

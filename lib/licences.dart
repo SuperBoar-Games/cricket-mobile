@@ -1,4 +1,5 @@
-/// The licences of what the app is made of: one list of names, and each opens below its own row.
+/// Whose work is in the app: pictures, sounds, the 3D and fonts open below their own rows. The software is listed on GitHub, and
+/// its texts are in the app's files, where Flutter puts them.
 library;
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'controls.dart';
 import 'scene.dart';
+import 'session.dart';
 import 'widgets.dart';
 
 typedef _Work = ({String name, List<LicenseEntry> texts});
@@ -22,7 +24,8 @@ class _LicencesPageState extends State<LicencesPage> {
   final _open = <String>{};
 
   /// Written for this page, line by line.
-  static const _own = ['Jerseys and emblems', 'Sounds'];
+  static const _own = ['Jerseys and emblems', 'Sounds', 'The match in 3D'];
+  static const _software = 'https://github.com/SuperBoar-Games/cricket-mobile/blob/main/THIRD_PARTY_NOTICES.md';
   static const _font = ' (font)';
 
   @override
@@ -39,24 +42,20 @@ class _LicencesPageState extends State<LicencesPage> {
       }
     }
     if (!mounted) return;
-    final rest = [...by.keys.where((name) => !_own.contains(name))]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-    final names = [
-      ..._own.where(by.containsKey),
-      ...rest.where((name) => name.endsWith(_font)),
-      ...rest.where((name) => !name.endsWith(_font)),
-    ];
+    final fonts = [...by.keys.where((name) => name.endsWith(_font))]..sort();
+    final names = [..._own.where(by.containsKey), ...fonts];
     setState(() => _works = [for (final name in names) (name: name.replaceFirst(_font, ', font'), texts: by[name]!)]);
   }
 
-  /// Built as they come into view: some works have more than a hundred texts.
   List<Widget Function()> _rows(List<_Work> works) => [
     for (final w in works) ...[
-      () => _Name(w.name, _open.contains(w.name), last: w == works.last && !_open.contains(w.name), () {
+      () => _Name(w.name, _open.contains(w.name), () {
         setState(() => _open.remove(w.name) || _open.add(w.name));
       }),
       if (_open.contains(w.name))
         for (final text in w.texts) () => _Text(text, own: _own.contains(w.name)),
     ],
+    () => SandRow('Software', about: 'Opens the list on GitHub', onTap: () => context.session.browse(_software), last: true),
   ];
 
   @override
@@ -88,15 +87,15 @@ class _LicencesPageState extends State<LicencesPage> {
 }
 
 class _Name extends StatelessWidget {
-  const _Name(this.name, this.open, this.turn, {required this.last});
+  const _Name(this.name, this.open, this.turn);
   final String name;
-  final bool open, last;
+  final bool open;
   final VoidCallback turn;
 
   @override
   Widget build(BuildContext context) => Semantics(
     expanded: open,
-    child: SandRow(name, onTap: turn, arrow: false, end: Arrow(open), last: last),
+    child: SandRow(name, onTap: turn, arrow: false, end: Arrow(open)),
   );
 }
 
