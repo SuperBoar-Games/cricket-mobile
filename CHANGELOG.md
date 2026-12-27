@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- Gully match previews can reuse last-match tactics, auto-pick an XI and bowling order, save drafts and sign off before inviting the opponent.
+
 ## 0.0.9 (2026-12-27)
 
 - What's new: before an update, the app shows what changed in every version you do not have yet. After one, Home tells it once.

@@ -45,6 +45,57 @@ Json _ground() => {
 };
 
 void main() {
+  test('the previous plan keeps compatible roles, fields and intents for the next fixture', () {
+    final tactics = {
+      'bat': [2, 3, 4],
+      'bowl': [1, 2, 3],
+      'fields': [
+        {
+          'pace': ['point'],
+          'spin': ['cover'],
+        },
+      ],
+    };
+    final prior = Sheet11.previousForFixture(
+      {
+        'xi': ['a', 'b', 'wk'],
+        'leaders': {'captain': 'a', 'vice': 'b', 'keeper': 'wk'},
+        'tactics': tactics,
+        'impact': ['reserve', 'a'],
+        'substitute': 'spare',
+        'bowlers': ['b', 'a', 'b'],
+        'against': [
+          {'batter': 'old'},
+          {'batter': 'rival'},
+        ],
+      },
+      ['rival'],
+    );
+    final sheet = Sheet11.of(prior!, ['a', 'wk', 'reserve', 'spare']);
+    expect(sheet.leaders, {'captain': 'a', 'vice': '', 'keeper': 'wk'});
+    expect(sheet.impact, ['reserve']);
+    expect(sheet.j['substitute'], 'spare');
+    expect(sheet.bowlers.take(3), ['', 'a', '']);
+    expect(sheet.against, [
+      {'batter': 'rival'},
+    ]);
+    expect(sheet.tactics, tactics);
+  });
+  test('reusing previous orders keeps the selected XI and clears overs for unavailable bowlers', () {
+    final sheet = Sheet11.of(
+      {
+        'xi': ['bowler', 'keeper', 'new'],
+        'leaders': {'keeper': 'keeper'},
+      },
+      ['bowler', 'keeper', 'new', 'reserve'],
+    );
+    sheet.useBattingOrder(['reserve', 'keeper', 'bowler'], ['bowler', 'keeper', 'new', 'reserve']);
+    expect(sheet.xi, ['keeper', 'bowler', 'new']);
+    sheet.useBowlingOrder(['bowler', 'keeper', 'reserve', 'bowler'], {'bowler'});
+    expect(sheet.bowlers.take(4), ['bowler', '', '', 'bowler']);
+    expect(sheet.bowlers.skip(4), everyElement(''));
+  });
+
   test('reusing a team leaves overs open for missing bowlers and the wicketkeeper', () {
     final sheet = Sheet11.of(
       {

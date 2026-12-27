@@ -1,6 +1,8 @@
 /// Names for the fields of the server's JSON. Extension types cost nothing at run time and copy nothing.
 library;
 
+import 'dart:convert';
+
 typedef Json = Map<String, dynamic>;
 
 List<T> _list<T>(Object? value) => (value as List? ?? const []).cast<T>();
@@ -305,7 +307,9 @@ extension type const Preparation(Json j) implements Object {
   List<String> get players => _list(_you['players']);
   Json? get draft => _you['draft'];
   Json? get saved => _you['saved'];
+  bool get signedOff => saved != null && (draft == null || jsonEncode(saved) == jsonEncode(draft));
   Json? get previous => _you['previous'];
+  List<String> get keepers => _list(_you['keepers']);
   List<Json> get swaps => _list(_you['swaps']);
   bool can(String action) => _can(_you, action);
   String? why(String action) => _why(_you, action);

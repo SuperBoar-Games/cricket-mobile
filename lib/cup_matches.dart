@@ -581,7 +581,7 @@ class NextMatch extends StatelessWidget {
       return button('Set the match dates', () => open<void>(context, DatesPage(room)));
     }
     if (!yours || p == null) return button('Open the match', page);
-    final picks = p.saved == null && p.can('saveTeam'), late = f.startsAt?.isBefore(DateTime.now()) ?? false;
+    final picks = !p.signedOff && p.can('saveTeam'), late = f.startsAt?.isBefore(DateTime.now()) ?? false;
     Future<void> play() async {
       final Json made = await room.api.call('POST', '/v1/cups/${room.id}/fixtures/${f.id}/match');
       if (context.mounted) openMatch(context, made['id']);
@@ -589,7 +589,7 @@ class NextMatch extends StatelessWidget {
 
     final team = button(picks ? 'Choose your team' : 'Change your team', page, main: picks && !late);
     final label = f.playLabel(room.cup, room.you.team, DateTime.now());
-    if (label == null) return team;
+    if (label == null || label == 'Send invitation' && !p.signedOff) return team;
     if (f.invitedBy != null) return Abreast([Go(label, play), team], wide: const [2, 3]);
     return picks && !late
         ? Abreast([team, Go(label, play, primary: false)], wide: const [3, 2])
