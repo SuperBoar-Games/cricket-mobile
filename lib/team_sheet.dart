@@ -360,7 +360,12 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
   void initState() {
     super.initState();
     final from = widget.from;
-    Sheet11.hasFields(from?['tactics']) ? _sheet = _readSheet(from!) : _begin();
+    final tactics = from?['tactics'] as Json?;
+    if (from == null || tactics == null || (identical(from, widget.previous) && !Sheet11.hasFields(tactics))) {
+      _begin();
+    } else {
+      _sheet = _readSheet(from);
+    }
   }
 
   Sheet11 _readSheet(Json from) => Sheet11.of(from, widget.players)..defaultKeeper(widget.keepers);
