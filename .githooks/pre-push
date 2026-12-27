@@ -26,6 +26,9 @@ while read -r _ commit ref old; do
         git cat-file -e "$old" 2> /dev/null || fail "${ref##*/} has moved on: git fetch"
         has "$commit" "$old" || fail "${ref##*/} would lose commits, and no push is forced"
     fi
+    if [[ $ref == refs/tags/v* ]]; then
+        tool/changelog.py next . "$commit" > /dev/null || fail "a release needs its notes"
+    fi
     if [ "$ref" = refs/heads/main ]; then
         if ! [[ ${RELEASE:-} =~ $NAME ]] || ! has "$dev" "$commit"; then
             fail "main moves only with a release, to a commit that dev has, with its tag (README.md, Releases). Open a pull request to dev."

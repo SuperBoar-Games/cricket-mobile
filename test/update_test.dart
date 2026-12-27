@@ -33,6 +33,13 @@ void main() {
     expect(stable([release(99), release(100), release(9)]), 100);
   });
 
+  test('an update brings the notes of every version that was skipped, the newest first', () {
+    final all = [release(9, pre: true), release(5), release(8), release(7), release(10, draft: true)];
+    expect([for (final r in since(5, all, nightly: false)) r.code], [8, 7]);
+    expect([for (final r in since(5, all, nightly: true)) r.code], [9, 8, 7]);
+    expect(since(8, all, nightly: false), isEmpty);
+  });
+
   test('a release that cannot be installed or checked is passed over', () {
     final broken = [
       release(9, draft: true),

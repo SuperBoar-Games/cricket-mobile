@@ -44,12 +44,7 @@ jobs:
               run: |
                   if [ "$GITHUB_EVENT_NAME" = push ]; then
                       name=${GITHUB_REF_NAME#v}
-                      # The checkout turns an annotated tag into a plain one, without its text.
-                      git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-                      notes=
-                      if [ "$(git cat-file -t "$GITHUB_REF_NAME")" = tag ]; then
-                          notes=$(git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' "$GITHUB_REF_NAME")
-                      fi
+                      notes=$(tool/changelog.py next)
                   else
                       name=nightly-$(date -u +%Y-%m-%d)
                       last=$(gh release list -R "$GITHUB_REPOSITORY" --limit 100 --json publishedAt --jq 'map(.publishedAt) | max // ""')
@@ -169,6 +164,25 @@ jobs:
                   gh release list -R "$GITHUB_REPOSITORY" --limit 200 --json tagName,publishedAt \
                       --jq '[.[] | select(.tagName | startswith("nightly-"))] | sort_by(.publishedAt) | reverse | .[14:][].tagName' |
                       while read -r tag; do gh release delete "$tag" -R "$GITHUB_REPOSITORY" --cleanup-tag --yes; done
+
+    changelog:
+        name: Changelog
+        needs: [check, release]
+        if: ${{ !cancelled() && needs.release.result == 'success' && github.event_name == 'push' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            contents: write
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+            - env:
+                  NAME: ${{ needs.check.outputs.name }}
+              run: |
+                  git config --global user.name 'cricket release'
+                  git config --global user.email 'release@users.noreply.github.com'
+                  tool/changelog.py release "$NAME"
 
     # Adds the iPhone file to the release that is already out, so its faults and its time cost Android nothing.
     iphone:

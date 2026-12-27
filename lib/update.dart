@@ -51,6 +51,13 @@ Release? newest(List<dynamic> releases, {required bool nightly}) {
   return best;
 }
 
+/// Every version after [code] up to the newest one, that one first.
+List<Release> since(int code, List<dynamic> releases, {required bool nightly}) => [
+  for (final r in releases.cast<Json>())
+    if (!r['draft'] && (nightly || !r['prerelease']))
+      if (Release.of(r) case final release? when release.code > code) release,
+]..sort((a, b) => b.code.compareTo(a.code));
+
 /// Whether an auction or a match of this person runs now, from the server's lists of [cups] and [matches].
 /// The tournaments of their franchise are in none of the two.
 bool playing(List<dynamic> cups, List<dynamic> matches, [List<dynamic> tournaments = const []]) =>
@@ -68,6 +75,12 @@ class Updates extends ChangeNotifier {
 
   /// The newer version that Home tells of, until its bar is closed.
   static final news = ValueNotifier<Release?>(null);
+
+  /// What an update to [to] brings, with the versions that were skipped.
+  static List<Release> upTo(Release to) => switch (_one) {
+    final u? => since(u.code, u._list, nightly: u.nightly),
+    null => [to],
+  };
 
   static void start(Session session) {
     if (on) _one = Updates._(session).._start().ignore();
@@ -351,10 +364,10 @@ class NewVersion extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: Updates.news,
-    builder: (_, release, _) => release == null ? const SizedBox.shrink() : _bar(release),
+    builder: (context, release, _) => release == null ? const SizedBox.shrink() : _bar(context, release),
   );
 
-  Widget _bar(Release release) => MediaQuery.withClampedTextScaling(
+  Widget _bar(BuildContext context, Release release) => MediaQuery.withClampedTextScaling(
     maxScaleFactor: 1.3,
     child: Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
@@ -362,16 +375,28 @@ class NewVersion extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 560),
         child: DecoratedBox(
           decoration: card,
-          child: Padding(
-            padding: const EdgeInsets.only(left: 14),
+          child: Material(
+            type: MaterialType.transparency,
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    'Version ${release.name} is out',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: bold.copyWith(color: Shade.cream),
+                  child: InkWell(
+                    onTap: () => openSheet<void>(context, Sheet("What's new", [WhatsNew(Updates.upTo(release))])),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 6, 0, 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Version ${release.name} is out',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: bold.copyWith(color: Shade.cream),
+                          ),
+                          Text("What's new", style: bold.copyWith(color: Shade.gold)),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
                 TextButton(
@@ -484,7 +509,28 @@ class _About extends StatelessWidget {
     spacing: 4,
     children: [
       Text('Version ${release.name}, ${_mb(release.size)} MB', style: bold),
-      if (release.notes != '') Text(release.notes, style: sandText, maxLines: 12, overflow: TextOverflow.ellipsis),
+      WhatsNew(Updates.upTo(release), style: sandText),
+    ],
+  );
+}
+
+class WhatsNew extends StatelessWidget {
+  const WhatsNew(this.releases, {super.key, this.style});
+  final List<Release> releases;
+  final TextStyle? style;
+
+  static final _dash = RegExp('^ *- ', multiLine: true);
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 4,
+    children: [
+      for (final r in releases)
+        if (r.notes != '') ...[
+          if (releases.length > 1) Text(r.name, style: bold.merge(style?.copyWith(fontWeight: FontWeight.w600))),
+          Text(r.notes.replaceAll(_dash, '• '), style: style),
+        ],
     ],
   );
 }

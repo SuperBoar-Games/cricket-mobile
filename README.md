@@ -19,10 +19,10 @@ The app only shows what the server sends: no rules and no numbers are worked out
 
 ## Releases
 
-- **Stable:** a tag such as `v0.0.3` on a commit that `dev` has. Its text becomes the notes in the app. `main` moves to it in the same push:
+- **Stable:** a tag such as `v0.0.3` on a commit that `dev` has. What stands under Next in `CHANGELOG.md` becomes the notes in the app, and gets the number of the version on `dev` afterwards. `main` moves to the tag in the same push:
 
   ```sh
-  git tag -a v0.0.4 origin/dev && RELEASE=v0.0.4 git push --atomic origin v0.0.4 'v0.0.4^{commit}:refs/heads/main'
+  git tag -a v0.0.4 -m v0.0.4 origin/dev && RELEASE=v0.0.4 git push --atomic origin v0.0.4 'v0.0.4^{commit}:refs/heads/main'
   ```
 
 - **Nightly:** built every night from `dev` when something changed. Its tag is on `main`, and its notes name the commit of `dev`.

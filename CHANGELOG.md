@@ -1,0 +1,39 @@
+# Changelog
+
+What is new, in plain words. A pull request adds its line under Next, and a release takes its notes from there.
+
+## Next
+
+- What's new: before an update, the app shows what changed in every version you do not have yet.
+- Administrators see how many play: all registered players, those active today and this week, and the new ones.
+
+## 0.0.8 (2026-12-27)
+
+- Highlights of a finished match, with commentary, in full screen and with a look back at the innings.
+- Home tells you when a new version is out, and updates install by themselves unless you turn that off.
+- Gully: the weather follows the ground you chose, and match invitations show the right button.
+- Gully: Top Performers, full names on the scoreboard, saving your XI and bowling plans, and an auctioneer you can switch on.
+
+## 0.0.7 (2026-12-27)
+
+- A speaker on the match picture turns all sounds on and off.
+- Voice commentary is on from the start, and its words stand over the picture.
+- A bar on the other pages leads back to a match that is on.
+- The buttons on the picture go away after 4 seconds and come back with a tap.
+
+## 0.0.6 (2026-12-27)
+
+- Voice commentary in live matches, with the words to read.
+
+## 0.0.5 (2026-12-26)
+
+- Give your cup a name.
+- No two teams in a cup have the same emblem.
+- A match that is starting again is no longer shown as gone.
+
+## 0.0.4 (2026-12-26)
+
+- The menu is on every page, and Home fits the screen.
+- Pages open faster, and auctions run smoother.
+- New 3D: clothes that fold, new shoes, a mixed crowd, and a keeper who gets up properly after a dive.
+- Administrators can approve sign-ups in the app.

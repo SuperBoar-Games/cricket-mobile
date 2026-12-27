@@ -183,11 +183,16 @@ void main() {
 
   for (final phone in [..._phones, _low]) {
     testWidgets('home tells of a new version until that is closed, ${phone.wide} x ${phone.high}', (tester) async {
-      Updates.news.value = const Release('nightly-2026-12-24', 2, '', 1, '', '');
+      Updates.news.value = const Release('nightly-2026-12-24', 2, '- Faster\n- Louder', 1, '', '');
       addTearDown(() => Updates.news.value = null);
       final s = await show(tester, phone, _Server()), told = find.text('Version nightly-2026-12-24 is out').hitTestable();
       expect(told, findsOneWidget);
       fits(tester, phone, tester.getRect(find.byType(NewVersion)).top);
+      await tester.tap(find.text("What's new"));
+      await tester.pumpAndSettle();
+      expect(find.text('• Faster\n• Louder').hitTestable(), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Update'));
       await tester.pumpAndSettle();
       expect(tester.widget<SettingsPage>(find.byType(SettingsPage)).updates, isTrue);
