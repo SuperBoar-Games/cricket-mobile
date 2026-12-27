@@ -18,6 +18,8 @@ on:
             release:
                 type: boolean
                 default: true
+            ref:
+                type: string
 
 permissions:
     contents: read
@@ -44,6 +46,7 @@ jobs:
             - &checkout
               uses: actions/checkout@v7
               with:
+                  ref: ${{ inputs.ref }}
                   persist-credentials: false
             - &cached
               uses: actions/cache@v6
