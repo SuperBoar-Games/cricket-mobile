@@ -1,0 +1,14 @@
+The match in 3D
+
+© 2026 Superboar Pvt Ltd, with these parts of others:
+
+Walking, running, standing, stopping, turning and picking up: Open Motion Project by ACCAD, The Ohio State University, CC BY 3.0, changed: fitted to our players, shortened and averaged.
+https://accad.osu.edu
+https://creativecommons.org/licenses/by/3.0/
+
+Jogging, throwing and catching, changed in the same way: mocap.cs.cmu.edu, created with funding from NSF EIA-0196217.
+http://mocap.cs.cmu.edu
+
+Body, skeleton, faces, eyes, hair and skin of the players: MakeHuman, CC0 1.0 (public domain).
+
+Drawn with Filament by The Android Open Source Project, Apache License 2.0.

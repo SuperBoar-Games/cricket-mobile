@@ -29,12 +29,16 @@ void main() {
       expect(credit, contains(part));
     }
     final films = all.split('-' * 80).firstWhere((l) => l.contains('Hits on the bat'), orElse: () => '');
+    final moves = all.split('-' * 80).firstWhere((l) => l.contains('The match in 3D'), orElse: () => '');
+    for (final part in ['ACCAD, The Ohio State University', 'CC BY 3.0', 'changed', 'mocap.cs.cmu.edu', 'NSF EIA-0196217']) {
+      expect(moves, contains(part));
+    }
     for (final part in ['by Pattman Sport', 'CC BY 3.0', 'by BobbyB', 'CC BY 2.5', 'changed']) {
       expect(films, contains(part));
     }
   });
 
-  testWidgets('a licence opens below its own name, and what is above stays where it is', (tester) async {
+  testWidgets('a licence opens below its own name, and the software is one row', (tester) async {
     LicenseRegistry.addLicense(
       () => Stream.fromIterable([
         const LicenseEntryWithLineBreaks(['zlib'], 'Text of zlib'),
@@ -45,7 +49,7 @@ void main() {
     addTearDown(LicenseRegistry.reset);
     await tester.pumpWidget(MaterialApp(theme: theme, home: const LicencesPage()));
     await tester.pumpAndSettle();
-    final names = ['Jerseys and emblems', 'Some Sans, font', 'zlib'].map(find.text).toList();
+    final names = ['Jerseys and emblems', 'Some Sans, font', 'Software'].map(find.text).toList();
     final before = [for (final n in names) tester.getTopLeft(n)];
     expect(before[0].dy < before[1].dy && before[1].dy < before[2].dy, isTrue);
     await tester.tap(names[1]);
@@ -53,6 +57,6 @@ void main() {
     final text = tester.getTopLeft(find.text('Text of the font')).dy;
     expect([tester.getTopLeft(names[0]), tester.getTopLeft(names[1])], before.take(2));
     expect(text > before[1].dy && text < tester.getTopLeft(names[2]).dy, isTrue);
-    expect(find.text('Text of zlib'), findsNothing);
+    expect(find.text('zlib'), findsNothing);
   });
 }
