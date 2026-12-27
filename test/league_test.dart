@@ -791,7 +791,16 @@ void main() {
         'PUT /v1/cups/1/fixtures/2/team': (_) => {'version': 5},
       });
       final s = session(api), r = room(s, _message('league'));
-      await show(tester, s, TeamSheetPage.fixture(r, Preparation(_preparation(draft: _sheet))), 1);
+      final extra = {for (var i = 5; i <= 12; i++) 'p$i': Player(player('p$i', name: 'Club player $i', overseas: false))};
+      s.players = {...s.players, ...extra};
+      final preparation = _preparation(
+        draft: {
+          ..._sheet,
+          'xi': ['p1', 'p2', 'p3', ...extra.keys],
+        },
+      );
+      preparation['you']['players'] = [...s.players.keys];
+      await show(tester, s, TeamSheetPage.fixture(r, Preparation(preparation)), 1);
       final finger = await tester.startGesture(tester.getCenter(find.byIcon(Icons.drag_handle).first));
       await tester.pump(const Duration(milliseconds: 100));
       for (var i = 0; i < 8; i++) {
@@ -804,10 +813,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Captain'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Save team'));
+      await tester.tap(find.text('Sign off team'));
       await tester.pumpAndSettle();
       // At home with no strip chosen: saving would close that choice.
-      await tester.tap(find.text('Save team').last);
+      await tester.tap(find.text('Sign off team').last);
       await tester.pumpAndSettle();
       final sent = api.asked.last.$2!;
       expect(sent['draft'], false);
