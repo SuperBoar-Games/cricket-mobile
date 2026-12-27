@@ -261,7 +261,7 @@ extension type const Fixture(Json j) implements Object {
   String? playLabel(Cup cup, int? team, DateTime now) {
     if (invitedBy case final sender?) return sender == team ? 'Invitation sent' : 'Play this match';
     if (cup.team(team == home ? away : home)?.manager != null) return 'Send invitation';
-    return startsAt?.isAfter(now) == true ? null : 'Play this match';
+    return cup.j['competition'] == null && startsAt?.isAfter(now) == true ? null : 'Play this match';
   }
 }
 
