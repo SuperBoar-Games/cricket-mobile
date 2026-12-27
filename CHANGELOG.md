@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- The fielding manager can change the bowling order for remaining overs during a strategic timeout.
+
 - Next Batter hides dismissed players and lists an eligible Impact Player first. Reusing a team keeps its batting intent.
 
 ## 0.0.11 (2026-12-27)
