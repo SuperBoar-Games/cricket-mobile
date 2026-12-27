@@ -6,6 +6,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'auction_audio.dart';
 import 'bid_bar.dart';
 import 'countdown.dart';
 import 'cup.dart';
@@ -65,6 +66,7 @@ class AuctionPage extends StatelessWidget {
       late: true,
       scene: (context, size) => _Evening(room, lot, small: size.height < 420),
       sand: [
+        AuctionAudio(room),
         for (final (text, warn) in [
           if (lot.paused) ('The auction is paused. Nobody can bid.', true),
           if (lot.problem case final problem?) (problem, true),

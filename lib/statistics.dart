@@ -204,9 +204,11 @@ class _StatisticsState extends State<_Statistics> {
   String _stage = '';
 
   static const _groups = {'Batting': 'Batting', 'Bowling': 'Bowling', 'Fielding': 'Fielding', 'Most valuable': 'All-round'};
+  static const _top = 'Top performers';
 
   /// The sections are there from the start, and what is on its way comes into them.
   Widget _page(Widget Function(String? group) part) => ScenePage.parts({
+    if (widget.cup != null) _top: part(_top),
     for (final MapEntry(key: group, value: name) in _groups.entries) name: part(group),
     'Records': part(null),
     ...widget.more,
@@ -237,6 +239,9 @@ class _StatisticsState extends State<_Statistics> {
     (context, answer, again) {
       final sent = _Sent(context, answer);
       return _page((group) {
+        if (group == _top) {
+          return sent.answer['matches'] == 0 ? _calm(_pick, _nothing(again)) : _TopPerformers(sent, pick: _pick, again: again);
+        }
         if (group == null) return _Records(widget, _stage, sent, pick: _pick, again: again);
         final own = [
           for (final b in sent.list('boards'))
@@ -248,6 +253,99 @@ class _StatisticsState extends State<_Statistics> {
       });
     },
   );
+}
+
+class _TopPerformers extends StatelessWidget {
+  const _TopPerformers(this.sent, {required this.pick, required this.again});
+  final _Sent sent;
+  final Widget? pick;
+  final Future<void> Function() again;
+
+  static const awards = [
+    ('runs', 'Orange Cap', 'Runs'),
+    ('wickets', 'Purple Cap', 'Wickets'),
+    ('oneMatch', 'Most Valuable Player', 'Points in one match'),
+    ('emerging', 'Emerging player', 'Points'),
+    ('fieldCatches', 'Outfield catches', 'Catches'),
+    ('high', 'Highest score', 'Runs'),
+    ('figures', 'Best bowling', 'Figures'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final boards = {for (final board in sent.list('boards')) board['id']: (board['entries'] as List).cast<Json>()};
+    return Beach(
+      above: pick,
+      refresh: again,
+      child: LayoutBuilder(
+        builder: (context, size) => GridView.builder(
+          key: const PageStorageKey('Top performers'),
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + MediaQuery.paddingOf(context).bottom),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: largeText(context) || size.maxWidth < 350 ? 1 : (size.maxWidth ~/ 165).clamp(2, 4),
+            mainAxisExtent: largeText(context) ? 306 : 195,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+          ),
+          itemCount: awards.length,
+          itemBuilder: (context, i) {
+            final (id, title, metric) = awards[i];
+            final leader = boards[id]?.firstOrNull;
+            final accent = switch (id) {
+              'runs' => const Color(0xffffad6a),
+              'wickets' => const Color(0xffd6b3ff),
+              _ => Shade.gold,
+            };
+            return Material(
+              color: Shade.dark,
+              borderRadius: BorderRadius.circular(14),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: leader == null ? null : sent.open(context, leader['player']),
+                child: Padding(
+                  padding: const EdgeInsets.all(11),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: bold.copyWith(color: accent),
+                      ),
+                      if (leader == null)
+                        const Expanded(
+                          child: Center(child: Text('No qualifier yet', style: seaText)),
+                        )
+                      else ...[
+                        const SizedBox(height: 3),
+                        sent.shirt(leader['team']),
+                        Text(
+                          sent.name(leader['player']),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: bold.copyWith(color: Shade.cream),
+                        ),
+                        Text(sent.team(leader['team']), maxLines: 1, overflow: TextOverflow.ellipsis, style: seaText),
+                        const Spacer(),
+                        Text(
+                          '${leader['text']}  $metric',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: bold.copyWith(color: Shade.cream),
+                        ),
+                        Text('${leader['matches']} matches', maxLines: 1, overflow: TextOverflow.ellipsis, style: seaText),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
 }
 
 /// A section without tables: [pick] where it also stands above them, and [body] on the sand.

@@ -673,7 +673,7 @@ class _Figure extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 spacing: 6,
                 children: [
-                  Flexible(child: Fits(name == null ? context.names(id) : [name!], big(19, color: Shade.cream))),
+                  Flexible(child: Fits([name ?? p?.name ?? context.who(id)], big(19, color: Shade.cream))),
                   if (number.isNotEmpty) Rolling(number, big(21, color: Shade.gold)),
                 ],
               ),
