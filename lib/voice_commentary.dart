@@ -11,8 +11,11 @@ import 'session.dart';
 import 'voice_cache.dart';
 
 class VoiceCommentary extends StatefulWidget {
-  const VoiceCommentary(this.room, {super.key});
+  const VoiceCommentary(this.room, {super.key, this.child = const SizedBox.shrink()});
   final MatchRoom room;
+
+  /// What stands in the place of the caption while nobody speaks.
+  final Widget child;
 
   @override
   State<VoiceCommentary> createState() => _VoiceCommentaryState();
@@ -115,31 +118,29 @@ class _VoiceCommentaryState extends State<VoiceCommentary> with WidgetsBindingOb
 
   @override
   Widget build(BuildContext context) {
-    if (!_enabled) return const SizedBox.shrink();
     final caption = _caption;
-    return SizedBox(
-      height: 58,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Semantics(
-            liveRegion: true,
-            child: caption == null
-                ? null
-                : SingleChildScrollView(
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: '${caption.speaker}  ',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          TextSpan(text: caption.text),
-                        ],
-                      ),
-                      style: seaText,
-                    ),
+    if (caption == null) return widget.child;
+    return Semantics(
+      liveRegion: true,
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        heightFactor: 1,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: Shade.dark, borderRadius: nameGround.borderRadius),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: '${caption.speaker}  ',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
+                  TextSpan(text: caption.text),
+                ],
+              ),
+              style: seaText,
+            ),
           ),
         ),
       ),

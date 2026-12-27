@@ -17,7 +17,7 @@ void main() {
       calls.add(call.method);
       return call.method == 'playCommentary' ? 2400 : null;
     });
-    final active = session(FakeApi({}));
+    final active = session(FakeApi({}))..set(SoundGroup.voices.setting, false);
     final room = MatchRoom(active.api, active.link, 1);
     await tester.pumpWidget(
       SessionScope(

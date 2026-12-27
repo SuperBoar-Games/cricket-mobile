@@ -302,7 +302,7 @@ class Session extends ChangeNotifier {
     'match3d': true,
     'sea': true,
     'sound': true,
-    for (final g in SoundGroup.values) g.setting: g.usual,
+    for (final g in SoundGroup.values) g.setting: true,
     'vibration': true,
   };
 
