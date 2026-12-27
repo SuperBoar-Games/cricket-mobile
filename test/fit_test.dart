@@ -207,6 +207,21 @@ void main() {
     });
   }
 
+  testWidgets('home says once what an update brought', (tester) async {
+    Updates.brought.value = const [Release('0.2.0', 2, '- Faster', 1, '', ''), Release('0.1.0', 1, '- Louder', 1, '', '')];
+    addTearDown(() => Updates.brought.value = []);
+    final s = await show(tester, _phones.first, _Server());
+    expect(find.text('Update'), findsNothing);
+    fits(tester, _phones.first, tester.getRect(find.byType(NewVersion)).top);
+    await tester.tap(find.text('Updated to 0.2.0'));
+    await tester.pumpAndSettle();
+    expect(find.text('• Louder').hitTestable(), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Updated to 0.2.0'), findsNothing);
+    await end(tester, s);
+  });
+
   testWidgets('home tells of no new version while a match is on', (tester) async {
     Updates.news.value = const Release('0.1.0', 2, '', 1, '', '');
     addTearDown(() => Updates.news.value = null);

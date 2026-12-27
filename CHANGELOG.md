@@ -4,7 +4,7 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
-- What's new: before an update, the app shows what changed in every version you do not have yet.
+- What's new: before an update, the app shows what changed in every version you do not have yet. After one, Home tells it once.
 - Administrators see how many play: all registered players, those active today and this week, and the new ones.
 
 ## 0.0.8 (2026-12-27)

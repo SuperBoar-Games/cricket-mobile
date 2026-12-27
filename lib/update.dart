@@ -76,6 +76,16 @@ class Updates extends ChangeNotifier {
   /// The newer version that Home tells of, until its bar is closed.
   static final news = ValueNotifier<Release?>(null);
 
+  /// What the version that was just installed brought, until it was looked at or closed.
+  static final brought = ValueNotifier<List<Release>>([]);
+
+  static void seen() {
+    _one
+      ?.._seen = _one!.code
+      .._save();
+    brought.value = [];
+  }
+
   /// What an update to [to] brings, with the versions that were skipped.
   static List<Release> upTo(Release to) => switch (_one) {
     final u? => since(u.code, u._list, nightly: u.nightly),
@@ -121,6 +131,9 @@ class Updates extends ChangeNotifier {
 
   /// The version whose bar on Home was closed.
   int? _closed;
+
+  /// The version up to which this person knows what is new.
+  int _seen = 0;
   HttpClient? _client;
   bool _cancelled = false;
   Timer? _away;
@@ -147,6 +160,12 @@ class Updates extends ChangeNotifier {
     release = newest(_list, nightly: nightly);
     if (saved?['of'] == release?.code) _held = saved?['held'];
     _closed = saved?['closed'];
+    // A version before 0.0.9 kept no 'seen', and somebody new has nothing to catch up on.
+    _seen = saved == null ? code : saved['seen'] ?? code - 1;
+    brought.value = [
+      for (final r in since(_seen, _list, nightly: nightly))
+        if (r.code <= code && r.notes != '') r,
+    ];
     // More often than [_every], or the look after six hours would fall a moment short of them.
     Timer.periodic(const Duration(hours: 1), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) _auto().ignore();
@@ -183,7 +202,9 @@ class Updates extends ChangeNotifier {
 
   void _save() {
     final checked = this.checked?.millisecondsSinceEpoch, tried = _tried?.millisecondsSinceEpoch;
-    _saved.write('', jsonEncode({'checked': checked, 'tried': tried, 'of': release?.code, 'held': _held, 'closed': _closed})).ignore();
+    _saved
+        .write('', jsonEncode({'checked': checked, 'tried': tried, 'of': release?.code, 'held': _held, 'closed': _closed, 'seen': _seen}))
+        .ignore();
   }
 
   bool get _newer => release != null && release!.code > code && _held != 'refused';
@@ -356,66 +377,75 @@ class Updates extends ChangeNotifier {
   }
 }
 
-/// The bar on Home that tells of a newer version. [open] leads to the updates in the settings.
+/// The bar on Home that tells of a newer version, or once of the one just installed. [open] leads to the updates in the settings.
 class NewVersion extends StatelessWidget {
   const NewVersion(this.open, {super.key});
   final VoidCallback open;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: Updates.news,
-    builder: (context, release, _) => release == null ? const SizedBox.shrink() : _bar(context, release),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([Updates.news, Updates.brought]),
+    builder: (context, _) => switch ((Updates.news.value, Updates.brought.value)) {
+      (final release?, _) => _bar(context, 'Version ${release.name} is out', Updates.upTo(release), Updates.close, update: true),
+      (_, [final now, ...]) => _bar(context, 'Updated to ${now.name}', Updates.brought.value, Updates.seen),
+      _ => const SizedBox.shrink(),
+    },
   );
 
-  Widget _bar(BuildContext context, Release release) => MediaQuery.withClampedTextScaling(
-    maxScaleFactor: 1.3,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: DecoratedBox(
-          decoration: card,
-          child: Material(
-            type: MaterialType.transparency,
-            child: Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: () => openSheet<void>(context, Sheet("What's new", [WhatsNew(Updates.upTo(release))])),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 6, 0, 6),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Version ${release.name} is out',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: bold.copyWith(color: Shade.cream),
+  Widget _bar(BuildContext context, String title, List<Release> what, VoidCallback close, {bool update = false}) =>
+      MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.3,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: DecoratedBox(
+              decoration: card,
+              child: Material(
+                type: MaterialType.transparency,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        onTap: () {
+                          openSheet<void>(context, Sheet("What's new", [WhatsNew(what)]));
+                          if (!update) close();
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 6, 0, 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: bold.copyWith(color: Shade.cream),
+                              ),
+                              Text("What's new", style: bold.copyWith(color: Shade.gold)),
+                            ],
                           ),
-                          Text("What's new", style: bold.copyWith(color: Shade.gold)),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
+                    if (update)
+                      TextButton(
+                        style: TextButton.styleFrom(foregroundColor: Shade.gold, minimumSize: const Size(48, 48)),
+                        onPressed: open,
+                        child: const Text('Update'),
+                      ),
+                    IconButton(
+                      tooltip: 'Close',
+                      onPressed: close,
+                      icon: const Icon(Icons.close_rounded, color: Shade.cream),
+                    ),
+                  ],
                 ),
-                TextButton(
-                  style: TextButton.styleFrom(foregroundColor: Shade.gold, minimumSize: const Size(48, 48)),
-                  onPressed: open,
-                  child: const Text('Update'),
-                ),
-                const IconButton(
-                  tooltip: 'Close',
-                  onPressed: Updates.close,
-                  icon: Icon(Icons.close_rounded, color: Shade.cream),
-                ),
-              ],
+              ),
             ),
           ),
         ),
-      ),
-    ),
-  );
+      );
 }
 
 class UpdatesPanel extends StatelessWidget {
