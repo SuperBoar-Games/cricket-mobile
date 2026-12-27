@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'map.dart' show card;
 import 'models.dart';
 import 'scene.dart';
 import 'sections.dart' show Segments;
@@ -63,10 +64,21 @@ class Updates extends ChangeNotifier {
   Updates._(this._session);
 
   static bool get on => _releases != '' && Platform.isAndroid;
-  static late final Updates _one;
+  static Updates? _one;
+
+  /// The newer version that Home tells of, until its bar is closed.
+  static final news = ValueNotifier<Release?>(null);
 
   static void start(Session session) {
     if (on) _one = Updates._(session).._start().ignore();
+  }
+
+  /// Home says nothing more of this version. The settings still offer it.
+  static void close() {
+    _one
+      ?.._closed = news.value?.code
+      .._save();
+    news.value = null;
   }
 
   static const _phone = MethodChannel('cricket/updates');
@@ -93,11 +105,14 @@ class Updates extends ChangeNotifier {
 
   /// Why [release] is not installed by itself: `ask` at the next start, `asked` already, or `refused` by Android or the check.
   String? _held;
+
+  /// The version whose bar on Home was closed.
+  int? _closed;
   HttpClient? _client;
   bool _cancelled = false;
   Timer? _away;
 
-  bool get auto => _session.settings['autoUpdate'] ?? false;
+  bool get auto => _session.settings['autoUpdate'] ?? true;
   bool get nightly => _session.settings['nightly'] ?? false;
   bool get busy => stage == Stage.checking || stage == Stage.loading || stage == Stage.installing;
 
@@ -118,6 +133,11 @@ class Updates extends ChangeNotifier {
     _tried = _time(saved?['tried']);
     release = newest(_list, nightly: nightly);
     if (saved?['of'] == release?.code) _held = saved?['held'];
+    _closed = saved?['closed'];
+    // More often than [_every], or the look after six hours would fall a moment short of them.
+    Timer.periodic(const Duration(hours: 1), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) _auto().ignore();
+    });
     _look();
     // A link may lead to an auction, so nothing is asked on the way there.
     bool may() => auto && stage == Stage.ready && _held == 'ask';
@@ -150,12 +170,15 @@ class Updates extends ChangeNotifier {
 
   void _save() {
     final checked = this.checked?.millisecondsSinceEpoch, tried = _tried?.millisecondsSinceEpoch;
-    _saved.write('', jsonEncode({'checked': checked, 'tried': tried, 'of': release?.code, 'held': _held})).ignore();
+    _saved.write('', jsonEncode({'checked': checked, 'tried': tried, 'of': release?.code, 'held': _held, 'closed': _closed})).ignore();
   }
+
+  bool get _newer => release != null && release!.code > code && _held != 'refused';
 
   void _set(Stage to, [String? wrong]) {
     stage = to;
     error = wrong;
+    news.value = _newer && release!.code != _closed ? release : null;
     notifyListeners();
   }
 
@@ -164,12 +187,11 @@ class Updates extends ChangeNotifier {
     final before = release?.code, found = newest(_list, nightly: nightly);
     release = found;
     if (found?.code != before) _held = null;
-    final newer = found != null && found.code > code && _held != 'refused';
     for (final f in _folder.listSync()) {
-      if (!newer || !f.path.contains('/${found.code}.')) f.deleteSync();
+      if (!_newer || !f.path.contains('/${found!.code}.')) f.deleteSync();
     }
     _set(
-      !newer
+      !_newer
           ? Stage.idle
           : _file('apk').existsSync()
           ? Stage.ready
@@ -195,13 +217,13 @@ class Updates extends ChangeNotifier {
     _save();
   }
 
-  /// Without anyone asking: a check now and then, and the download where it costs nothing.
+  /// Without anyone asking: a check now and then, and with [auto] the download where it costs nothing.
   Future<void> _auto() async {
-    if (!auto || busy) return;
+    if (busy) return;
     final here = await _here();
     if (here['busy'] || !here['online']) return;
     if (_tried == null || DateTime.now().difference(_tried!) >= _every) await check(byHand: false);
-    if (stage == Stage.found && _held == null && !here['metered']) await download(byHand: false);
+    if (auto && stage == Stage.found && _held == null && !here['metered']) await download(byHand: false);
   }
 
   Future<void> download({bool byHand = true}) async {
@@ -321,11 +343,62 @@ class Updates extends ChangeNotifier {
   }
 }
 
+/// The bar on Home that tells of a newer version. [open] leads to the updates in the settings.
+class NewVersion extends StatelessWidget {
+  const NewVersion(this.open, {super.key});
+  final VoidCallback open;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: Updates.news,
+    builder: (_, release, _) => release == null ? const SizedBox.shrink() : _bar(release),
+  );
+
+  Widget _bar(Release release) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: 1.3,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: DecoratedBox(
+          decoration: card,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 14),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Version ${release.name} is out',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: bold.copyWith(color: Shade.cream),
+                  ),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: Shade.gold, minimumSize: const Size(48, 48)),
+                  onPressed: open,
+                  child: const Text('Update'),
+                ),
+                const IconButton(
+                  tooltip: 'Close',
+                  onPressed: Updates.close,
+                  icon: Icon(Icons.close_rounded, color: Shade.cream),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class UpdatesPanel extends StatelessWidget {
   const UpdatesPanel({super.key});
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: Updates._one, builder: (context, _) => _panel(context, Updates._one));
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: Updates._one!, builder: (context, _) => _panel(context, Updates._one!));
 
   Widget _panel(BuildContext context, Updates u) => SandPart('Updates', aside: Text('${u.name} (${u.code})'), [
     const SizedBox(height: 6),

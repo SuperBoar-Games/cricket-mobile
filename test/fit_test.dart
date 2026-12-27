@@ -8,7 +8,9 @@ import 'package:cricket/frame.dart';
 import 'package:cricket/map.dart';
 import 'package:cricket/models.dart';
 import 'package:cricket/session.dart';
+import 'package:cricket/settings.dart';
 import 'package:cricket/theme.dart';
+import 'package:cricket/update.dart';
 import 'package:cricket/widgets.dart';
 import 'package:cricket/world.dart';
 import 'package:flutter/services.dart';
@@ -178,6 +180,36 @@ void main() {
       });
     }
   }
+
+  for (final phone in [..._phones, _low]) {
+    testWidgets('home tells of a new version until that is closed, ${phone.wide} x ${phone.high}', (tester) async {
+      Updates.news.value = const Release('nightly-2026-12-24', 2, '', 1, '', '');
+      addTearDown(() => Updates.news.value = null);
+      final s = await show(tester, phone, _Server()), told = find.text('Version nightly-2026-12-24 is out').hitTestable();
+      expect(told, findsOneWidget);
+      fits(tester, phone, tester.getRect(find.byType(NewVersion)).top);
+      await tester.tap(find.text('Update'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SettingsPage>(find.byType(SettingsPage)).updates, isTrue);
+      expect(told, findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(told, findsNothing);
+      fits(tester, phone, bar(tester));
+      await end(tester, s);
+    });
+  }
+
+  testWidgets('home tells of no new version while a match is on', (tester) async {
+    Updates.news.value = const Release('0.1.0', 2, '', 1, '', '');
+    addTearDown(() => Updates.news.value = null);
+    final s = await show(tester, _phones.first, _Server()..teams = ('Host', 'Guest'));
+    expect(find.text('Go to the match'), findsOneWidget);
+    expect(find.text('Version 0.1.0 is out'), findsNothing);
+    await end(tester, s);
+  });
 
   testWidgets('home on a low phone, without a franchise, and the first open there', (tester) async {
     final s = await show(tester, _low, _Server()..franchise = null);
