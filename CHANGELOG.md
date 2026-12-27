@@ -4,8 +4,9 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
-- Match commentary plays shared outcome recordings with separate voice and ambience levels.
+## 0.0.11 (2026-12-27)
 
+- Match commentary plays shared outcome recordings with separate voice and ambience levels.
 - Gully match previews can reuse last-match tactics, auto-pick an XI and bowling order, save drafts and sign off before inviting the opponent.
 
 ## 0.0.10 (2026-12-27)
