@@ -228,6 +228,14 @@ class Orders extends StatelessWidget {
     bool can(String kind) => you.orders(kind) && (!stopped || team.may(kind));
     List<String> who(Object? id, [String after = '']) => context.names(id as String?, after);
     final bowlers = team.ids('bowlers').isNotEmpty ? team.ids('bowlers') : team.ids('bowlersAfter');
+    final card = play.cards.lastOrNull;
+    final impact = team.impact?['in'] as String?;
+    final eligible = team
+        .ids('batters')
+        .where((id) => id != now.striker && id != now.nonStriker && (card?.batting != now.batting || (card?.batter(id)?.how ?? '').isEmpty))
+        .toList();
+    final batters = [if (impact != null && eligible.contains(impact)) impact, ...eligible.where((id) => id != impact)];
+    final nextBatter = batters.contains(now.nextBatter) ? now.nextBatter : null;
     final surge = team.surge, outs = team.ids('impactOut');
     final int timeouts = play.side(you.side)['timeouts']['left'], from = play.side(you.side)['timeouts']['from'];
     // Before the first ball of an over a timeout may still count for the end of the one before.
@@ -243,15 +251,15 @@ class Orders extends StatelessWidget {
           must: team.decides('bowler'),
           onTap: () => _pick(context, 'Who bowls next?', bowlers, (id) => {'kind': 'bowler', 'player': id}, captain: true),
         ),
-      if (bats && can('batter') && team.ids('batters').isNotEmpty)
+      if (bats && can('batter') && batters.isNotEmpty)
         _Choice(
           room,
           'batter',
           'Next batter',
-          now: context.who(now.nextBatter).isEmpty ? const ['As in the order', 'In order'] : who(now.nextBatter),
-          said: (c) => who(c['player']),
+          now: nextBatter == null ? const ['As in the order', 'In order'] : who(nextBatter),
+          said: (c) => batters.contains(c['player']) ? who(c['player']) : const ['As in the order', 'In order'],
           must: team.decides('batter'),
-          onTap: () => _pick(context, 'Who bats next?', team.ids('batters'), (id) => {'kind': 'batter', 'player': id}),
+          onTap: () => _pick(context, 'Who bats next?', batters, (id) => {'kind': 'batter', 'player': id}),
         ),
       if (stopped && ['order', 'bowlers', 'aggression', 'bowl plan', 'field'].any(can))
         _Choice(
@@ -304,7 +312,7 @@ class Orders extends StatelessWidget {
           said: (c) => ['Overs ${c['over']}–${c['over'] + 1}'],
           onTap: () => openSheet<void>(context, _surge(surge)),
         ),
-      if (bats && can('retire') && team.ids('batters').isNotEmpty)
+      if (bats && can('retire') && batters.isNotEmpty)
         _Choice(
           room,
           'retire',
@@ -312,7 +320,7 @@ class Orders extends StatelessWidget {
           short: 'Retire',
           now: const ['Choose'],
           said: (c) => who(c['player'], ' goes off'),
-          onTap: () => openSheet<void>(context, _Retire(room, [now.striker, now.nonStriker].nonNulls.toList(), team.ids('batters'))),
+          onTap: () => openSheet<void>(context, _Retire(room, [now.striker, now.nonStriker].nonNulls.toList(), batters)),
         ),
     ];
   }

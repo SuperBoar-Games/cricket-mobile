@@ -54,17 +54,18 @@ extension type Sheet11(Json j) {
 
   static Json? previousForFixture(Json? previous, List<String> rivals) {
     if (previous == null) return null;
-    final fields = previous['tactics']?['fields'] as List?;
-    final hasFields = fields?.any((f) => (f['pace'] as List?)?.isNotEmpty == true || (f['spin'] as List?)?.isNotEmpty == true) ?? false;
     return {
       ...previous,
-      'tactics': hasFields ? previous['tactics'] : null,
       'against': [
         for (final plan in previous['against'] as List? ?? [])
           if (rivals.contains(plan['batter'])) plan,
       ],
     };
   }
+
+  static bool hasFields(Json? tactics) =>
+      (tactics?['fields'] as List?)?.any((f) => (f['pace'] as List?)?.isNotEmpty == true || (f['spin'] as List?)?.isNotEmpty == true) ??
+      false;
 
   List<dynamic> get xi => j['xi'];
   Json get leaders => j['leaders'];
@@ -359,7 +360,12 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
   void initState() {
     super.initState();
     final from = widget.from;
-    from?['tactics'] == null ? _begin() : _sheet = _readSheet(from!);
+    final tactics = from?['tactics'] as Json?;
+    if (from == null || tactics == null || (identical(from, widget.previous) && !Sheet11.hasFields(tactics))) {
+      _begin();
+    } else {
+      _sheet = _readSheet(from);
+    }
   }
 
   Sheet11 _readSheet(Json from) => Sheet11.of(from, widget.players)..defaultKeeper(widget.keepers);
@@ -368,8 +374,16 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
   Future<void> _begin() async {
     setState(() => _error = null);
     try {
-      final tactics = (await context.session.api.get('/v1/matches/squads'))['tactics'];
-      if (mounted) setState(() => _sheet = _readSheet({...?widget.from, 'tactics': tactics}));
+      final tactics = (await context.session.api.get('/v1/matches/squads'))['tactics'] as Json;
+      final saved = widget.from?['tactics'] as Json?;
+      if (mounted) {
+        setState(
+          () => _sheet = _readSheet({
+            ...?widget.from,
+            'tactics': {...tactics, ...?saved, 'fields': tactics['fields']},
+          }),
+        );
+      }
     } on Exception catch (e) {
       if (mounted) setState(() => _error = '$e');
     }
@@ -503,8 +517,13 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
         if (widget.previous != null)
           FilledButton(
             style: second,
-            onPressed: () =>
-                _change(() => _sheet = _readSheet({...widget.previous!, 'tactics': widget.previous!['tactics'] ?? sheet.tactics})),
+            onPressed: () => _change(() {
+              final saved = widget.previous!['tactics'] as Json?;
+              _sheet = _readSheet({
+                ...widget.previous!,
+                'tactics': {...sheet.tactics, ...?saved, if (!Sheet11.hasFields(saved)) 'fields': sheet.tactics['fields']},
+              });
+            }),
             child: Text(widget.again, textAlign: TextAlign.center),
           ),
         Go(widget.keep == null ? 'Save team' : 'Sign off team', widget.keep != null && sheet.xi.length < Sheet11.most ? null : _save),
