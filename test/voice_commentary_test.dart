@@ -27,6 +27,7 @@ void main() {
     );
     const clip = 'arjun-four-0123456789abcdef.m4a';
     room.moment.value = const Event({
+      'number': 1,
       'voice': {'clip': clip, 'speaker': 'Arjun Menon', 'text': 'That races away for four.'},
     });
     await tester.pump();
@@ -48,9 +49,47 @@ void main() {
     expect(find.textContaining('Arjun Menon', findRichText: true), findsOneWidget);
     expect(find.textContaining('That races away for four.', findRichText: true), findsOneWidget);
 
+    room.moment.value = const Event({
+      'number': 4,
+      'voice': {'clip': clip, 'speaker': 'Arjun Menon & Rajeev Sharma', 'text': 'A second exchange.'},
+    });
+    await tester.pump();
+    expect(calls.where((call) => call == 'playCommentary'), hasLength(1));
+    expect(find.textContaining('That races away for four.', findRichText: true), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 2400));
+    room.moment.value = const Event({
+      'number': 5,
+      'voice': {'clip': clip, 'speaker': 'Arjun Menon & Rajeev Sharma', 'text': 'The next exchange.'},
+    });
+    await tester.pump();
+    await tester.pump();
+    expect(calls.where((call) => call == 'playCommentary'), hasLength(2));
+    expect(find.textContaining('The next exchange.', findRichText: true), findsOneWidget);
+
     active.set('sound', false);
     await tester.pump();
     expect(calls, contains('stopCommentary'));
-    expect(find.textContaining('That races away for four.', findRichText: true), findsNothing);
+    expect(find.textContaining('The next exchange.', findRichText: true), findsNothing);
+
+    active.set('sound', true);
+    await tester.pump();
+    room.moment.value = const Event({
+      'number': 6,
+      'voice': {'clip': clip, 'speaker': 'Arjun Menon', 'text': 'The last call.'},
+    });
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('The last call.', findRichText: true), findsOneWidget);
+    calls.clear();
+    room.film.value = Film(
+      const Event({
+        'number': 7,
+        'takes': 6000,
+        'ball': {'boundary': 0},
+      }),
+    );
+    await tester.pump();
+    expect(calls, contains('stopCommentary'));
+    expect(find.textContaining('The last call.', findRichText: true), findsNothing);
   });
 }

@@ -4,6 +4,7 @@ library;
 import 'package:material_ui/material_ui.dart';
 
 import 'account.dart';
+import 'commentary_auditions.dart';
 import 'ball_view.dart';
 import 'licences.dart';
 import 'map.dart';
@@ -54,6 +55,44 @@ class SettingsPage extends StatelessWidget {
           SandCard([
             row('sound', 'All sounds'),
             for (final g in SoundGroup.values) row(g.setting, g.title, may: heard, sample: _samples[g]),
+            for (final entry in const {'voice': 'Commentary volume', 'ambience': 'Stadium ambience volume'}.entries)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(entry.value),
+                    Slider(value: session.audioLevels[entry.key]!, onChanged: (value) => session.setAudioLevel(entry.key, value)),
+                  ],
+                ),
+              ),
+            row('commentarySubtitles', 'Commentary subtitles'),
+            row('commentaryExtended', 'Extended conversations'),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Pick<String>(
+                session.settings['commentaryLight'] == true
+                    ? 'light'
+                    : session.settings['commentaryImmersive'] == true
+                    ? 'immersive'
+                    : 'standard',
+                const {'light': 'Light', 'standard': 'Standard', 'immersive': 'Immersive'},
+                (value) {
+                  session.set('commentaryLight', value == 'light');
+                  session.set('commentaryImmersive', value == 'immersive');
+                },
+                label: 'Commentary frequency',
+              ),
+            ),
+            for (final entry in const {
+              'aditya': 'Aditya Menon',
+              'arvind': 'Arvind Deshpande',
+              'karthik': 'Karthik Varma',
+              'vikram': 'Vikram Rathore',
+              'marcus': 'Marcus James',
+              'oliver': 'Oliver Bennett',
+            }.entries)
+              SandSwitch(entry.value, session.settings['mute-${entry.key}'] != true, (value) => session.set('mute-${entry.key}', !value)),
             row('vibration', 'Vibration', about: 'When you are outbid or buy a player', last: true),
           ]),
         ),
@@ -93,6 +132,7 @@ class SettingsPage extends StatelessWidget {
           )
         else
           ...parts,
+        const CommentaryAuditions(),
         const Notices(),
         if (Updates.on && !updates) const UpdatesPanel(),
       ]),

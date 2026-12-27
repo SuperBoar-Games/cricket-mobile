@@ -26,50 +26,46 @@ class VoiceCache {
   final Uri base;
   static const _phone = MethodChannel('cricket/phone');
   static const _wait = Duration(seconds: 8);
-  Future<void>? _loading;
-  bool _ready = false;
+  // Download only the exact clip needed. Merely opening the app downloads no audio bank.
+  Future<void> fill(bool Function() enabled) async {}
+  int _generation = 0;
 
-  Future<void> fill(bool Function() enabled) {
-    if (!enabled() || _ready) return Future.value();
-    return _loading ??= _download(enabled).whenComplete(() => _loading = null);
-  }
-
-  Future<void> _download(bool Function() enabled) async {
+  Future<void> _ensure(String clip, String url, {bool hashed = true}) async {
+    final path = await _phone.invokeMethod<String>('voiceDirectory');
+    if (path == null) return;
+    final file = File('$path/$clip');
+    if (await file.exists()) return;
     final client = HttpClient()..connectionTimeout = _wait;
     try {
-      final path = await _phone.invokeMethod<String>('voiceDirectory');
-      if (path == null) return;
-      final bytes = await _read(client, '/v1/voices');
-      final response = jsonDecode(utf8.decode(bytes));
-      if (response case {'clips': final List<dynamic> manifest}) {
-        final clips = manifest.map(VoiceLine.read).nonNulls.map((line) => line.clip).toSet().iterator;
-        var complete = true;
-        await Future.wait(
-          List.generate(4, (_) async {
-            while (enabled() && complete && clips.moveNext()) {
-              final clip = clips.current, file = File('$path/$clip');
-              try {
-                if (await file.exists()) continue;
-                final audio = await _read(client, '/v1/voices/$clip');
-                final hash = sha256.convert(audio).toString().substring(0, 16);
-                if (!clip.endsWith('-$hash.m4a')) {
-                  throw const FormatException('Unexpected recording content');
-                }
-                final pending = File('${file.path}.part');
-                await pending.writeAsBytes(audio, flush: true);
-                await pending.rename(file.path);
-              } on Exception {
-                complete = false;
-              }
-            }
-          }),
-        );
-        _ready = enabled() && complete;
+      final audio = await _read(client, url);
+      if (hashed && !clip.endsWith('-${sha256.convert(audio).toString().substring(0, 16)}.m4a')) {
+        throw const FormatException('Unexpected recording content');
       }
-    } on Exception {
-      // A later visit or a new connection can finish the download.
+      await file.writeAsBytes(audio, flush: true);
     } finally {
       client.close(force: true);
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> auditions() async {
+    final client = HttpClient()..connectionTimeout = _wait;
+    try {
+      final data = jsonDecode(utf8.decode(await _read(client, '/v1/commentary')));
+      return (data['auditions'] as List<dynamic>).cast<Map<String, dynamic>>();
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<int?> audition(String file) async {
+    if (!RegExp(r'^Gullyverse_[A-Za-z0-9_]+\.mp3$').hasMatch(file)) return null;
+    final generation = ++_generation;
+    try {
+      await _ensure(file, '/v1/commentary/auditions/$file', hashed: false);
+      if (generation != _generation) return null;
+      return await _phone.invokeMethod<int>('playCommentary', file);
+    } on Exception {
+      return null;
     }
   }
 
@@ -84,12 +80,21 @@ class VoiceCache {
   }
 
   Future<int?> play(String clip) async {
+    if (!VoiceLine.filename.hasMatch(clip)) return null;
+    final generation = ++_generation;
     try {
+      final cached = await _phone.invokeMethod<int>('playCommentary', clip);
+      if (cached != null) return cached;
+      await _ensure(clip, '/v1/voices/$clip');
+      if (generation != _generation) return null;
       return await _phone.invokeMethod<int>('playCommentary', clip);
     } on Exception {
       return null;
     }
   }
 
-  void stop() => _phone.invokeMethod<void>('stopCommentary').ignore();
+  void stop() {
+    _generation++;
+    _phone.invokeMethod<void>('stopCommentary').ignore();
+  }
 }
