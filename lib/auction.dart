@@ -462,7 +462,10 @@ class _Highest extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              OneLine(large ? '$what\n$whose' : '$what, $whose', const TextStyle(fontSize: 15, height: 1.2), lines: large ? 2 : 1),
+              Text(
+                large ? '$what\n$whose' : '$what, $whose',
+                style: const TextStyle(fontSize: 15, height: 1.2, color: Shade.dark, fontWeight: FontWeight.w600),
+              ),
               SizedBox(
                 key: const ValueKey('highest'),
                 width: double.infinity,
