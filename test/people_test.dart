@@ -32,6 +32,9 @@ class _Server {
       ];
   bool administrator;
   final bool open;
+
+  /// A server from before the count of the players has none.
+  bool counts = true;
   final List<Json> waiting;
   final invites = <Json>[];
 
@@ -58,6 +61,7 @@ class _Server {
     'GET /v1/admin/sign-ups': (_) => _only({
       'open': open,
       'signUps': [...waiting],
+      if (counts) 'players': {'registered': 48, 'activeToday': 9, 'activeThisWeek': 21, 'newThisWeek': 6},
     }),
     'GET /v1/admin/tester-invites': (_) => _only({
       'invites': [...invites],
@@ -188,7 +192,7 @@ void main() {
   }
 
   Finder entry() =>
-      find.descendant(of: find.byType(Menu), matching: find.byWidgetPredicate((w) => w is Press && (w.label ?? '').startsWith('Sign-ups')));
+      find.descendant(of: find.byType(Menu), matching: find.byWidgetPredicate((w) => w is Press && (w.label ?? '').startsWith('Players')));
   Finder go(String label) => find.widgetWithText(FilledButton, label).hitTestable();
   bool can(WidgetTester tester, String label) =>
       tester.widget<FilledButton>(find.widgetWithText(FilledButton, label).first).onPressed != null;
@@ -257,6 +261,19 @@ void main() {
     expect(find.text('Only administrators can do this.'), findsOneWidget);
     expect(find.byType(Go), findsNothing);
     await end(tester, s);
+  });
+
+  testWidgets('how many play, each as a share of all, where the server counts them', (tester) async {
+    for (final counts in [true, false]) {
+      final (frame, s) = await show(tester, _Server(waiting: ['orla'])..counts = counts);
+      frame.show(const PeoplePage());
+      await tester.pumpAndSettle();
+      expect(find.text('Registered'), counts ? findsOneWidget : findsNothing);
+      final bars = tester.widgetList<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).map((b) => b.value);
+      expect(bars, counts ? [1, 21 / 48, 9 / 48, 6 / 48] : isEmpty);
+      if (counts) await keep(tester, 'players');
+      await end(tester, s);
+    }
   });
 
   testWidgets('approving, with the list and the count right at once, and only once', (tester) async {
