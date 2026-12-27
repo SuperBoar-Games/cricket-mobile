@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+## 0.0.10 (2026-12-27)
+
 - Bug reports have a title of their own, and reach us within seconds when they have no picture.
 - Bug reports carry the last steps before them: pages, taps, failed requests and errors. The report page shows them before you send.
 
