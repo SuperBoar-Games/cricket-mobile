@@ -170,6 +170,8 @@ class _Form extends StatefulWidget {
 class _FormState extends State<_Form> {
   late final _name = TextEditingController(text: widget.own?.name);
   late String? _ground = widget.own?.ground;
+  late bool _customGround =
+      widget.own?.j['customGround'] == true || (_ground != null && !grounds.any((g) => g.name == _ground && g.pitch == widget.own?.pitch));
   late String _pitch = widget.own?.pitch ?? 'sporting';
   late int? _climate = widget.own?.j['climate'];
   late Kit _kit = switch (widget.own) {
@@ -187,6 +189,7 @@ class _FormState extends State<_Form> {
     'name': _name.text.trim(),
     'pitch': _pitch,
     'ground': _ground ?? '',
+    'customGround': _customGround,
     'jersey': _kit.jersey,
     'backupJersey': _kit.backup,
     'emblem': _kit.emblem,
@@ -196,7 +199,7 @@ class _FormState extends State<_Form> {
   @override
   Widget build(BuildContext context) {
     // A home ground of the player's own, made in the web game, is kept.
-    final known = grounds.any((g) => g.name == _ground), large = largeText(context);
+    final large = largeText(context);
     final shirt = Shirt(_kit.jersey, _kit.emblem, size: 104);
     final name = Named(
       'Team name',
@@ -238,12 +241,14 @@ class _FormState extends State<_Form> {
                       ),
                     const SizedBox(height: 16),
                     Pick<String?>(
-                      _ground,
+                      _customGround ? 'custom' : _ground,
                       {
-                        if (_ground == null) null: 'Not chosen yet' else if (!known) _ground: _ground!,
+                        if (_ground == null) null: 'Not chosen yet' else if (_customGround) 'custom': _ground!,
                         for (final g in grounds) g.name: g.name,
                       },
                       (name) => setState(() {
+                        if (name == 'custom') return;
+                        _customGround = false;
                         _ground = name;
                         for (final g in grounds) {
                           if (g.name == name) _pitch = g.pitch;
