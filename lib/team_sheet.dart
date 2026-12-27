@@ -290,7 +290,8 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
   Sheet11? _sheet;
   String? _error;
   Timer? _later;
-  Future<dynamic>? _keeping;
+  Future<void> _keeping = Future.value();
+  bool _saving = false;
 
   @override
   void initState() {
@@ -312,28 +313,47 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
 
   @override
   void dispose() {
-    if (_later?.isActive ?? false) _keep();
+    if (_later?.isActive ?? false) _keep().ignore();
     super.dispose();
   }
 
   void _change([void Function()? what]) {
+    if (_saving) return;
     setState(() => what?.call());
     _later?.cancel();
-    _later = Timer(const Duration(seconds: 1), _keep);
+    _later = Timer(const Duration(seconds: 1), () => _keep().ignore());
   }
 
   /// Every change is kept as a draft; a lost one goes with the next.
-  void _keep() {
+  Future<void> _keep() {
     _later?.cancel();
-    _keeping = widget.keep?.call(_sheet!.j)?..ignore();
+    final keep = widget.keep;
+    if (keep == null) return _keeping;
+    final Json snapshot = jsonDecode(jsonEncode(_sheet!.j));
+    final next = _keeping.then<void>((_) async {
+      await keep(snapshot);
+    });
+    _keeping = next.then<void>((_) {}, onError: (_, _) {});
+    return next;
+  }
+
+  Future<void> _saveDraft(String message) async {
+    if (_saving) return;
+    await _keep();
+    if (mounted) say(context, message);
   }
 
   Future<void> _save() async {
-    if (_later?.isActive ?? false) _keep();
-    // A draft that arrives after the team would take its place.
-    await _keeping?.then<void>((_) {}, onError: (_) {});
-    if (!mounted || !await widget.save(context, _sheet!.j) || !mounted) return;
-    Navigator.pop(context);
+    _saving = true;
+    try {
+      if (_later?.isActive ?? false) _keep().ignore();
+      // A draft that arrives after the team would take its place.
+      await _keeping;
+      if (!mounted || !await widget.save(context, _sheet!.j) || !mounted) return;
+      Navigator.pop(context);
+    } finally {
+      _saving = false;
+    }
   }
 
   @override
@@ -352,7 +372,7 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
       clock: widget.clock,
       parts: {
         'Eleven': _eleven(context, sheet),
-        'Bowling': BowlingTab(sheet, _change),
+        'Bowling': BowlingTab(sheet, _change, saveDraft: widget.keep == null ? null : () => _saveDraft('Bowling order draft saved')),
         'Tactics': TacticsTab(sheet, _change, surge: widget.surge),
         'Fields': FieldTab(sheet, _change, edge: widget.edge, rivals: widget.rivals),
       },
@@ -386,7 +406,20 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
         order: sheet.xi.cast(),
         others: [for (final p in reserves) p.id],
         most: Sheet11.most,
-        head: sheet.xi.isEmpty ? const SandHead('Batting order') : FigureHead('Batting order', columnsOf(atBat), after: 2 * Movable.grip),
+        head: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.keep != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: Go('Save playing XI', () => _saveDraft('Playing XI draft saved'), primary: false),
+              ),
+            if (sheet.xi.isEmpty)
+              const SandHead('Batting order')
+            else
+              FigureHead('Batting order', columnsOf(atBat), after: 2 * Movable.grip),
+          ],
+        ),
         between: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

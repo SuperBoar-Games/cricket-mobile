@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, PHPickerViewControllerDelegate {
   private var sounds: [String: AVAudioPlayer] = [:]
   private var commentary: AVAudioPlayer?
+  private let auctionSpeech = AVSpeechSynthesizer()
   private var seaWanted = false
   private var picked: FlutterResult?
 
@@ -22,6 +23,11 @@ import UniformTypeIdentifiers
         case "voiceDirectory": result(self?.voiceDirectory()?.path); return
         case "playCommentary": result(self?.playCommentary(call.arguments as! String)); return
         case "stopCommentary": self?.stopCommentary()
+        case "auctionSpeech":
+          if let call = call.arguments as? [String: Any], let text = call["text"] as? String {
+            self?.auctionSay(text, after: call["after"] as? Bool == true)
+          }
+        case "stopAuctionSpeech": self?.auctionSpeech.stopSpeaking(at: .immediate)
         case "load": (call.arguments as! [String]).forEach { self?.load($0, registrar) }
         case "sea": self?.moveSea(call.arguments as! Bool, registrar)
         case "awake": UIApplication.shared.isIdleTimerDisabled = call.arguments as! Bool
@@ -63,6 +69,15 @@ import UniformTypeIdentifiers
   private func stopCommentary() {
     commentary?.stop()
     commentary = nil
+  }
+
+  private func auctionSay(_ text: String, after: Bool) {
+    guard let voice = AVSpeechSynthesisVoice(language: "en-IN") ?? AVSpeechSynthesisVoice(language: "en-US") else { return }
+    try? AVAudioSession.sharedInstance().setCategory(.ambient)
+    if !after { auctionSpeech.stopSpeaking(at: .immediate) }
+    let call = AVSpeechUtterance(string: text)
+    call.voice = voice
+    auctionSpeech.speak(call)
   }
 
   private static func about() -> [String] {

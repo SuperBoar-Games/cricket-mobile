@@ -33,9 +33,10 @@ class PhasePick extends StatelessWidget {
 // ---------- Who bowls when ----------
 
 class BowlingTab extends StatefulWidget {
-  const BowlingTab(this.sheet, this.change, {super.key, this.phase = 0});
+  const BowlingTab(this.sheet, this.change, {super.key, this.phase = 0, this.saveDraft});
   final Sheet11 sheet;
   final Change change;
+  final Future<void> Function()? saveDraft;
 
   /// The part of the innings to begin with.
   final int phase;
@@ -105,6 +106,8 @@ class _BowlingTabState extends State<BowlingTab> with AutomaticKeepAliveClientMi
               ],
             ),
           if (bowlers.isEmpty) const SandCard([Text('Pick your eleven first. Its bowlers show here.', style: sandText)]),
+          if (bowlers.isNotEmpty && widget.saveDraft != null)
+            Align(alignment: Alignment.centerRight, child: Go('Save bowling order', widget.saveDraft, primary: false)),
         ],
       ),
       [
