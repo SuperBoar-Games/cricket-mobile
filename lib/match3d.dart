@@ -16,6 +16,7 @@ import 'kit.dart';
 import 'match_room.dart';
 import 'models.dart';
 import 'places.dart';
+import 'scene.dart' show Sign;
 import 'session.dart';
 import 'theme.dart';
 import 'trail.dart';
@@ -49,7 +50,7 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
   /// Whether the picture has come up fully and needs nothing behind it.
   bool _full = false;
   Size _pixels = Size.zero;
-  Timer? _start, _resize, _scene, _waits;
+  Timer? _start, _resize, _scene, _waits, _recover;
 
   /// Whether the first picture let the viewer wait longer than [_patience].
   bool _late = false;
@@ -204,6 +205,7 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
   /// Another ball is in the picture, and with it any scene is over.
   void _next() {
     _scene?.cancel();
+    _recover?.cancel();
     setState(() {
       _ended = 0;
       _rests = false;
@@ -293,10 +295,16 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
     if (film == null || _texture == null || _covered) return;
     final now = _room.link.now, left = (film.event.at + film.event.takes - now) / 1000;
     final staged = _ended > 0, calm = MediaQuery.disableAnimationsOf(context);
+    final recoverAt = staged || first != null || calm ? null : film.recoverAt;
+    final atGuard = recoverAt != null && recoverAt <= now;
+    _recover?.cancel();
+    if (recoverAt != null && !atGuard) {
+      _recover = Timer(Duration(milliseconds: recoverAt - now), _send);
+    }
     _rain = staged ? 0 : _rainUntil(now);
     _fell = _falls;
     _middle = null;
-    if (first != null || _rests && _rain == 0) {
+    if (first != null || ((_rests || atGuard) && _rain == 0)) {
       final rest = restOf(film, _room.game, before: first != null), b = rest.event.ball!;
       _middle = (b.batter, b.nonStriker);
       return _call('ball', {
@@ -340,6 +348,7 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
     _start?.cancel();
     _resize?.cancel();
     _waits?.cancel();
+    _recover?.cancel();
     if (_texture != null) _call('close');
     _texture = null;
     super.dispose();
@@ -381,7 +390,28 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
                       fit: StackFit.expand,
                       children: [
                         Texture(textureId: _texture!),
+                        ValueListenableBuilder(
+                          valueListenable: _room.shown,
+                          builder: (_, shown, _) {
+                            final delivery = shown ?? _first;
+                            return delivery != null && _ended == 0 && freeHitFor(delivery.event, _room.events)
+                                ? const Align(
+                                    alignment: Alignment.topCenter,
+                                    child: Padding(
+                                      padding: EdgeInsets.only(top: 10),
+                                      child: IgnorePointer(child: Sign('Free hit', gold: true)),
+                                    ),
+                                  )
+                                : const SizedBox.shrink();
+                          },
+                        ),
                         ValueListenableBuilder(valueListenable: _room.shown, builder: (_, film, _) => _ReviewWords(_room, film)),
+                        ValueListenableBuilder(
+                          valueListenable: _room.shown,
+                          builder: (_, film, _) => film == null || _ended > 0
+                              ? const SizedBox.shrink()
+                              : _SixDistance(_room, film, key: ValueKey(film.event.at)),
+                        ),
                         if (_ended > 0)
                           Semantics(
                             button: true,
@@ -398,6 +428,56 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
       );
     },
   );
+}
+
+class _SixDistance extends StatefulWidget {
+  const _SixDistance(this.room, this.film, {super.key});
+  final MatchRoom room;
+  final Film film;
+
+  @override
+  State<_SixDistance> createState() => _SixDistanceState();
+}
+
+class _SixDistanceState extends State<_SixDistance> {
+  Timer? _timer;
+  bool _shown = false;
+
+  int get _metres {
+    final ball = widget.film.event.ball;
+    return ball?.boundary == 6 ? ball!.track('carry').round() : 0;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_metres > 0) {
+      final film = widget.film;
+      final wait = max(0, film.event.at + film.settles - widget.room.link.now);
+      _timer = Timer(Duration(milliseconds: wait), () => setState(() => _shown = true));
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => !_shown || _metres <= 0
+      ? const SizedBox.shrink()
+      : Align(
+          alignment: Alignment.bottomRight,
+          child: IgnorePointer(
+            child: Container(
+              margin: const EdgeInsets.all(12),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(color: Shade.dark, borderRadius: BorderRadius.circular(8)),
+              child: Text('Six distance  $_metres m', style: const TextStyle(color: Shade.cream)),
+            ),
+          ),
+        );
 }
 
 /// The words of the third umpire over the picture: those of the flat view, at the same moments. The library draws the marks.

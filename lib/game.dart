@@ -276,7 +276,7 @@ extension type const Ball(Json j) implements Object {
   int get boundary => j['boundary'];
   int get crossings => j['crossings'];
   bool get swapped => j['swapped'];
-  bool get freeHit => j['freeHit'];
+  bool get freeHit => j['freeHit'] == true;
   int get score => j['score'];
   int get wickets => j['wickets'];
   int get balls => j['balls'];

@@ -13,6 +13,17 @@ import 'game.dart';
 import 'link.dart';
 import 'models.dart';
 
+/// The event's freeHit flag belongs to the delivery following it.
+bool freeHitFor(Event event, List<Event> events) {
+  for (final previous in events.reversed) {
+    final ball = previous.ball;
+    if (previous.number < event.number && ball != null) {
+      return previous.innings == event.innings && ball.freeHit;
+    }
+  }
+  return false;
+}
+
 /// When the parts of a ball are shown, in milliseconds from its start.
 class Film {
   Film(this.event) {
@@ -29,6 +40,16 @@ class Film {
   }
   final Event event;
   late final int runUp, played, settles;
+
+  /// At a dot or a boundary, show the next guard once the shot is over.
+  int? get recoverAt {
+    final ball = event.ball!;
+    if (ball.crossings > 0 || ball.out != null || ball.review != null) return null;
+    if ((ball.legal && ball.runs == 0) || ball.boundary == 4 || ball.boundary == 6) {
+      return event.at + max(settles, played + 350);
+    }
+    return null;
+  }
 
   /// The time of the match, or less of it when a long ball does not fit.
   late final double pace;
@@ -294,7 +315,7 @@ class MatchRoom extends ChangeNotifier implements Watcher, Rests {
       'striker': change ? b.nonStriker : b.batter,
       'nonStriker': change ? b.batter : b.nonStriker,
       'bowler': b.bowler,
-      'freeHit': b.noBalls > 0,
+      'freeHit': b.freeHit,
     });
   }
 
