@@ -4,6 +4,13 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- The fielding manager can change the bowling order for remaining overs during a strategic timeout.
+
+- The 3D view shows free hits after no-balls and displays six distance once the shot is complete.
+
+- Licences is a short page of pictures, sounds, the 3D and fonts. It credits the makers of the players' movements, and one row leads to the list of the software.
+- Next Batter hides dismissed players and lists an eligible Impact Player first. Reusing a team keeps its batting intent.
+
 - Replays show the pitch, the weather, the light, the wicketkeeper and the players' looks as they were with each ball, not as they are at the end.
 
 - Highlights prepare the next moment while the one before it plays, and give everybody a place in matches from the old game.
@@ -13,13 +20,6 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 - All steps on the mountain of Glory stand on it, and the way over the snow is dark, on the home page too.
 
 - For administrators, how many play is drawn over the last 30 days.
-
-- The fielding manager can change the bowling order for remaining overs during a strategic timeout.
-
-- The 3D view shows free hits after no-balls and displays six distance once the shot is complete.
-
-- Licences is a short page of pictures, sounds, the 3D and fonts. It credits the makers of the players' movements, and one row leads to the list of the software.
-- Next Batter hides dismissed players and lists an eligible Impact Player first. Reusing a team keeps its batting intent.
 
 ## 0.0.11 (2026-12-27)
 
