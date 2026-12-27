@@ -15,6 +15,7 @@ import 'motion.dart';
 import 'scene.dart';
 import 'session.dart';
 import 'theme.dart';
+import 'trail.dart';
 import 'widgets.dart';
 import 'world.dart' show FriendlyIsland, sampleTeams;
 
@@ -467,6 +468,7 @@ class _BugPageState extends State<BugPage> {
         'screen': _page,
         'appVersion': '${_from.app}, ${_from.phone}',
         'picture': picture != null,
+        'trail': _before,
       },
     ))['id'];
     if (picture != null) {
@@ -481,6 +483,11 @@ class _BugPageState extends State<BugPage> {
     _title.clear();
     _text.clear();
     if (mounted) setState(() => _picture = null);
+  }
+
+  String get _before {
+    final box = MediaQuery.sizeOf(context);
+    return 'Window:  ${box.width.round()} x ${box.height.round()}, ${MediaQuery.devicePixelRatioOf(context)} pixels to a point\n\n$trail';
   }
 
   String get _page => Frame.of(context)?.came.name ?? '';
@@ -559,6 +566,7 @@ class _BugPageState extends State<BugPage> {
                 const _Fact('Time', 'When you send it'),
                 _Fact('Title', title.isEmpty ? 'The first line of your text' : title),
                 _Fact('Your text', text.isEmpty ? 'Nothing yet' : text),
+                _Fact('Before this', _before),
                 _Fact('Picture', 'None', picture: _picture),
                 const _NeverSent(),
               ]);

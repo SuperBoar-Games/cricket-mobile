@@ -18,6 +18,7 @@ import 'models.dart';
 import 'places.dart';
 import 'session.dart';
 import 'theme.dart';
+import 'trail.dart';
 
 const _channel = MethodChannel('cricket/match3d');
 
@@ -176,6 +177,7 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
       case final why && (.slow || .broken):
         _level = 0;
         no3d.value = why == .slow ? .slow : .stopped;
+        trail.note('3D view: ${why.name}');
         _close();
       case .level:
         _level = max(1, number);

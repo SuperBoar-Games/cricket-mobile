@@ -438,7 +438,9 @@ void main() {
     }
     await tester.tap(find.text('Send the report'));
     await tester.pumpAndSettle();
-    expect(api.asked.where((a) => a.$1 == 'POST /v1/bug-reports').single.$2, {
+    final told = {...api.asked.where((a) => a.$1 == 'POST /v1/bug-reports').single.$2! as Map};
+    expect(told.remove('trail'), allOf(startsWith('Window: '), contains('opened Friendly'), isNot(contains('Report a bug'))));
+    expect(told, {
       'title': 'The clock',
       'text': 'It stops.',
       'screen': 'Friendly, Season',
