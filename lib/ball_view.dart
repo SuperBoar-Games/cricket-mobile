@@ -8,6 +8,7 @@ import 'dart:math';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'as_it_was.dart';
 import 'figures.dart';
 import 'game.dart';
 import 'kit.dart';
@@ -90,8 +91,9 @@ class _BallViewState extends State<BallView> {
     final film = _room.shown.value, last = _show, session = context.session;
     final ball = film?.event.ball;
     if (last != null && last.film == film && last.played?.scene.calm == _calm) return;
-    final ground = _groundIn(ball?.over ?? 0), side = ball?.batting ?? 0, teams = _room.game.teams;
-    final String? keeper = _room.game.play?.side(1 - side)['keeper'];
+    final game = film == null ? _room.game : asItWas(_room.game, film.event);
+    final ground = _groundIn(game, ball?.over ?? 0), side = ball?.batting ?? 0, teams = game.teams;
+    final String? keeper = game.play?.side(1 - side)['keeper'];
     final played = film == null || ball == null
         ? null
         : Played(
@@ -102,8 +104,8 @@ class _BallViewState extends State<BallView> {
               ends: film.seconds(film.event.at + film.event.takes),
               wide: ground.whole,
               keeper: keeper,
-              leftHanded: session.players[ball.batter]?.leftHanded ?? false,
-              spins: session.players[ball.bowler]?.spins ?? ball.track('speed') < 27,
+              leftHanded: leftHanded(game, session.players, ball.batter),
+              spins: spins(game, session.players, ball),
               calm: _calm,
             ),
           );
@@ -146,8 +148,8 @@ class _BallViewState extends State<BallView> {
     ];
   }
 
-  Outfield _groundIn(int over) {
-    final game = _room.game, day = game.day, sky = day?['forecast'], conditions = game.play?.j['conditions'];
+  Outfield _groundIn(Game game, int over) {
+    final day = game.day, sky = day?['forecast'], conditions = game.play?.j['conditions'];
     final num cloud = sky?['cloud'] ?? 0.2, worn = conditions?['wear'] ?? 0;
     // In tenths, as new wear means a ground painted anew.
     final hour = game.hourIn(over), rain = sky?['raining'] == true, far = over.isOdd, wear = (worn * 10).round() / 10;

@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'climb.dart';
 import 'cup.dart';
 import 'cup_way.dart';
 import 'franchise.dart';
@@ -150,8 +151,13 @@ class _GullyversePageState extends State<GullyversePage> with Asks {
         'Legacy': const Beach(afloat: true, child: Loading(_says, [Pale.list], scene: 26)),
       });
     }
-    if (career.franchise == null) return ScenePage(title: 'Gullyverse', body: Beginning(world, _edit, _ask));
     final verse = (world: world, career: career, act: _act, open: _open);
+    if (career.franchise == null) {
+      return ScenePage.parts(key: ValueKey(('none', chosen)), first: min(chosen?.part ?? widget.part, 1), {
+        'Glory': Beginning(world, _edit, _ask),
+        'Immortal': _immortal(verse),
+      });
+    }
     // Chosen again, it begins at that part once more.
     return ScenePage.parts(key: ValueKey(chosen), first: chosen?.part ?? widget.part, {
       'Glory': _glory(verse),
@@ -233,6 +239,12 @@ class _GullyversePageState extends State<GullyversePage> with Asks {
       final c = v.career, regions = v.world.regions, crowns = '${c.crowns.length} of ${count(regions.length, 'crown')}';
       void visit(Region? r) => open<int>(context, RegionPage(v, r)).then((cup) => cup == null || !mounted ? null : _open(cup)).ignore();
       final bar = switch (c.immortal) {
+        _ when c.franchise == null => NightBar(
+          '${count(regions.length, 'crown')} to win',
+          'With a franchise of your own',
+          button: 'Create franchise',
+          onTap: _edit,
+        ),
         final now? => NightBar(
           now.name,
           [?levels[now.difficulty], crowns].join(', '),
@@ -495,17 +507,19 @@ class Mountain extends StatelessWidget {
     return _high * max(min(0.62, widest), min((room.height - foot) / _high, widest));
   }
 
-  /// From the foot to the top.
-  static const _way = [
-    Offset(70, 500), Offset(158, 468), Offset(92, 416), Offset(196, 380), Offset(118, 320), //
-    Offset(214, 276), Offset(160, 218), Offset(236, 174), Offset(196, 118), Offset(238, 64),
-  ];
-
-  /// [step] of all, also between two of them.
-  static Offset _on(double step, int count) {
-    final at = (step * (_way.length - 1) / max(1, count - 1)).clamp(0, _way.length - 1).toDouble(), i = min(at.floor(), _way.length - 2);
-    return Offset.lerp(_way[i], _way[i + 1], at - i)!;
-  }
+  /// Each step stands whole on the rock, which is narrow near the top.
+  static const _climb = Climb(
+    [
+      Offset(70, 500), Offset(158, 468), Offset(92, 416), Offset(196, 380), Offset(130, 320), //
+      Offset(218, 276), Offset(198, 218), Offset(262, 174), Offset(231, 118), Offset(238, 64),
+    ],
+    snow: 118,
+    pale: Color(0xfffbeccb),
+    reached: Shade.gold,
+    dot: 1.6,
+    gap: 9,
+    letters: 15,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -561,7 +575,7 @@ class Mountain extends StatelessWidget {
     // Its sign lies over the lower end of the shirt, so that it does not hide the way it has come.
     final tall = 70.0 * k, high = tall + min(Sign.height(context), 19 * k), lowest = _high * k - 12 - high;
     Offset at(double step) {
-      final on = _on(step, divisions), aside = max(0.0, step - divisions + 2);
+      final on = _climb.at(step, divisions), aside = max(0.0, step - divisions + 2);
       // At the top it stands beside the flag, and at the foot above the water.
       return Offset(side + (on.dx + 58 * aside) * k - 75, min((on.dy - 44 + 8 * aside) * k, lowest));
     }
@@ -640,33 +654,14 @@ class _Rock extends CustomPainter {
           ..strokeCap = StrokeCap.round,
       )
       ..drawPath(_flag, Paint()..color = const Color(0xffc4352c));
-    const pale = Color(0xfffbeccb);
     final own = division == null ? -1 : divisions - division!;
-    final climbed = Paint()..color = Shade.gold, ahead = Paint()..color = pale.withValues(alpha: 0.7);
-    for (var i = 1; i < divisions; i++) {
-      final a = Mountain._on(i - 1.0, divisions), b = Mountain._on(i.toDouble(), divisions), n = (b - a).distance ~/ 9;
-      for (var j = 1; j < n; j++) {
-        canvas.drawCircle(Offset.lerp(a, b, j / n)!, i <= own ? 1.9 : 1.6, i <= own ? climbed : ahead);
-      }
-    }
+    Mountain._climb.way(canvas, divisions, own: own);
     // On a small page the numbers stay 10 pixels high.
     final least = max(1.0, 0.7 / scale);
     for (var i = 0; i < divisions; i++) {
       if (i == own) continue;
-      final at = Mountain._on(i.toDouble(), divisions), r = (i == divisions - 1 ? 15 : 13) * least, below = i < own;
-      canvas
-        ..drawCircle(at, r + 2, Paint()..color = pale)
-        ..drawCircle(at, r, Paint()..color = below ? Shade.gold : Shade.dark);
-      final number = TextPainter(
-        text: TextSpan(
-          text: '${divisions - i}',
-          style: big(15 * least, color: below ? Shade.dark : Shade.cream),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      number
-        ..paint(canvas, at - Offset(number.width / 2, number.height / 2))
-        ..dispose();
+      final at = Mountain._climb.at(i.toDouble(), divisions), r = (i == divisions - 1 ? 15 : 13) * least + 2;
+      Mountain._climb.step(canvas, at, divisions - i, r, lit: i < own, scale: least);
     }
   }
 

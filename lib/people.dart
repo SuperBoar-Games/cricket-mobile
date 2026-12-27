@@ -2,8 +2,6 @@
 /// is one.
 library;
 
-import 'dart:math';
-
 import 'package:material_ui/material_ui.dart';
 
 import 'answers.dart';
@@ -13,6 +11,7 @@ import 'scene.dart';
 import 'seen.dart';
 import 'session.dart';
 import 'theme.dart';
+import 'trend.dart';
 import 'widgets.dart';
 
 const signUpsPath = '/v1/admin/sign-ups', _invitesPath = '/v1/admin/tester-invites';
@@ -146,40 +145,23 @@ class _PeoplePageState extends State<PeoplePage> with Asks {
   }
 
   Widget _count(Json players) {
-    final int registered = players['registered'];
+    // A server from before the days were counted says only how it is now.
+    final days = (players['days'] as List? ?? const []).cast<Json>();
     return SandPart('How many play', [
-      for (final (name, about, int n) in [
-        ('Registered', 'Everyone let in', registered),
-        ('Active this week', 'Here in the last 7 days', players['activeThisWeek']),
-        ('Active today', 'Here in the last 24 hours', players['activeToday']),
-        ('New this week', 'Signed up in the last 7 days', players['newThisWeek']),
+      if (days.isNotEmpty)
+        for (final (title, key) in const [('Played a match', 'played'), ('Registered', 'registered')])
+          Trend(title, [for (final d in days) (day: DateTime.parse(d['day']), value: d[key])]),
+      for (final (name, about, key) in const [
+        ('All players', 'Everyone let in', 'registered'),
+        ('New this week', 'Signed up in the last 7 days', 'newThisWeek'),
+        ('Active today', 'Here in the last 24 hours', 'activeToday'),
+        ('Active this week', 'Here in the last 7 days', 'activeThisWeek'),
       ])
-        MergeSemantics(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 6,
-              children: [
-                Row(
-                  spacing: 12,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(name, style: bold.copyWith(color: Shade.dark)),
-                          Text(about, style: sandText),
-                        ],
-                      ),
-                    ),
-                    Text('$n', style: big(23, color: Shade.dark)),
-                  ],
-                ),
-                ExcludeSemantics(child: LinearProgressIndicator(value: n / max(registered, 1))),
-              ],
-            ),
-          ),
+        SandRow(
+          name,
+          about: about,
+          end: Text('${players[key]}', style: big(23, color: Shade.dark)),
+          last: key == 'activeThisWeek',
         ),
     ]);
   }

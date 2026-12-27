@@ -14,6 +14,7 @@ import 'package:cricket/motion.dart';
 import 'package:cricket/people.dart';
 import 'package:cricket/session.dart';
 import 'package:cricket/theme.dart';
+import 'package:cricket/trend.dart';
 import 'package:cricket/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -61,7 +62,17 @@ class _Server {
     'GET /v1/admin/sign-ups': (_) => _only({
       'open': open,
       'signUps': [...waiting],
-      if (counts) 'players': {'registered': 48, 'activeToday': 9, 'activeThisWeek': 21, 'newThisWeek': 6},
+      if (counts)
+        'players': {
+          'registered': 48,
+          'activeToday': 9,
+          'activeThisWeek': 21,
+          'newThisWeek': 6,
+          'days': [
+            for (var i = 0; i < 30; i++)
+              {'day': DateTime.utc(2026, 11, 29 + i).toIso8601String().substring(0, 10), 'registered': 19 + i, 'played': i % 7},
+          ],
+        },
     }),
     'GET /v1/admin/tester-invites': (_) => _only({
       'invites': [...invites],
@@ -263,14 +274,27 @@ void main() {
     await end(tester, s);
   });
 
-  testWidgets('how many play, each as a share of all, where the server counts them', (tester) async {
+  testWidgets('how many play over the last days, where the server counts them', (tester) async {
     for (final counts in [true, false]) {
       final (frame, s) = await show(tester, _Server(waiting: ['orla'])..counts = counts);
       frame.show(const PeoplePage());
       await tester.pumpAndSettle();
       expect(find.text('Registered'), counts ? findsOneWidget : findsNothing);
-      final bars = tester.widgetList<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).map((b) => b.value);
-      expect(bars, counts ? [1, 21 / 48, 9 / 48, 6 / 48] : isEmpty);
+      expect(find.byType(Trend), counts ? findsNWidgets(2) : findsNothing);
+      if (counts) {
+        final all = find.byType(Trend).last;
+        expect(find.descendant(of: all, matching: find.text('48')), findsOneWidget);
+        // The day under the finger.
+        final line = tester.getRect(find.descendant(of: all, matching: find.byType(GestureDetector)));
+        final finger = await tester.startGesture(line.centerLeft + const Offset(40, 0));
+        await finger.moveBy(const Offset(30, 0));
+        await finger.moveTo(line.centerLeft + const Offset(36, 0));
+        await tester.pump();
+        expect(find.descendant(of: all, matching: find.text('19')), findsOneWidget);
+        await finger.up();
+        await tester.pump();
+        expect(find.descendant(of: all, matching: find.text('48')), findsOneWidget);
+      }
       if (counts) await keep(tester, 'players');
       await end(tester, s);
     }
