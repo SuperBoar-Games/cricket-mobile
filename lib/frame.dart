@@ -1,6 +1,7 @@
 /// The frame of the app: the menu that slides in from the left under the finger, and the pages it leads to.
 library;
 
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/gestures.dart';
@@ -15,6 +16,7 @@ import 'guide.dart';
 import 'gullyverse.dart';
 import 'inbox.dart';
 import 'match.dart';
+import 'match_bar.dart';
 import 'menu.dart';
 import 'mine.dart';
 import 'motion.dart';
@@ -63,19 +65,36 @@ class Frame extends StatefulWidget {
 
 /// The routes inside the frame, the lowest first.
 class _Routes extends NavigatorObserver {
+  _Routes(this.turned);
+  final VoidCallback turned;
   final all = <Route<dynamic>>[];
 
   /// Those that lie on the places of the menu.
   Iterable<Route<dynamic>> get over => all.skip(1);
 
   @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => all.add(route);
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    all.add(route);
+    turned();
+  }
+
   @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => all.remove(route);
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    all.remove(route);
+    turned();
+  }
+
   @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => all.remove(route);
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    all.remove(route);
+    turned();
+  }
+
   @override
-  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) => all[all.indexOf(oldRoute!)] = newRoute!;
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    all[all.indexOf(oldRoute!)] = newRoute!;
+    turned();
+  }
 }
 
 class FrameState extends State<Frame> with TickerProviderStateMixin {
@@ -87,7 +106,24 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
   bool _out = false;
 
   final _way = GlobalKey<NavigatorState>();
-  final _routes = _Routes();
+  late final _routes = _Routes(_turned);
+
+  /// The match that was opened last, until the bar that leads back to it is closed.
+  MatchPage? _match;
+
+  /// The one that the bar leads back to: not while its page is there, and not on the home page, which tells of it itself.
+  final _left = ValueNotifier<MatchPage?>(null);
+
+  void _turned() {
+    final open = _routes.all.map((r) => r.settings.arguments).whereType<MatchPage>().lastOrNull;
+    // Someone with a watch link has no frame of their own to come back from.
+    if (open != null) _match = open.link == null && open.code == null ? open : null;
+    // The routes also change while the pages are built.
+    scheduleMicrotask(() {
+      if (mounted) _left.value = open != null || _place == Place.home && _routes.over.isEmpty ? null : _match;
+    });
+  }
+
   final _shirts = MaterialApp.createMaterialHeroController();
   late final _observers = [_routes, _shirts];
 
@@ -124,6 +160,7 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
     menu.dispose();
     _shirts.dispose();
     _moved.dispose();
+    _left.dispose();
     _full.dispose();
     _grown.dispose();
     mine.dispose();
@@ -142,6 +179,7 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
   void _move(VoidCallback change) {
     setState(change);
     _moved.value++;
+    _turned();
   }
 
   /// What a page calls itself while it is in front: its title, and the part of it that is shown.
@@ -301,14 +339,26 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
                           builder: (_, full, pages) => TickerMode(enabled: !full, child: pages!),
                           child: NotificationListener<NavigationNotification>(
                             onNotification: _hear,
-                            child: Navigator(
-                              key: _way,
-                              observers: _observers,
-                              onGenerateInitialRoutes: (_, _) => [
-                                Turn<void>((_) => _Places(this)),
-                                if (widget.first case final first?) Turn<void>.of(first),
-                              ],
-                              onGenerateRoute: (_) => null,
+                            child: ValueListenableBuilder(
+                              valueListenable: _left,
+                              child: Navigator(
+                                key: _way,
+                                observers: _observers,
+                                onGenerateInitialRoutes: (_, _) => [
+                                  Turn<void>((_) => _Places(this)),
+                                  if (widget.first case final first?) Turn<void>.of(first),
+                                ],
+                                onGenerateRoute: (_) => null,
+                              ),
+                              builder: (_, left, pages) => MatchBar(
+                                left?.match,
+                                pages: pages!,
+                                back: () => lay(left!),
+                                close: () {
+                                  _match = null;
+                                  _turned();
+                                },
+                              ),
                             ),
                           ),
                         ),

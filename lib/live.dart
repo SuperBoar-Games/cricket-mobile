@@ -1,8 +1,10 @@
 /// The match while it is played: the score, the ground, the over ball by ball, and who is in the middle.
 library;
 
+import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -67,9 +69,10 @@ class LiveTab extends StatelessWidget {
                   Expanded(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 160),
-                      child: Stack(
-                        children: [
+                      child: _Picture(
+                        (controls) => [
                           Positioned.fill(top: 54, child: BallView(room)),
+                          Positioned(right: 24, top: 66, child: controls(const _Speaker())),
                           Positioned(
                             left: 12,
                             right: 12,
@@ -80,15 +83,18 @@ class LiveTab extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 spacing: 8,
                                 children: [
-                                  if (scene3d != null && no != .cannot) _View(no),
+                                  if (scene3d != null && no != .cannot) controls(_View(no)),
                                   Expanded(
-                                    child: Told(room, () => room.figures, (context) {
-                                      final play = room.game.play;
-                                      return _Now(
-                                        play?.result == null ? play : null,
-                                        no3d: SessionScope.of(context).settings['match3d']! ? no?.text ?? '' : '',
-                                      );
-                                    }),
+                                    child: VoiceCommentary(
+                                      room,
+                                      child: Told(room, () => room.figures, (context) {
+                                        final play = room.game.play;
+                                        return _Now(
+                                          play?.result == null ? play : null,
+                                          no3d: SessionScope.of(context).settings['match3d']! ? no?.text ?? '' : '',
+                                        );
+                                      }),
+                                    ),
                                   ),
                                 ],
                               ),
@@ -109,7 +115,6 @@ class LiveTab extends StatelessWidget {
                   ),
                   if (begun) Told(room, () => room.figures, (_) => _Middle(room, room.game.play!)),
                   told((_) => _Over(room)),
-                  VoiceCommentary(room),
                   if (begun) told((_) => LiveMore(room)) else const SizedBox(height: 1),
                 ],
               ),
@@ -120,6 +125,67 @@ class LiveTab extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The picture of the match. Its controls leave after a while and come back with a tap on it.
+class _Picture extends StatefulWidget {
+  const _Picture(this.parts);
+  final List<Widget> Function(Widget Function(Widget) controls) parts;
+
+  @override
+  State<_Picture> createState() => _PictureState();
+}
+
+class _PictureState extends State<_Picture> {
+  static const _stay = Duration(seconds: 4);
+  final _shown = ValueNotifier(true);
+  late Timer _leaving;
+  Offset? _down;
+
+  Timer _leave() => Timer(_stay, () => _shown.value = false);
+
+  @override
+  void initState() {
+    super.initState();
+    _leaving = _leave();
+  }
+
+  void _show() {
+    _leaving.cancel();
+    _leaving = _leave();
+    _shown.value = true;
+  }
+
+  @override
+  void dispose() {
+    _leaving.cancel();
+    _shown.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: (e) => _down = e.position,
+    // A finger that moved scrolls the page.
+    onPointerUp: (e) => (e.position - _down!).distance < kTouchSlop ? _show() : null,
+    child: Stack(
+      children: widget.parts(
+        (child) => ValueListenableBuilder(
+          valueListenable: _shown,
+          child: child,
+          builder: (context, shown, child) {
+            // A screen reader has to find them.
+            final on = shown || MediaQuery.accessibleNavigationOf(context);
+            return IgnorePointer(
+              ignoring: !on,
+              child: AnimatedOpacity(opacity: on ? 1 : 0, duration: Motion.still ? Duration.zero : Motion.long, child: child),
+            );
+          },
+        ),
+      ),
+    ),
+  );
 }
 
 /// Text whose characters roll when they change.
@@ -265,6 +331,27 @@ class _View extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The switch over all sounds, the same as in the settings.
+class _Speaker extends StatelessWidget {
+  const _Speaker();
+
+  @override
+  Widget build(BuildContext context) {
+    final session = SessionScope.of(context), on = session.settings['sound']!;
+    return IconButton.filled(
+      style: IconButton.styleFrom(
+        backgroundColor: Shade.dark,
+        foregroundColor: Shade.cream,
+        fixedSize: const Size.square(48),
+        shape: RoundedRectangleBorder(borderRadius: nameGround.borderRadius!),
+      ),
+      tooltip: on ? 'Turn the sound off' : 'Turn the sound on',
+      icon: Icon(on ? Icons.volume_up_rounded : Icons.volume_off_rounded, size: 24),
+      onPressed: () => session.set('sound', !on),
     );
   }
 }

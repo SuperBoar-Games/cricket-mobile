@@ -130,6 +130,38 @@ void main() {
     });
   }
 
+  testWidgets('the speaker is the setting for all sounds, also without 3D', (tester) async {
+    for (final in3d in [true, false]) {
+      final s = await show(tester, _playing(), in3d: in3d);
+      await tester.tap(find.byTooltip('Turn the sound off'));
+      await tester.pump();
+      expect(s.settings['sound'], isFalse);
+      await keep(tester, 'app-silent-${in3d ? '3d' : 'none'}');
+      await tester.tap(find.byTooltip('Turn the sound on'));
+      await tester.pump();
+      expect(s.settings['sound'], isTrue);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('the controls leave the picture after a while, and a tap on it brings them back', (tester) async {
+    final s = await show(tester, _playing());
+    final speaker = find.byTooltip('Turn the sound off'), place = tester.getCenter(speaker);
+    expect(speaker.hitTestable(), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 1));
+    expect(speaker.hitTestable(), findsNothing);
+    await keep(tester, 'app-bare');
+    // Where the speaker was: it comes back, and is not pressed unseen.
+    await tester.tapAt(place);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(s.settings['sound'], isTrue);
+    expect(speaker.hitTestable(), findsOneWidget);
+    expect(find.text('2D').hitTestable(), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('no switch where the phone has no 3D', (tester) async {
     await show(tester, _playing(), in3d: false);
     expect(find.text('3D'), findsNothing);
