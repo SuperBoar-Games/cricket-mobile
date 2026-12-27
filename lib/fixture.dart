@@ -136,7 +136,9 @@ class FixturePage extends StatelessWidget {
       );
     }
     if (p.team == null || f.result != null || f.startedAt != null) return null;
-    return Go('Play this match', () async {
+    final label = f.playLabel(room.cup, p.team, DateTime.now());
+    if (label == null) return null;
+    return Go(label, () async {
       final Json made = await room.api.call('POST', '/v1/cups/${room.id}/fixtures/$id/match');
       if (context.mounted) openPage(context, made['id']);
     });
