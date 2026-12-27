@@ -28,6 +28,8 @@ class _VoiceCommentaryState extends State<VoiceCommentary> with WidgetsBindingOb
   final _queue = CommentaryQueue();
   Timer? _end;
   Timer? _recordingEnd;
+  Timer? _deadline;
+  int? _eventNumber;
   var _turn = 0;
   var _recording = 0;
   var _visible = false;
@@ -47,6 +49,7 @@ class _VoiceCommentaryState extends State<VoiceCommentary> with WidgetsBindingOb
     WidgetsBinding.instance.addObserver(this);
     widget.room.addListener(_roomChanged);
     widget.room.moment.addListener(_settled);
+    widget.room.film.addListener(_deliveryStarted);
   }
 
   @override
@@ -56,8 +59,10 @@ class _VoiceCommentaryState extends State<VoiceCommentary> with WidgetsBindingOb
     _stop();
     oldWidget.room.removeListener(_roomChanged);
     oldWidget.room.moment.removeListener(_settled);
+    oldWidget.room.film.removeListener(_deliveryStarted);
     widget.room.addListener(_roomChanged);
     widget.room.moment.addListener(_settled);
+    widget.room.film.addListener(_deliveryStarted);
   }
 
   @override
@@ -84,12 +89,29 @@ class _VoiceCommentaryState extends State<VoiceCommentary> with WidgetsBindingOb
     if (widget.room.again != null) _stop();
   }
 
+  void _deliveryStarted() {
+    final current = _eventNumber;
+    final next = widget.room.film.value?.event.number;
+    if (current != null && next != null && next > current) _stop();
+  }
+
   void _settled() {
     if (!_canPlay) return;
     final event = widget.room.moment.value;
-    final broadcast = CommentaryBroadcast.read(event?.part('broadcast'));
+    if (event == null) return;
+    _eventNumber = event.number;
+    _deadline?.cancel();
+    final broadcast = CommentaryBroadcast.read(event.part('broadcast'));
+    if (broadcast != null) {
+      final remaining = broadcast.expires.millisecondsSinceEpoch - _session.link.now - 100;
+      if (remaining <= 0) {
+        _stop();
+        return;
+      }
+      _deadline = Timer(Duration(milliseconds: remaining), _stop);
+    }
     final record = broadcast?.outcome.where((turn) => turn.clip != null).firstOrNull;
-    final line = record == null ? VoiceLine.read(event?.part('voice')) : VoiceLine(record.clip!, record.speaker, record.text);
+    final line = record == null ? VoiceLine.read(event.part('voice')) : VoiceLine(record.clip!, record.speaker, record.text);
     if (_session.hears(.voices) && line != null && broadcast?.turns.any((turn) => turn.clip != null) != true) {
       final priority = broadcast?.priority ?? 4;
       if ((!_playing || priority <= 1) && (_session.settings['commentaryLight'] != true || broadcast == null || priority <= 1)) {
@@ -105,7 +127,7 @@ class _VoiceCommentaryState extends State<VoiceCommentary> with WidgetsBindingOb
               settings['commentaryImmersive'] != true &&
               !broadcast.extended &&
               broadcast.priority == 4 &&
-              event!.number.isEven);
+              event.number.isEven);
       final call = broadcast.call;
       final turns = [
         if (call != null) CommentaryTurn('', '', call, 3600, null),
@@ -174,6 +196,8 @@ class _VoiceCommentaryState extends State<VoiceCommentary> with WidgetsBindingOb
     _queue.clear();
     _end?.cancel();
     _recordingEnd?.cancel();
+    _deadline?.cancel();
+    _eventNumber = null;
     _session.voices.stop();
     _playing = false;
     if (rebuild && _caption != null) setState(() => _caption = null);
@@ -184,6 +208,7 @@ class _VoiceCommentaryState extends State<VoiceCommentary> with WidgetsBindingOb
     _stop(rebuild: false);
     widget.room.removeListener(_roomChanged);
     widget.room.moment.removeListener(_settled);
+    widget.room.film.removeListener(_deliveryStarted);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
