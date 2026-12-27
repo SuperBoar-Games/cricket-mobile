@@ -555,6 +555,9 @@ class _ReviewWordsState extends State<_ReviewWords> {
   Widget build(BuildContext context) {
     // From the stumps down, as the marks lie in the picture. All have their places from the first on, so that none moves
     final marks = _seen.isEmpty ? const <Mark>[] : _played!.found.reversed;
+    final review = _seen.isEmpty ? null : widget.film?.event.ball?.review;
+    final asker = review?['asker'] as String?;
+    final caller = review == null ? null : context.session.players[asker]?.name ?? widget.room.game.name(review['by'] as int);
     return Align(
       alignment: _fromRight ? Alignment.bottomLeft : Alignment.bottomRight,
       child: Padding(
@@ -565,6 +568,7 @@ class _ReviewWordsState extends State<_ReviewWords> {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 4,
           children: [
+            if (caller != null) Sign('Review requested by $caller'),
             for (final m in marks)
               Opacity(
                 opacity: _seen.contains(m.of) ? 1 : 0,
