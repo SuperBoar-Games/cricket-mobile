@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'map.dart' show card;
 import 'models.dart';
 import 'scene.dart';
 import 'sections.dart' show Segments;
@@ -50,6 +51,13 @@ Release? newest(List<dynamic> releases, {required bool nightly}) {
   return best;
 }
 
+/// Every version after [code] up to the newest one, that one first.
+List<Release> since(int code, List<dynamic> releases, {required bool nightly}) => [
+  for (final r in releases.cast<Json>())
+    if (!r['draft'] && (nightly || !r['prerelease']))
+      if (Release.of(r) case final release? when release.code > code) release,
+]..sort((a, b) => b.code.compareTo(a.code));
+
 /// Whether an auction or a match of this person runs now, from the server's lists of [cups] and [matches].
 /// The tournaments of their franchise are in none of the two.
 bool playing(List<dynamic> cups, List<dynamic> matches, [List<dynamic> tournaments = const []]) =>
@@ -63,10 +71,37 @@ class Updates extends ChangeNotifier {
   Updates._(this._session);
 
   static bool get on => _releases != '' && Platform.isAndroid;
-  static late final Updates _one;
+  static Updates? _one;
+
+  /// The newer version that Home tells of, until its bar is closed.
+  static final news = ValueNotifier<Release?>(null);
+
+  /// What the version that was just installed brought, until it was looked at or closed.
+  static final brought = ValueNotifier<List<Release>>([]);
+
+  static void seen() {
+    _one
+      ?.._seen = _one!.code
+      .._save();
+    brought.value = [];
+  }
+
+  /// What an update to [to] brings, with the versions that were skipped.
+  static List<Release> upTo(Release to) => switch (_one) {
+    final u? => since(u.code, u._list, nightly: u.nightly),
+    null => [to],
+  };
 
   static void start(Session session) {
     if (on) _one = Updates._(session).._start().ignore();
+  }
+
+  /// Home says nothing more of this version. The settings still offer it.
+  static void close() {
+    _one
+      ?.._closed = news.value?.code
+      .._save();
+    news.value = null;
   }
 
   static const _phone = MethodChannel('cricket/updates');
@@ -93,11 +128,17 @@ class Updates extends ChangeNotifier {
 
   /// Why [release] is not installed by itself: `ask` at the next start, `asked` already, or `refused` by Android or the check.
   String? _held;
+
+  /// The version whose bar on Home was closed.
+  int? _closed;
+
+  /// The version up to which this person knows what is new.
+  int _seen = 0;
   HttpClient? _client;
   bool _cancelled = false;
   Timer? _away;
 
-  bool get auto => _session.settings['autoUpdate'] ?? false;
+  bool get auto => _session.settings['autoUpdate'] ?? true;
   bool get nightly => _session.settings['nightly'] ?? false;
   bool get busy => stage == Stage.checking || stage == Stage.loading || stage == Stage.installing;
 
@@ -118,6 +159,17 @@ class Updates extends ChangeNotifier {
     _tried = _time(saved?['tried']);
     release = newest(_list, nightly: nightly);
     if (saved?['of'] == release?.code) _held = saved?['held'];
+    _closed = saved?['closed'];
+    // A version before 0.0.9 kept no 'seen', and somebody new has nothing to catch up on.
+    _seen = saved == null ? code : saved['seen'] ?? code - 1;
+    brought.value = [
+      for (final r in since(_seen, _list, nightly: nightly))
+        if (r.code <= code && r.notes != '') r,
+    ];
+    // More often than [_every], or the look after six hours would fall a moment short of them.
+    Timer.periodic(const Duration(hours: 1), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) _auto().ignore();
+    });
     _look();
     // A link may lead to an auction, so nothing is asked on the way there.
     bool may() => auto && stage == Stage.ready && _held == 'ask';
@@ -150,12 +202,17 @@ class Updates extends ChangeNotifier {
 
   void _save() {
     final checked = this.checked?.millisecondsSinceEpoch, tried = _tried?.millisecondsSinceEpoch;
-    _saved.write('', jsonEncode({'checked': checked, 'tried': tried, 'of': release?.code, 'held': _held})).ignore();
+    _saved
+        .write('', jsonEncode({'checked': checked, 'tried': tried, 'of': release?.code, 'held': _held, 'closed': _closed, 'seen': _seen}))
+        .ignore();
   }
+
+  bool get _newer => release != null && release!.code > code && _held != 'refused';
 
   void _set(Stage to, [String? wrong]) {
     stage = to;
     error = wrong;
+    news.value = _newer && release!.code != _closed ? release : null;
     notifyListeners();
   }
 
@@ -164,12 +221,11 @@ class Updates extends ChangeNotifier {
     final before = release?.code, found = newest(_list, nightly: nightly);
     release = found;
     if (found?.code != before) _held = null;
-    final newer = found != null && found.code > code && _held != 'refused';
     for (final f in _folder.listSync()) {
-      if (!newer || !f.path.contains('/${found.code}.')) f.deleteSync();
+      if (!_newer || !f.path.contains('/${found!.code}.')) f.deleteSync();
     }
     _set(
-      !newer
+      !_newer
           ? Stage.idle
           : _file('apk').existsSync()
           ? Stage.ready
@@ -195,13 +251,13 @@ class Updates extends ChangeNotifier {
     _save();
   }
 
-  /// Without anyone asking: a check now and then, and the download where it costs nothing.
+  /// Without anyone asking: a check now and then, and with [auto] the download where it costs nothing.
   Future<void> _auto() async {
-    if (!auto || busy) return;
+    if (busy) return;
     final here = await _here();
     if (here['busy'] || !here['online']) return;
     if (_tried == null || DateTime.now().difference(_tried!) >= _every) await check(byHand: false);
-    if (stage == Stage.found && _held == null && !here['metered']) await download(byHand: false);
+    if (auto && stage == Stage.found && _held == null && !here['metered']) await download(byHand: false);
   }
 
   Future<void> download({bool byHand = true}) async {
@@ -321,11 +377,83 @@ class Updates extends ChangeNotifier {
   }
 }
 
+/// The bar on Home that tells of a newer version, or once of the one just installed. [open] leads to the updates in the settings.
+class NewVersion extends StatelessWidget {
+  const NewVersion(this.open, {super.key});
+  final VoidCallback open;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([Updates.news, Updates.brought]),
+    builder: (context, _) => switch ((Updates.news.value, Updates.brought.value)) {
+      (final release?, _) => _bar(context, 'Version ${release.name} is out', Updates.upTo(release), Updates.close, update: true),
+      (_, [final now, ...]) => _bar(context, 'Updated to ${now.name}', Updates.brought.value, Updates.seen),
+      _ => const SizedBox.shrink(),
+    },
+  );
+
+  Widget _bar(BuildContext context, String title, List<Release> what, VoidCallback close, {bool update = false}) =>
+      MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.3,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: DecoratedBox(
+              decoration: card,
+              child: Material(
+                type: MaterialType.transparency,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        onTap: () {
+                          openSheet<void>(context, Sheet("What's new", [WhatsNew(what)]));
+                          if (!update) close();
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 6, 0, 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: bold.copyWith(color: Shade.cream),
+                              ),
+                              Text("What's new", style: bold.copyWith(color: Shade.gold)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (update)
+                      TextButton(
+                        style: TextButton.styleFrom(foregroundColor: Shade.gold, minimumSize: const Size(48, 48)),
+                        onPressed: open,
+                        child: const Text('Update'),
+                      ),
+                    IconButton(
+                      tooltip: 'Close',
+                      onPressed: close,
+                      icon: const Icon(Icons.close_rounded, color: Shade.cream),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
 class UpdatesPanel extends StatelessWidget {
   const UpdatesPanel({super.key});
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: Updates._one, builder: (context, _) => _panel(context, Updates._one));
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: Updates._one!, builder: (context, _) => _panel(context, Updates._one!));
 
   Widget _panel(BuildContext context, Updates u) => SandPart('Updates', aside: Text('${u.name} (${u.code})'), [
     const SizedBox(height: 6),
@@ -411,7 +539,28 @@ class _About extends StatelessWidget {
     spacing: 4,
     children: [
       Text('Version ${release.name}, ${_mb(release.size)} MB', style: bold),
-      if (release.notes != '') Text(release.notes, style: sandText, maxLines: 12, overflow: TextOverflow.ellipsis),
+      WhatsNew(Updates.upTo(release), style: sandText),
+    ],
+  );
+}
+
+class WhatsNew extends StatelessWidget {
+  const WhatsNew(this.releases, {super.key, this.style});
+  final List<Release> releases;
+  final TextStyle? style;
+
+  static final _dash = RegExp('^ *- ', multiLine: true);
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 4,
+    children: [
+      for (final r in releases)
+        if (r.notes != '') ...[
+          if (releases.length > 1) Text(r.name, style: bold.merge(style?.copyWith(fontWeight: FontWeight.w600))),
+          Text(r.notes.replaceAll(_dash, '• '), style: style),
+        ],
     ],
   );
 }

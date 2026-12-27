@@ -33,9 +33,12 @@ class PhasePick extends StatelessWidget {
 // ---------- Who bowls when ----------
 
 class BowlingTab extends StatefulWidget {
-  const BowlingTab(this.sheet, this.change, {super.key, this.phase = 0});
+  const BowlingTab(this.sheet, this.change, {super.key, this.phase = 0, this.saveDraft, this.previous, this.autoPick});
   final Sheet11 sheet;
   final Change change;
+  final Future<void> Function()? saveDraft;
+  final List<String>? previous;
+  final Widget? autoPick;
 
   /// The part of the innings to begin with.
   final int phase;
@@ -85,6 +88,11 @@ class _BowlingTabState extends State<BowlingTab> with AutomaticKeepAliveClientMi
       onPressed: _plan.every((b) => b == '') ? null : () => widget.change(() => _plan.fillRange(0, _plan.length, '')),
       child: const Text('Reset plan'),
     );
+    final previous = widget.previous;
+    final eligible = {
+      for (final b in bowlers)
+        if (sheet.xi.contains(b.id)) b.id,
+    };
     return PinnedLists(
       bottom: 24 + MediaQuery.paddingOf(context).bottom,
       above: Column(
@@ -105,6 +113,17 @@ class _BowlingTabState extends State<BowlingTab> with AutomaticKeepAliveClientMi
               ],
             ),
           if (bowlers.isEmpty) const SandCard([Text('Pick your eleven first. Its bowlers show here.', style: sandText)]),
+          if (widget.autoPick != null || bowlers.isNotEmpty && (widget.saveDraft != null || previous?.any((id) => id.isNotEmpty) == true))
+            Abreast([
+              ?widget.autoPick,
+              if (previous != null && previous.any((id) => id.isNotEmpty))
+                FilledButton(
+                  style: secondOnSand,
+                  onPressed: () => widget.change(() => sheet.useBowlingOrder(previous, eligible)),
+                  child: const Text('Use last bowling order', textAlign: TextAlign.center),
+                ),
+              if (widget.saveDraft != null) Go('Save bowling order', widget.saveDraft, primary: false),
+            ]),
         ],
       ),
       [

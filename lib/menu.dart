@@ -144,8 +144,8 @@ class Menu extends StatelessWidget {
       if (administrator)
         _Tile(
           Icons.person_add,
-          'Sign-ups',
-          waiting == 0 ? 'Sign-ups' : 'Sign-ups, $waiting waiting',
+          'Players',
+          waiting == 0 ? 'Players' : 'Players, $waiting waiting',
           () => frame.show(const PeoplePage()),
           tall: tall,
           here: frame.beside == PeoplePage,

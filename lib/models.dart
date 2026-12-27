@@ -1,6 +1,8 @@
 /// Names for the fields of the server's JSON. Extension types cost nothing at run time and copy nothing.
 library;
 
+import 'dart:convert';
+
 typedef Json = Map<String, dynamic>;
 
 List<T> _list<T>(Object? value) => (value as List? ?? const []).cast<T>();
@@ -244,7 +246,7 @@ extension type const Fixture(Json j) implements Object {
   DateTime? get startsAt => _time(j['startsAt']);
   DateTime? get startedAt => _time(j['startedAt']);
 
-  /// When the server plays it if nobody starts it, in a cup without an organiser.
+  /// When the server plays it if nobody starts it.
   DateTime? get playsAt => _time(j['playsAt']);
 
   /// The latest time it can be moved to, or null.
@@ -252,10 +254,17 @@ extension type const Fixture(Json j) implements Object {
 
   /// The number of the match played for it, once both managers were in.
   int? get match => j['match'];
+  int? get invitedBy => j['invitedBy'];
   int? get askedBy => j['proposal']?['team'];
   DateTime? get askedFor => _time(j['proposal']?['at']);
   Score? get result => j['result'];
   bool has(int? team) => team != null && (home == team || away == team);
+
+  String? playLabel(Cup cup, int? team, DateTime now) {
+    if (invitedBy case final sender?) return sender == team ? 'Invitation sent' : 'Play this match';
+    if (cup.team(team == home ? away : home)?.manager != null) return 'Send invitation';
+    return cup.j['competition'] == null && startsAt?.isAfter(now) == true ? null : 'Play this match';
+  }
 }
 
 /// "163/7 (20)", and "163 (18.3)" for a side that is all out.
@@ -298,7 +307,9 @@ extension type const Preparation(Json j) implements Object {
   List<String> get players => _list(_you['players']);
   Json? get draft => _you['draft'];
   Json? get saved => _you['saved'];
+  bool get signedOff => saved != null && (draft == null || jsonEncode(saved) == jsonEncode(draft));
   Json? get previous => _you['previous'];
+  List<String> get keepers => _list(_you['keepers']);
   List<Json> get swaps => _list(_you['swaps']);
   bool can(String action) => _can(_you, action);
   String? why(String action) => _why(_you, action);

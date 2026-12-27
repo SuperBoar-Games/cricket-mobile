@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'answers.dart';
 import 'models.dart';
+import 'trail.dart';
 
 /// The server said no; [message] is its sentence for the player.
 class Refused implements Exception {
@@ -98,6 +99,12 @@ class Api {
   Future<dynamic> _call(String method, String path, Object? body, Duration within, Kept? kept) async {
     try {
       return await _answer(method, path, body, within, kept);
+    } on Refused catch (e) {
+      trail.note('refused with ${e.status} ${e.code}: $method ${Trail.plain(path)}');
+      rethrow;
+    } on NoAnswer {
+      trail.note('no answer: $method ${Trail.plain(path)}');
+      rethrow;
     } finally {
       // Also without an answer: the server may have done it.
       if (method != 'GET') held.forgetAfter(path);

@@ -2,6 +2,7 @@ name: App
 
 # Publishes the Android releases that the app updates itself from. README.md, Releases, says what it needs.
 # Never add a trigger that a pull request can start: this workflow holds the signing key.
+# A nightly is built from dev, which many can change, by this file as main has it. So the job with the key runs nothing from the repository.
 on:
     schedule:
         - cron: "30 1 * * *"
@@ -29,9 +30,11 @@ jobs:
             passed: ${{ steps.passed.outputs.passed }}
             name: ${{ steps.what.outputs.name }}
             notes: ${{ steps.what.outputs.notes }}
+            commit: ${{ steps.what.outputs.commit }}
         steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/checkout@v7
               with:
+                  ref: ${{ github.event_name == 'schedule' && 'dev' || '' }}
                   fetch-depth: 0
                   persist-credentials: false
             - name: What to release
@@ -41,12 +44,7 @@ jobs:
               run: |
                   if [ "$GITHUB_EVENT_NAME" = push ]; then
                       name=${GITHUB_REF_NAME#v}
-                      # The checkout turns an annotated tag into a plain one, without its text.
-                      git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-                      notes=
-                      if [ "$(git cat-file -t "$GITHUB_REF_NAME")" = tag ]; then
-                          notes=$(git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' "$GITHUB_REF_NAME")
-                      fi
+                      notes=$(tool/changelog.py next)
                   else
                       name=nightly-$(date -u +%Y-%m-%d)
                       last=$(gh release list -R "$GITHUB_REPOSITORY" --limit 100 --json publishedAt --jq 'map(.publishedAt) | max // ""')
@@ -55,9 +53,10 @@ jobs:
                           echo "Nothing changed since $last."
                           exit
                       fi
+                      notes="Built from $(git rev-parse --short HEAD)"$'\n\n'$notes
                   fi
                   end=$(uuidgen)
-                  printf 'name=%s\nnotes<<%s\n%s\n%s\n' "$name" "$end" "$notes" "$end" >> "$GITHUB_OUTPUT"
+                  printf 'name=%s\ncommit=%s\nnotes<<%s\n%s\n%s\n' "$name" "$(git rev-parse HEAD)" "$end" "$notes" "$end" >> "$GITHUB_OUTPUT"
             - name: Did a pull request check these very files
               id: passed
               if: steps.what.outputs.name
@@ -78,42 +77,83 @@ jobs:
         permissions:
             contents: read
         uses: ./.github/workflows/ci.yml
+        with:
+            ref: ${{ needs.check.outputs.commit }}
 
-    release:
-        name: Release
+    build:
+        name: Build
         needs: [check, checks]
         if: ${{ !cancelled() && needs.check.outputs.name && (needs.check.outputs.passed == 'true' || needs.checks.result == 'success') }}
         runs-on: ubuntu-latest
         timeout-minutes: 30
+        permissions:
+            contents: read
+        env:
+            NAME: ${{ needs.check.outputs.name }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  ref: ${{ needs.check.outputs.commit }}
+                  persist-credentials: false
+            # Signed with a key made here and thrown away: the real one is put on in the next job
+            - name: Build
+              env:
+                  API: ${{ vars.API }}
+                  ACCOUNTS: ${{ vars.ACCOUNTS }}
+                  RELEASES: ${{ github.repository }}
+                  CRICKET_KEY_PASSWORD: thrown-away
+              run: |
+                  git clone --quiet --depth 1 --branch "$FLUTTER" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+                  export PATH=$RUNNER_TEMP/flutter/bin:$PATH JAVA_HOME=$JAVA_HOME_21_X64
+                  export CRICKET_KEY=$RUNNER_TEMP/thrown-away.keystore
+                  keytool -genkeypair -keystore "$CRICKET_KEY" -storepass:env CRICKET_KEY_PASSWORD -alias cricket -keyalg RSA -dname CN=thrown-away
+                  tool/release.sh "$NAME" out
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: apk
+                  path: out/*.apk
+                  if-no-files-found: error
+                  retention-days: 1
+
+    release:
+        name: Release
+        needs: [check, build]
+        if: ${{ !cancelled() && needs.build.result == 'success' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
         environment: release
         permissions:
             contents: write
         env:
             NAME: ${{ needs.check.outputs.name }}
         steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/download-artifact@v8
               with:
-                  persist-credentials: false
-            - name: Build
+                  name: apk
+                  path: out
+            - name: Sign
               env:
-                  API: ${{ vars.API }}
-                  ACCOUNTS: ${{ vars.ACCOUNTS }}
-                  RELEASES: ${{ github.repository }}
                   KEY: ${{ secrets.CRICKET_KEY_BASE64 }}
                   CRICKET_KEY_PASSWORD: ${{ secrets.CRICKET_KEY_PASSWORD }}
               run: |
-                  git clone --quiet --depth 1 --branch "$FLUTTER" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
-                  export PATH=$RUNNER_TEMP/flutter/bin:$PATH JAVA_HOME=$JAVA_HOME_21_X64
-                  export CRICKET_KEY=$RUNNER_TEMP/release.keystore
-                  trap 'rm -f "$CRICKET_KEY"' EXIT
-                  base64 -d <<<"${KEY:?the secret CRICKET_KEY_BASE64 is missing}" > "$CRICKET_KEY"
-                  tool/release.sh "$NAME" out
+                  key=$RUNNER_TEMP/release.keystore
+                  trap 'rm -f "$key"' EXIT
+                  base64 -d <<<"${KEY:?the secret CRICKET_KEY_BASE64 is missing}" > "$key"
+                  tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)
+                  "$tools/apksigner" sign --ks "$key" --ks-key-alias cricket --ks-pass env:CRICKET_KEY_PASSWORD --v4-signing-enabled false out/*.apk
+                  signer=$("$tools/apksigner" verify --print-certs out/*.apk)
+                  echo "$signer"
+                  if grep -q CN=thrown-away <<<"$signer"; then
+                      echo "::error::The file still has the key of the build"
+                      exit 1
+                  fi
             - name: Publish
               env:
                   GH_TOKEN: ${{ github.token }}
                   NOTES: ${{ needs.check.outputs.notes }}
               run: |
                   case $NAME in nightly-*) tag=$NAME kind=(--prerelease) ;; *) tag=v$NAME kind=() ;; esac
+                  # The tag of a nightly is on main: GitHub may refuse this token one on a commit whose workflows main does not have
                   gh release create "$tag" out/*.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
                       --title "$NAME" --notes "$NOTES" "${kind[@]}"
             # The app looks at the newest 100 releases, so nightly ones must not push the stable one out.
@@ -124,6 +164,25 @@ jobs:
                   gh release list -R "$GITHUB_REPOSITORY" --limit 200 --json tagName,publishedAt \
                       --jq '[.[] | select(.tagName | startswith("nightly-"))] | sort_by(.publishedAt) | reverse | .[14:][].tagName' |
                       while read -r tag; do gh release delete "$tag" -R "$GITHUB_REPOSITORY" --cleanup-tag --yes; done
+
+    changelog:
+        name: Changelog
+        needs: [check, release]
+        if: ${{ !cancelled() && needs.release.result == 'success' && github.event_name == 'push' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            contents: write
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+            - env:
+                  NAME: ${{ needs.check.outputs.name }}
+              run: |
+                  git config --global user.name 'github-actions[bot]'
+                  git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+                  tool/changelog.py release "$NAME"
 
     # Adds the iPhone file to the release that is already out, so its faults and its time cost Android nothing.
     iphone:
@@ -138,9 +197,11 @@ jobs:
         env:
             NAME: ${{ needs.check.outputs.name }}
             TAG: ${{ startsWith(needs.check.outputs.name, 'nightly-') && needs.check.outputs.name || format('v{0}', needs.check.outputs.name) }}
+            COMMIT: ${{ needs.check.outputs.commit }}
         steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/checkout@v7
               with:
+                  ref: ${{ needs.check.outputs.commit }}
                   persist-credentials: false
             - name: Flutter
               run: |
@@ -167,7 +228,7 @@ jobs:
               run: |
                   flutter build ios --release --no-codesign --build-name "$NAME" --build-number $(($(date +%s) / 60)) --dart-define="API=$API" --dart-define="ACCOUNTS=$ACCOUNTS"
                   python3 tool/ipa.py build/ios/iphoneos/Runner.app "$NAME" "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG" \
-                      "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png" out
+                      "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$COMMIT/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png" out
             - name: Publish
               env:
                   GH_TOKEN: ${{ github.token }}

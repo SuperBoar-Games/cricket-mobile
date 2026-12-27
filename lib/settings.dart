@@ -17,7 +17,10 @@ import 'widgets.dart';
 import 'world.dart';
 
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key});
+  const SettingsPage({super.key, this.updates = false});
+
+  /// Whether the updates come first, for who was led to them.
+  final bool updates;
 
   /// Turned on, a group lets one of its sounds be heard. The waves have no single one.
   static const _samples = {SoundGroup.menus: Sound.message, SoundGroup.matches: Sound.six};
@@ -118,6 +121,7 @@ class SettingsPage extends StatelessWidget {
       title: 'Settings',
       actions: const [],
       body: SandList('settings', [
+        if (Updates.on && updates) const UpdatesPanel(),
         if (wide)
           IntrinsicHeight(
             child: Row(
@@ -130,7 +134,7 @@ class SettingsPage extends StatelessWidget {
           ...parts,
         const CommentaryAuditions(),
         const Notices(),
-        if (Updates.on) const UpdatesPanel(),
+        if (Updates.on && !updates) const UpdatesPanel(),
       ]),
     );
   }

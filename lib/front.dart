@@ -18,8 +18,10 @@ import 'motion.dart';
 import 'room.dart';
 import 'seen.dart';
 import 'session.dart';
+import 'settings.dart';
 import 'spotlight.dart';
 import 'theme.dart';
+import 'update.dart';
 import 'ways.dart';
 import 'widgets.dart';
 import 'world.dart';
@@ -115,6 +117,12 @@ class _FrontPageState extends State<FrontPage> with Asks {
     );
   }
 
+  /// Whether a match or an auction of theirs is on.
+  bool get _playing =>
+      _mine.matches.any(Mine.isOn) ||
+      _mine.yours.any((c) => c.status == 'auction') ||
+      [?_mine.career?.glory, ?_mine.career?.immortal].any((t) => t.status == 'auction');
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _mine,
@@ -126,12 +134,18 @@ class _FrontPageState extends State<FrontPage> with Asks {
         appBar: const Top('', clear: true),
         bottomNavigationBar: ListenableBuilder(
           listenable: _mine.bids,
-          builder: (context, _) => _Bar(
-            here
-                ? _first(context)
-                : error == null
-                ? const _Now(0, 'Opening your map', 'Your place, your crowns and your cups')
-                : _Now(0, 'Your map did not load', error, 'Try again', _mine.load),
+          builder: (context, _) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (here && !_playing) NewVersion(() => Frame.of(context)?.show(const SettingsPage(updates: true))),
+              _Bar(
+                here
+                    ? _first(context)
+                    : error == null
+                    ? const _Now(0, 'Opening your map', 'Your place, your crowns and your cups')
+                    : _Now(0, 'Your map did not load', error, 'Try again', _mine.load),
+              ),
+            ],
           ),
         ),
         body: Pull(

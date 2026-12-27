@@ -2,8 +2,6 @@
 /// how it was won. The match itself opens from here.
 library;
 
-import 'dart:convert';
-
 import 'package:material_ui/material_ui.dart';
 
 import 'cup.dart';
@@ -136,7 +134,15 @@ class FixturePage extends StatelessWidget {
       );
     }
     if (p.team == null || f.result != null || f.startedAt != null) return null;
-    return Go('Play this match', () async {
+    final label = f.playLabel(room.cup, p.team, DateTime.now());
+    if (label == null) return null;
+    if (label == 'Send invitation' && !p.signedOff) {
+      return FilledButton(
+        onPressed: p.can('saveTeam') ? () => open<void>(context, TeamSheetPage.fixture(room, p)) : null,
+        child: const Text('Review and sign off'),
+      );
+    }
+    return Go(label, () async {
       final Json made = await room.api.call('POST', '/v1/cups/${room.id}/fixtures/$id/match');
       if (context.mounted) openPage(context, made['id']);
     });
@@ -176,8 +182,8 @@ class FixturePage extends StatelessWidget {
     return [
       SandHead(
         'Your team',
-        aside: p.saved != null
-            ? const Judged('Saved', good: true)
+        aside: p.signedOff
+            ? const Judged('Signed off', good: true)
             : p.draft != null
             ? const Judged('Draft')
             : const Judged('Not picked'),
@@ -185,7 +191,7 @@ class FixturePage extends StatelessWidget {
       SandCard([
         Text(
           p.saved != null
-              ? 'It plays even when you are not there.${jsonEncode(p.draft) == jsonEncode(p.saved) ? '' : ' You have changes that are not saved yet.'}'
+              ? 'It plays even when you are not there.${p.signedOff ? '' : ' Sign off again to submit your draft changes.'}'
               : 'Without a saved team the computer picks for you.',
           style: sandText,
         ),
@@ -194,19 +200,21 @@ class FixturePage extends StatelessWidget {
             padding: const EdgeInsets.only(top: 8),
             child: Notice('${pool[s['in']]?.name ?? ''} comes in for ${pool[s['out']]?.name ?? ''}. ${s['text']}', warn: true),
           ),
-        if (p.can('chooseStrip')) const Text('Choose the strip before you save a team. Afterwards you cannot.', style: sandText),
+        if (p.can('chooseStrip')) const Text('Choose the strip before you sign off your team.', style: sandText),
         const SizedBox(height: 10),
+        if (p.can('chooseStrip'))
+          FilledButton(style: secondOnSand, onPressed: () => open<void>(context, _Strips(room, id)), child: const Text('Choose the strip')),
         Abreast([
-          if (p.can('chooseStrip'))
-            FilledButton(
-              style: secondOnSand,
-              onPressed: () => open<void>(context, _Strips(room, id)),
-              child: const Text('Choose the strip'),
-            ),
           FilledButton(
             onPressed: p.can('saveTeam') ? () => open<void>(context, TeamSheetPage.fixture(room, p)) : null,
-            child: Text(p.saved == null && p.draft == null ? 'Pick your XI' : 'Open your team'),
+            child: const Text('Playing XI and batting order', textAlign: TextAlign.center),
           ),
+          if (p.can('saveTeam'))
+            FilledButton(
+              style: secondOnSand,
+              onPressed: () => open<void>(context, TeamSheetPage.fixture(room, p, bowling: true)),
+              child: const Text('Bowling order'),
+            ),
         ]),
         if (p.why('saveTeam') case final why? when !p.can('saveTeam'))
           Padding(

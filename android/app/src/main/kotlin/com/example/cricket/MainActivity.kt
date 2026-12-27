@@ -12,6 +12,7 @@ import android.os.Build.VERSION.SDK_INT
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.speech.tts.TextToSpeech
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import io.flutter.FlutterInjector
 import io.flutter.embedding.android.FlutterActivity
@@ -32,6 +33,9 @@ class MainActivity : FlutterActivity() {
     private var pool: SoundPool? = null
     private var commentary: MediaPlayer? = null
     private val voiceDirectory get() = File(filesDir, "voices")
+    private var auctionSpeech: TextToSpeech? = null
+    private var auctionVoiceReady = false
+    private var pendingAuctionCall: String? = null
     private val sounds = HashMap<String, Int>()
     private val ready = HashSet<Int>()
 
@@ -77,6 +81,8 @@ class MainActivity : FlutterActivity() {
                     ambienceLevel = (call.argument<Number>("ambience")?.toFloat() ?: 1f).coerceIn(0f, 1f)
                     commentary?.setVolume(commentaryLevel, commentaryLevel)
                 }
+                "auctionSpeech" -> auctionSay(call.argument<String>("text").orEmpty(), call.argument<Boolean>("after") == true)
+                "stopAuctionSpeech" -> stopAuctionSpeech()
                 "load" -> (call.arguments as List<*>).forEach { load(it as String) }
                 "sea" -> {
                     seaWanted = call.arguments as Boolean
@@ -146,8 +152,42 @@ class MainActivity : FlutterActivity() {
         player?.release()
     }
 
+    private fun auctionSay(text: String, after: Boolean = false) {
+        if (text.isBlank()) return
+        if (auctionSpeech == null) {
+            pendingAuctionCall = text
+            auctionSpeech = TextToSpeech(applicationContext) { status ->
+                runOnUiThread {
+                    val speech = auctionSpeech ?: return@runOnUiThread
+                    if (status != TextToSpeech.SUCCESS) return@runOnUiThread
+                    val voice = speech.voices.orEmpty()
+                        .filter { !it.isNetworkConnectionRequired && it.locale.language == "en" }
+                        .sortedWith(compareByDescending<android.speech.tts.Voice> { it.locale.country == "IN" }.thenByDescending { it.quality })
+                        .firstOrNull()
+                    if (voice != null) {
+                        speech.voice = voice
+                        speech.setSpeechRate(1.03f)
+                        auctionVoiceReady = true
+                        pendingAuctionCall?.let { auctionSay(it) }
+                    }
+                    pendingAuctionCall = null
+                }
+            }
+        } else if (auctionVoiceReady) {
+            auctionSpeech?.speak(text, if (after) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH, null, "auction")
+        } else {
+            pendingAuctionCall = text
+        }
+    }
+
+    private fun stopAuctionSpeech() {
+        pendingAuctionCall = null
+        auctionSpeech?.stop()
+    }
+
     override fun onPause() {
         stopCommentary()
+        stopAuctionSpeech()
         super.onPause()
     }
 
@@ -237,6 +277,9 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        stopAuctionSpeech()
+        auctionSpeech?.shutdown()
+        auctionSpeech = null
         seaFade?.cancel()
         pool?.release()
         super.onDestroy()

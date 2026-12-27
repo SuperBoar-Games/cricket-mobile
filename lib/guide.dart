@@ -15,6 +15,7 @@ import 'motion.dart';
 import 'scene.dart';
 import 'session.dart';
 import 'theme.dart';
+import 'trail.dart';
 import 'widgets.dart';
 import 'world.dart' show FriendlyIsland, sampleTeams;
 
@@ -397,7 +398,7 @@ class BugPage extends StatefulWidget {
 }
 
 class _BugPageState extends State<BugPage> {
-  final _text = TextEditingController();
+  final _title = TextEditingController(), _text = TextEditingController();
   Uint8List? _picture;
   ({String app, String phone}) _from = (app: 'Unknown', phone: 'Unknown');
 
@@ -428,6 +429,7 @@ class _BugPageState extends State<BugPage> {
 
   @override
   void dispose() {
+    _title.dispose();
     _text.dispose();
     super.dispose();
   }
@@ -460,7 +462,14 @@ class _BugPageState extends State<BugPage> {
     _sent ??= (await api.call(
       'POST',
       '/v1/bug-reports',
-      body: {'text': _text.text.trim(), 'screen': _page, 'appVersion': '${_from.app}, ${_from.phone}'},
+      body: {
+        'title': _title.text.trim(),
+        'text': _text.text.trim(),
+        'screen': _page,
+        'appVersion': '${_from.app}, ${_from.phone}',
+        'picture': picture != null,
+        'trail': _before,
+      },
     ))['id'];
     if (picture != null) {
       try {
@@ -471,8 +480,14 @@ class _BugPageState extends State<BugPage> {
     }
     _done = _sent;
     _sent = null;
+    _title.clear();
     _text.clear();
     if (mounted) setState(() => _picture = null);
+  }
+
+  String get _before {
+    final box = MediaQuery.sizeOf(context);
+    return 'Window:  ${box.width.round()} x ${box.height.round()}, ${MediaQuery.devicePixelRatioOf(context)} pixels to a point\n\n$trail';
   }
 
   String get _page => Frame.of(context)?.came.name ?? '';
@@ -496,6 +511,15 @@ class _BugPageState extends State<BugPage> {
         else ...[
           SandPart('What went wrong?', [
             const SizedBox(height: 6),
+            TextField(
+              controller: _title,
+              maxLength: 80,
+              buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(hintText: 'Title, in a few words'),
+            ),
+            const SizedBox(height: 10),
             TextField(
               controller: _text,
               minLines: 5,
@@ -530,9 +554,9 @@ class _BugPageState extends State<BugPage> {
             const SizedBox(height: 6),
           ]),
           ListenableBuilder(
-            listenable: _text,
+            listenable: Listenable.merge([_title, _text]),
             builder: (context, _) {
-              final text = _text.text.trim();
+              final title = _title.text.trim(), text = _text.text.trim();
               return SandPart('What is sent', [
                 const _Fact('Goes to', 'The makers of the game, on GitHub'),
                 _Fact('Account', context.session.user?.name ?? ''),
@@ -540,7 +564,9 @@ class _BugPageState extends State<BugPage> {
                 _Fact('App', _from.app),
                 _Fact('Phone', _from.phone),
                 const _Fact('Time', 'When you send it'),
+                _Fact('Title', title.isEmpty ? 'The first line of your text' : title),
                 _Fact('Your text', text.isEmpty ? 'Nothing yet' : text),
+                _Fact('Before this', _before),
                 _Fact('Picture', 'None', picture: _picture),
                 const _NeverSent(),
               ]);

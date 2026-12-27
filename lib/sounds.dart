@@ -43,6 +43,7 @@ enum Sound {
   tick(.matches),
   sold(.matches),
   unsold(.matches),
+  gavel(.matches),
   home(.waves);
 
   const Sound(this.group);

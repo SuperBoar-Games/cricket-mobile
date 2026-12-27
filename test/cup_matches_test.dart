@@ -328,11 +328,17 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     }
 
-    await only(_cup(played: 0, dated: false), ['Set the match dates'], ['Match dates', 'Play now']);
-    await only(_cup(), ['Choose your team', 'Play now', 'Match dates'], ['Set the match dates']);
-    await only(_live(), ['Go to the match'], ['Play now', 'Choose your team']);
-    await only(_asked(), ['Accept new time', 'Decline'], ['Play now'], can: ['acceptMove', 'declineMove']);
-    await only(_states['watcher']!(), ['Open the match'], ['Play now', 'Match dates', 'Your season']);
+    await only(_cup(played: 0, dated: false), ['Set the match dates'], ['Match dates', 'Play this match']);
+    await only(_cup(), ['Choose your team', 'Match dates'], ['Play this match', 'Set the match dates']);
+    await only(_live(), ['Go to the match'], ['Play this match', 'Choose your team']);
+    await only(_asked(), ['Accept new time', 'Decline'], ['Play this match'], can: ['acceptMove', 'declineMove']);
+    await only(_states['watcher']!(), ['Open the match'], ['Play this match', 'Match dates', 'Your season']);
+
+    final invited = _cup(), fixture = _own(invited, 7);
+    fixture['invitedBy'] = fixture['home'] == 1 ? fixture['away'] : fixture['home'];
+    await only(invited, ['Play this match'], ['Send invitation']);
+    fixture['invitedBy'] = 1;
+    await only(invited, ['Invitation sent'], ['Send invitation', 'Play this match']);
   });
 
   testWidgets('a new time is accepted at the match', (tester) async {
