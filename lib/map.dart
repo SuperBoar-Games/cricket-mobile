@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'climb.dart';
 import 'legacy.dart';
 import 'motion.dart';
 import 'session.dart';
@@ -68,25 +69,27 @@ bool largeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(1
 // ---------- Glory ----------
 
 /// From the foot to the top, with the sea at 344.
-const _way = [
-  Offset(66, 322), Offset(104, 300), Offset(150, 304), Offset(196, 286), Offset(154, 262), //
-  Offset(204, 240), Offset(176, 214), Offset(216, 190), Offset(190, 162), Offset(207, 118),
-];
+const _climb = Climb(
+  [
+    Offset(66, 322), Offset(104, 300), Offset(150, 304), Offset(196, 286), Offset(154, 262), //
+    Offset(204, 240), Offset(176, 214), Offset(216, 190), Offset(190, 162), Offset(207, 118),
+  ],
+  snow: 145,
+  pale: Chart.foam,
+  reached: Chart.foam,
+  dot: 1.5,
+  gap: 8,
+  letters: 10.5,
+);
 const _shore = 344.0, _peak = 92.0;
 
 /// How high the mountain is, from the sea to its top.
 const mountain = _shore - _peak;
 
-/// [step] of [count], also between two of them.
-Offset _on(double step, int count) {
-  final at = (step * (_way.length - 1) / max(1, count - 1)).clamp(0, _way.length - 1).toDouble(), i = min(at.floor(), _way.length - 2);
-  return Offset.lerp(_way[i], _way[i + 1], at - i)!;
-}
-
 /// Where the shirt stands at [step] of [count], in a box as high as the [mountain]: above the step, and at the summit beside
 /// it, because the title of the page is above.
 Rect shirtAt(double step, int count, double scale) {
-  final at = _on(step, count), size = 54 * scale, wide = size * 272 / 310, aside = (step - count + 2).clamp(0.0, 1.0);
+  final at = _climb.at(step, count), size = 54 * scale, wide = size * 272 / 310, aside = (step - count + 2).clamp(0.0, 1.0);
   return Rect.fromLTWH((at.dx + 38 * aside) * scale - wide / 2, (at.dy - _peak - 12 + 36 * aside) * scale - size, wide, size);
 }
 
@@ -147,38 +150,16 @@ class Land extends CustomPainter {
       ..drawPath(_shade, Paint()..color = const Color(0xff54284a))
       ..drawPath(_snow, Paint()..color = const Color(0xfffff4e0))
       ..restore();
-    final foam = Paint()..color = Chart.foam;
-    for (var i = 1; i <= (_way.length - 1) * lit; i++) {
-      final a = _way[i - 1], b = _way[i], long = (b - a).distance;
-      for (var far = 0.0; far < long; far += 8) {
-        canvas.drawCircle(Offset.lerp(a, b, far / long)!, 1.5, foam);
-      }
-    }
+    _climb.way(canvas, _climb.steps.length, shown: lit);
     // On a small map the numbers stay 9 pixels high.
     final own = division == null ? -1 : divisions - division!, dot = max(1.0, 0.86 / scale);
     for (var i = 0; i < divisions * lit; i++) {
       if (lit < 1 && divisions * lit - i < 2) {
-        canvas.drawCircle(_on(i.toDouble(), divisions), 9 * dot, Paint()..color = Chart.sand);
+        canvas.drawCircle(_climb.at(i.toDouble(), divisions), 9 * dot, Paint()..color = Chart.sand);
         continue;
       }
-      _disc(canvas, _on(i.toDouble(), divisions), divisions - i, (i == own ? 10 : 8) * dot, dot, i <= own);
+      _climb.step(canvas, _climb.at(i.toDouble(), divisions), divisions - i, (i == own ? 10 : 8) * dot + 1, lit: i <= own, scale: dot);
     }
-  }
-
-  static void _disc(Canvas canvas, Offset at, int division, double r, double dot, bool lit, [double alpha = 1]) {
-    canvas
-      ..drawCircle(at, r + 1, Paint()..color = Chart.foam.withValues(alpha: alpha))
-      ..drawCircle(at, r - 1, Paint()..color = (lit ? Chart.sand : Shade.dark).withValues(alpha: alpha));
-    final number = TextPainter(
-      text: TextSpan(
-        text: '$division',
-        style: big(10.5 * dot, color: (lit ? Shade.dark : Chart.foam).withValues(alpha: alpha)),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    number
-      ..paint(canvas, at - Offset(number.width / 2, number.height / 2))
-      ..dispose();
   }
 
   /// The front mountain, in a box as high as the [mountain].
@@ -202,7 +183,8 @@ class Lights extends CustomPainter {
     final dot = max(1.0, 0.86 / scale);
     for (var i = 0; i < 10; i++) {
       final lit = (step - i + 0.5).clamp(0.0, 1.0);
-      if (lit > 0) Land._disc(canvas, _on(i.toDouble(), 10), 10 - i, (8 + 3 * sin(pi * lit)) * dot, dot, true, alpha);
+      if (lit == 0) continue;
+      _climb.step(canvas, _climb.at(i.toDouble(), 10), 10 - i, (8 + 3 * sin(pi * lit)) * dot + 1, lit: true, scale: dot, alpha: alpha);
     }
   }
 

@@ -405,6 +405,16 @@ void main() {
     });
   }
 
+  testWidgets('without a franchise Immortal has a page of its own', (tester) async {
+    await show(tester, _api(_nobody), const GullyversePage(part: 1));
+    expect(find.byType(SeaChart), findsOneWidget);
+    expect(find.byType(Beginning), findsNothing);
+    expect(find.text('Create franchise'), findsOneWidget);
+    await tap(tester, find.widgetWithText(Tab, 'Glory'));
+    expect(find.byType(Beginning), findsOneWidget);
+    expect(find.widgetWithText(Tab, 'Legacy'), findsNothing);
+  });
+
   testWidgets('a franchise is created in three steps', (tester) async {
     Json? sent;
     final api = _api(_nobody, {

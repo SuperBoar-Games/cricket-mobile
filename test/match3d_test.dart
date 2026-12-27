@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:cricket/as_it_was.dart';
 import 'package:cricket/ball_view.dart';
 import 'package:cricket/game.dart';
 import 'package:cricket/live.dart';
@@ -144,48 +145,84 @@ void main() {
     expect(told, 1);
   });
 
-  test('3D keeps pickups inside the rope and side wides outside the batter', () {
+  test('a ball watched again shows the ground, the players and the path that were saved with it', () {
     final d = jsonDecode(utf8.decode(gzip.decode(File('test/match3d.json.gz').readAsBytesSync()))) as Map;
-    final row = d['balls'][0] as Map;
-    final event = (row['event'] as Map).cast<String, dynamic>();
-    final source = (event['ball'] as Map).cast<String, dynamic>();
-    final trajectory = (source['tracking'] as Map).cast<String, dynamic>();
-    final field = source['field'] as List;
-    final game = Game((row['game'] as Map).cast());
-    final all = session(FakeApi());
-
-    List<double> picture({int boundary = 0, int wides = 1, String side = 'leg'}) => numbersOf(
+    final row = d['balls'][0] as Map, event = (row['event'] as Map).cast<String, dynamic>();
+    final ball = (event['ball'] as Map).cast<String, dynamic>(), now = (row['game'] as Map).cast<String, dynamic>();
+    final batting = ball['batting'] as int, teams = (now['teams'] as List).cast<Json>();
+    final style = teams.expand((t) => ((t['styles'] ?? const {}) as Map).values).first as Map;
+    final game = Game({
+      ...now,
+      'teams': [
+        for (final (i, t) in teams.indexed)
+          i == batting
+              ? {
+                  ...t,
+                  'styles': <String, dynamic>{
+                    ...?(t['styles'] as Map?)?.cast<String, dynamic>(),
+                    ball['batter']: <String, dynamic>{...style.cast<String, dynamic>(), 'bats': 'left', 'name': 'Then', 'shirt': 77},
+                  },
+                }
+              : t,
+      ],
+      'play': <String, dynamic>{
+        ...(now['play'] as Map).cast<String, dynamic>(),
+        'sides': [
+          for (final side in now['play']['sides']) <String, dynamic>{...(side as Map).cast<String, dynamic>(), 'keeper': 'later'},
+        ],
+      },
+    });
+    final n = numbersOf(
       Film(
         Event({
           ...event,
-          'ball': {
-            ...source,
-            'contact': 'none',
-            'boundary': boundary,
-            'wides': wides,
-            'fielding': {'stopped': field.first['player']},
-            'tracking': {
-              ...trajectory,
-              'batX': -0.05,
-              'stumpX': 0.03,
-              'endX': 140,
-              'endY': 10.06,
-              'wide': {'by': side, 'x': -0.2},
-            },
+          'scene': <String, dynamic>{
+            'conditions': <String, dynamic>{'wear': 0.31, 'damp': 0.12, 'outfield': 0.2, 'ball': 0.4, 'dew': 0.5, 'light': 0.6, 'rain': 0},
+            'air': <String, dynamic>{'temperature': 17, 'humidity': 0.9},
+          },
+          'ball': <String, dynamic>{
+            ...ball,
+            'boundary': 0,
+            'tracking': <String, dynamic>{...(ball['tracking'] as Map).cast<String, dynamic>(), 'endX': 140, 'endY': 10.06},
           },
         }),
       ),
       game,
-      all,
+      session(FakeApi()),
     );
+    expect(n[0], 1);
+    expect(n[26], 140);
+    for (final (i, part) in [0.31, 0.12, 0.2, 0.4, 0.5].indexed) {
+      expect(n[74 + i], closeTo(part, 0.001));
+    }
+    final field = 116 + n[48].round();
+    expect(n[field + 3 * 9 + 2], 1, reason: 'the keeper of that ball, not the one of now');
+    expect(n[field + 3 * 11 + 3], 77);
+  });
 
-    final wide = picture();
-    expect(wide[18], closeTo(-0.65, 0.001));
-    expect(wide[20], closeTo(-0.65, 0.001));
-    expect(wide[26], lessThan(110));
-    expect(picture(boundary: 4)[26], 140);
-    expect(picture(wides: 0)[20], closeTo(0.03, 0.001));
-    expect(picture(side: 'over')[20], closeTo(0.03, 0.001));
+  test('after a ball that is watched again come those of the next ball, and everybody has a place', () {
+    final d = jsonDecode(utf8.decode(gzip.decode(File('test/match3d.json.gz').readAsBytesSync()))) as Map;
+    final row = d['balls'][0] as Map, event = (row['event'] as Map).cast<String, dynamic>();
+    final ball = (event['ball'] as Map).cast<String, dynamic>(), game = Game((row['game'] as Map).cast());
+    Event at(int number, String batter) => Event({
+      ...event,
+      'number': number,
+      'ball': <String, dynamic>{...ball, 'batter': batter, 'nonStriker': 'other'},
+    });
+    final events = [at(1, 'first'), at(2, 'next'), at(3, 'last')];
+    expect(middleOf(events[0].ball!, watchedAgain(game, events[0], events)), ('next', 'other'));
+    expect(middleOf(events[2].ball!, watchedAgain(game, events[2], events)), ('last', 'other'));
+
+    final lost = Ball({
+      ...ball,
+      'field': [
+        for (final p in ball['field'] as List) <String, dynamic>{'player': p['player'], 'x': 0, 'y': 0},
+      ],
+    });
+    final field = placed(lost, game).field;
+    expect({for (final p in field) (p['x'], p['y'])}, hasLength(11));
+    expect(field.last['y'], greaterThan(15));
+    expect(field[9]['y'], lessThan(0));
   });
 
   test('a ball knows what was over with it, and only from what came right after it', () {

@@ -41,7 +41,7 @@ class Beginning extends StatelessWidget {
         ),
       ),
     ],
-    sand: [ModeGuide.glory(world), ModeGuide.immortal(world)],
+    sand: [ModeGuide.glory(world)],
   );
 }
 

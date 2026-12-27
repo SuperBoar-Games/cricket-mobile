@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'as_it_was.dart';
 import 'ball_view.dart';
 import 'game.dart';
 import 'match_room.dart';
@@ -93,6 +94,12 @@ class _MatchHighlightsState extends State<MatchHighlights> {
     }
   }
 
+  /// Null for a break and after the last one.
+  Event? _ballOf(int index) {
+    final clip = _clips?.elementAtOrNull(index), ball = clip?.event.ball;
+    return ball == null ? null : Event({...clip!.event.j, 'takes': clip.duration, 'ball': placed(ball, _room.game)});
+  }
+
   void _play(int index) {
     _timer?.cancel();
     _stopVoice();
@@ -101,11 +108,7 @@ class _MatchHighlightsState extends State<MatchHighlights> {
       _caption = null;
     });
     final clip = _clips?.elementAtOrNull(index);
-    if (clip == null || clip.event.ball == null) {
-      _room.replay();
-    } else {
-      _room.replay(Event({...clip.event.j, 'takes': clip.duration}));
-    }
+    _room.replay(_ballOf(index), _ballOf(index + 1));
     if (clip != null) {
       if (_commentary) _queueCommentary(clip);
       _timer = Timer(Duration(milliseconds: clip.duration), () => _play(index + 1));

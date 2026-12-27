@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 
 import 'answers.dart';
 import 'api.dart';
+import 'as_it_was.dart';
 import 'game.dart';
 import 'link.dart';
 import 'models.dart';
@@ -104,14 +105,22 @@ class MatchRoom extends ChangeNotifier implements Watcher, Rests {
   /// The ball in the picture: [film], or an earlier one that is watched [again].
   final shown = ValueNotifier<Film?>(null);
   Film? again;
+
+  /// What is watched right after [again], so that its picture can be prepared.
+  Film? then;
   Timer? _ends;
 
-  /// Shows a ball once more from its start, and without one the match as it is. The next ball of the match ends it.
-  void replay([Event? e]) {
+  /// The match with the ball in the picture: for one that is watched again, as it went on from there.
+  Game get gameShown => again == null ? game : watchedAgain(game, again!.event, events);
+
+  /// Shows a ball once more from its start, and without one the match as it is. The next ball of the match ends it. With one that
+  /// comes [next], the caller goes on to it.
+  void replay([Event? e, Event? next]) {
     _ends?.cancel();
     final before = again;
     again = e == null ? null : Film(Event({...e.j, 'at': DateTime.fromMillisecondsSinceEpoch(link.now, isUtc: true).toIso8601String()}));
-    if (e != null) _ends = Timer(Duration(milliseconds: e.takes), replay);
+    then = next == null ? null : Film(next);
+    if (e != null && next == null) _ends = Timer(Duration(milliseconds: e.takes), replay);
     shown.value = again ?? film.value;
     if (again != before) notifyListeners();
   }

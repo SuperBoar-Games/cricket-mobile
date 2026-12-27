@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'as_it_was.dart';
 import 'ball_view.dart' show no3d;
 import 'game.dart';
 import 'kit.dart';
@@ -213,6 +214,7 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
     });
     _find();
     _send();
+    if (_room.then != null) _soon();
   }
 
   /// A break begins or ends without a new ball, or the next batter is known.
@@ -273,6 +275,10 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
       _send();
     }
     if (_texture == null || _covered || MediaQuery.disableAnimationsOf(context)) return;
+    if (_room.then case final then?) {
+      final game = watchedAgain(_room.game, then.event, _room.events);
+      return _call('soon', numbersOf(then, game, context.session, 0, _room.link.now));
+    }
     final film = _room.film.value;
     final (event, stop) = _room.ahead.value;
     final ended = film == null || _ended > 0 || _rests ? 0 : endedOf(film, [?event], Game({'break': stop}));
@@ -299,16 +305,19 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
     final atGuard = recoverAt != null && recoverAt <= now;
     _recover?.cancel();
     if (recoverAt != null && !atGuard) {
-      _recover = Timer(Duration(milliseconds: recoverAt - now), _send);
+      _recover = Timer(Duration(milliseconds: recoverAt - now), () {
+        _send();
+        if (_room.then != null) _soon();
+      });
     }
     _rain = staged ? 0 : _rainUntil(now);
     _fell = _falls;
     _middle = null;
     if (first != null || ((_rests || atGuard) && _rain == 0)) {
-      final rest = restOf(film, _room.game, before: first != null), b = rest.event.ball!;
+      final rest = restOf(film, _room.gameShown, before: first != null), b = rest.event.ball!;
       _middle = (b.batter, b.nonStriker);
       return _call('ball', {
-        'numbers': numbersOf(rest, _room.game, context.session, 0, now),
+        'numbers': numbersOf(rest, _room.gameShown, context.session, 0, now),
         // By then everybody is back in his place
         'seconds': max(20.0, rest.seconds(now)),
         'pace': 1.0,
@@ -317,7 +326,7 @@ class _Match3dState extends State<Match3d> with WidgetsBindingObserver {
     }
     // The scene is the same ball again, which goes on where it was over and at the clock's own pace
     _call('ball', {
-      'numbers': numbersOf(film, _room.game, context.session, _ended, now),
+      'numbers': numbersOf(film, _room.gameShown, context.session, _ended, now),
       'seconds': staged
           ? film.seconds(film.event.at + film.event.takes) - left
           : _rain > 0
@@ -516,9 +525,9 @@ class _ReviewWordsState extends State<_ReviewWords> {
     _seen = const {};
     final film = widget.film, ball = film?.event.ball;
     if (film == null || ball?.review == null) return;
-    final players = context.session.players, leftHanded = players[ball!.batter]?.leftHanded ?? false;
+    final players = context.session.players, game = widget.room.game, left = leftHanded(game, players, ball!.batter);
     final num bowls = ball.field.where((p) => p['player'] == ball.bowler).firstOrNull?['x'] ?? 0;
-    _fromRight = bowls > 0 == leftHanded;
+    _fromRight = bowls > 0 == left;
     _played = Played(
       Scene(
         ball,
@@ -526,9 +535,9 @@ class _ReviewWordsState extends State<_ReviewWords> {
         settles: film.seconds(film.event.at + film.settles),
         ends: film.seconds(film.event.at + film.event.takes),
         wide: 160,
-        keeper: widget.room.game.play?.side(1 - ball.batting)['keeper'],
-        leftHanded: leftHanded,
-        spins: players[ball.bowler]?.spins ?? false,
+        keeper: keeperAt(ball, game),
+        leftHanded: left,
+        spins: spins(game, players, ball),
       ),
     );
     _often = Timer.periodic(const Duration(milliseconds: 60), (_) => _look());
@@ -642,7 +651,7 @@ int endedOf(Film film, Iterable<Event> since, Game game) {
 Film restOf(Film film, Game game, {bool before = false}) {
   final b = film.event.ball!;
   final (batter, other) = before ? (b.batter, b.nonStriker) : middleOf(b, game);
-  final spins = b.track('speed') < 27;
+  final slow = b.track('speed') < 27;
   return Film(
     Event({
       ...film.event.j,
@@ -658,9 +667,9 @@ Film restOf(Film film, Game game, {bool before = false}) {
         'freeHit': false,
         'score': b.score - (before ? b.runs : 0),
         'wickets': b.wickets - (before && b.out != null ? 1 : 0),
-        'fielding': {'stopped': game.play?.side(1 - b.batting)['keeper']},
+        'fielding': {'stopped': keeperAt(b, game)},
         'tracking': {
-          'speed': spins ? 23 : 36,
+          'speed': slow ? 23 : 36,
           'pitched': true,
           'length': 6,
           'bounceX': 0.44,
@@ -702,54 +711,30 @@ Color bareOf(Film film, Game game) {
 
 /// A ball as the library reads it: match3d/scene/app/delivery.cpp has the same order.
 @visibleForTesting
-Float32List numbersOf(Film film, Game game, Session session, [int ended = 0, int? now]) {
+Float32List numbersOf(Film film, Game live, Session session, [int ended = 0, int? now]) {
+  // The covers lie in the rain of now, not in that of the ball before it
+  final covered = _coveredAfter(film, live, now), game = covered ? live : asItWas(live, film.event);
   final b = film.event.ball!, day = game.day, sky = day?['forecast'], out = b.out?['how'];
   final side = game.play?.side(1 - b.batting), field = b.field;
   final fielding = b.fielding, told = fielding['droppedAt'] ?? fielding['misfieldedAt'];
   final hunter = b.out?['fielder'] ?? (told == null ? fielding['dropped'] ?? fielding['misfielded'] : null) ?? fielding['stopped'];
   final rope = day == null ? const <num>[] : game.edge;
-  final left = session.players[b.batter]?.leftHanded ?? false;
-  (double, double) insideField(double x, double y) {
-    final centre = y - 10.06;
-    final distance = sqrt(x * x + centre * centre);
-    if (rope.isEmpty) return distance <= 66.5 ? (x, y) : (x * 66.5 / distance, 10.06 + centre * 66.5 / distance);
-    final angle = atan2(left ? -x : x, centre) / (2 * pi) + (b.over.isOdd ? (rope.length ~/ 2) / rope.length : 0);
-    final position = (angle % 1) * rope.length;
-    final index = position.floor() % rope.length;
-    final low = rope[index].clamp(40.0, 110.0);
-    final high = rope[(index + 1) % rope.length].clamp(40.0, 110.0);
-    final reach = low + (high - low) * (position - position.floor()) - 1.5;
-    if (distance <= reach) return (x, y);
-    return (x * reach / distance, 10.06 + centre * reach / distance);
-  }
-
   double number(Object? v) => (v as num? ?? 0).toDouble();
   List<double> slip(String did) {
     final id = fielding[did], at = fielding['${did}At'];
     if (id == null || at == null) return const [-1, 0, 0, 0, 0];
-    final xAt = number(at['x']), yAt = number(at['y']);
-    final (x, y) = b.boundary > 0 ? (xAt, yAt) : insideField(xAt, yAt);
-    return [field.indexWhere((p) => p['player'] == id).toDouble(), x, y, number(at['z']), number(at['seconds'])];
+    return [
+      field.indexWhere((p) => p['player'] == id).toDouble(),
+      for (final part in const ['x', 'y', 'z', 'seconds']) number(at[part]),
+    ];
   }
 
   final broke = b.out?['brokenAt'], aim = broke ?? (b.boundary > 0 ? null : fielding['missedRunOutAt']);
   final wide = b.j['tracking']?['wide'], runs = number(b.j['bat']) + number(b.j['byes']) + number(b.j['legByes']) + max(0, b.wides - 1);
-  double recorded(String key) => switch (b.j['tracking']?[key]) {
+  double t(String key) => switch (b.j['tracking']?[key]) {
     final num n => n.toDouble(),
     true => 1,
     _ => 0,
-  };
-  final end = b.boundary == 0 && field.any((p) => p['player'] == hunter)
-      ? insideField(recorded('endX'), recorded('endY'))
-      : (recorded('endX'), recorded('endY'));
-  final sideWide = b.wides > 0 && b.contact == 'none' && wide?['by'] != 'over';
-  final sign = wide?['by'] == 'leg' || (wide?['by'] == null && recorded('batX') < 0) ? -1 : 1;
-  final edge = max(sign > 0 ? 0.95 : 0.65, number(wide?['x']).abs());
-  double t(String key) => switch (key) {
-    'endX' => end.$1,
-    'endY' => end.$2,
-    'batX' || 'stumpX' when sideWide => sign * max(edge, sign * recorded(key)),
-    _ => recorded(key),
   };
   double flag(bool on) => on ? 1 : 0;
   double at(List<Object?> all, Object? one) => max(0, all.indexOf(one)).toDouble();
@@ -760,10 +745,9 @@ Float32List numbersOf(Film film, Game game, Session session, [int ended = 0, int
     fields = (name: fields.name, base: fields.trim, trim: fields.base, text: fields.text, cuff: fields.cuff);
   }
   List<double> colour(int c) => [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255];
-  final covered = _coveredAfter(film, game, now);
   final numbers = [
-    flag(left),
-    flag(session.players[b.bowler]?.spins ?? t('speed') < 27),
+    flag(leftHanded(game, session.players, b.batter)),
+    flag(spins(game, session.players, b)),
     flag(b.wides > 0),
     flag(b.noBalls > 0),
     at(_shots, b.shot),
@@ -922,11 +906,13 @@ List<double> _who(Ball b, Game game, Session session) {
     final Json? style = side.styles[id];
     if (style == null) return List.filled(24, 0);
     final look = style['look'], stance = style['stance'], bowls = style['bowls'], player = session.players[id];
+    // From before they were kept with the match
+    final kept = style.containsKey('name');
     double number(Object? v) => (v as num).toDouble();
     return [
       1,
-      number(player?.shirt ?? -1),
-      ...letters(lastName(player?.name ?? '')),
+      number((kept ? style['shirt'] : player?.shirt) ?? -1),
+      ...letters(lastName((kept ? style['name'] : player?.name) ?? '')),
       at(_faces, look['face']),
       for (final part in const ['nose', 'jaw', 'narrow']) number(look[part]),
       at(_brows, look['brows']),
