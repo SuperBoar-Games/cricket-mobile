@@ -9,7 +9,6 @@ import 'package:cricket/api.dart';
 import 'package:cricket/ball_view.dart';
 import 'package:cricket/game.dart';
 import 'package:cricket/link.dart';
-import 'package:cricket/live.dart';
 import 'package:cricket/match.dart';
 import 'package:cricket/match_room.dart';
 import 'package:cricket/models.dart';
@@ -488,45 +487,19 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     }
 
-    // The exception: the balls of the last over are as high as a thumb needs, but share the width of their row, which has no
-    // room for six or more of them at 48. So they leave nothing of it between them, and all else on the page is wide enough.
     for (final size in const [Size(360, 640), Size(390, 844)]) {
       await show(tester, jsonDecode(jsonEncode(states['finished'])), size: size);
-      await tester.tap(find.text('Watch the last over'));
+      await tester.tap(find.text('Watch highlights'));
       await tester.pump();
-      await tester.pump(const Duration(seconds: 2));
-      final found = find.bySemanticsLabel(RegExp('^Replay: ')), circles = find.descendant(of: found, matching: find.byType(BallDot));
-      final balls = [for (var i = 0; i < found.evaluate().length; i++) tester.getRect(found.at(i))]
-        ..sort((a, b) => a.left.compareTo(b.left));
-      expect(balls.length, greaterThan(3));
-      expect(balls.map((r) => r.height), everyElement(48));
-      // The first reaches to the words before it, the last over the empty places behind it, as far as they need.
-      final words = tester.getRect(find.textContaining(RegExp(r'^Over \d+$')).first);
-      expect(
-        (balls.first.width - 48).abs() < 0.01 || (balls.first.left - words.right).abs() < 0.01,
-        isTrue,
-        reason: '$size: ${balls.first}, $words',
-      );
-      expect(balls.last.width, closeTo(48, 0.01), reason: '$size');
-      for (var i = 1; i < balls.length; i++) {
-        expect(balls[i].left, closeTo(balls[i - 1].right, 0.01));
-      }
-      for (var i = 0; i < balls.length; i++) {
-        final circle = tester.getRect(circles.at(i)), of = balls.where((r) => r.contains(circle.center)).single;
-        expect(of.expandToInclude(circle), of, reason: 'the whole circle can be touched');
-      }
-      final least = balls.map((r) => r.width).reduce(min).floorToDouble();
-      expect(least, greaterThan(30));
-      await expectLater(
-        tester,
-        meetsGuideline(MinimumTapTargetGuideline(size: Size(least, 48), link: 'the balls of an over')),
-        reason: '$size',
-      );
-      for (final button in ['Watch again', 'Match report']) {
-        expect(tester.getSize(find.widgetWithText(FilledButton, button)).width, greaterThanOrEqualTo(48), reason: button);
-      }
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Match highlights'), findsOneWidget, reason: '$size');
+      expect(find.text('Next highlight'), findsOneWidget, reason: '$size');
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline), reason: '$size');
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline), reason: '$size');
       await expectLater(tester, meetsGuideline(textContrastGuideline), reason: '$size');
+      await tester.tap(find.text('Back to scorecard'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
       await tester.pumpWidget(const SizedBox());
     }
     semantics.dispose();
@@ -1166,11 +1139,50 @@ void main() {
     await pass(600);
     expect(find.byType(BallView), findsNothing);
     expect(room.again, isNull);
-    await tester.tap(find.text('Watch the last over'));
+    await tester.tap(find.text('Watch highlights'));
     await pass(600);
-    expect(again, findsOneWidget);
-    expect(report, findsOneWidget);
+    expect(find.text('Match highlights'), findsOneWidget);
+    expect(find.byType(BallView), findsOneWidget);
+    await tester.tap(find.text('Commentary on'));
+    await pass(100);
+    expect(find.text('Commentary off'), findsOneWidget);
+    await tester.tap(find.text('Full screen'));
+    await pass(100);
+    expect(find.text('Exit full screen'), findsOneWidget);
+    expect(find.byType(BallView), findsOneWidget);
+    await tester.tap(find.text('Exit full screen'));
+    await pass(100);
+    expect(find.text('Full screen'), findsOneWidget);
+    await tester.tap(find.text('Next highlight'));
+    await pass(100);
+    expect(room.again?.event.number, isNot(first.number));
+    await tester.tap(find.text('Back to scorecard'));
+    await pass(600);
+    expect(room.again, isNull);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('highlights show batting and bowling for five seconds at the innings break', (tester) async {
+    await show(tester, jsonDecode(jsonEncode(states['finished'])), size: const Size(390, 844));
+    await tester.tap(find.text('Watch highlights'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    final inningsBreak = find.textContaining('Innings break ·');
+    for (var i = 0; i < 50 && inningsBreak.evaluate().isEmpty; i++) {
+      await tester.tap(find.text('Next highlight'));
+      await tester.pump();
+    }
+    expect(inningsBreak, findsOneWidget);
+    expect(find.text('Batting'), findsOneWidget);
+    expect(find.text('Bowling'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 4999));
+    expect(inningsBreak, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(inningsBreak, findsNothing);
+    expect(find.byType(BallView), findsOneWidget);
+    await tester.tap(find.text('Back to scorecard'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
   });
 
   testWidgets('whoever was not there at the last ball finds the report', (tester) async {
