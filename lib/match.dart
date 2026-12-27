@@ -11,6 +11,7 @@ import 'cup.dart' show pitches;
 import 'friendly.dart';
 import 'game.dart';
 import 'ground.dart';
+import 'highlights.dart';
 import 'inbox.dart';
 import 'link.dart';
 import 'live.dart';
@@ -144,7 +145,7 @@ class _MatchPageState extends State<MatchPage> {
 
   Widget _over(Game g) => ScenePage.parts(
     {
-      'Scorecard': CardTab(_room, scene: ResultScene(g), said: [_Offline(_room.link), Verdict(g, _awards), ?_back(), ?_best(g)]),
+      'Scorecard': CardTab(_room, scene: ResultScene(g), said: [_Offline(_room.link), Verdict(g, _awards), ?_highlights(g), ?_best(g)]),
       'Analysis': ReportTab(_room, _awards),
       'Commentary': CommentaryTab(_room),
       'Shots': ShotsTab(_room),
@@ -153,16 +154,15 @@ class _MatchPageState extends State<MatchPage> {
     actions: _actions(g),
   );
 
-  /// Back to the ground and the last over.
-  Widget? _back() => _room.film.value == null
+  Widget? _highlights(Game game) => !(game.play?.cards.any((card) => card.deliveries > 0) ?? false)
       ? null
       : Padding(
           padding: const EdgeInsets.only(bottom: 18),
           child: Center(
             child: FilledButton(
               style: secondOnSand,
-              onPressed: () => setState(() => _stays = true),
-              child: const Text('Watch the last over'),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MatchHighlights(_room))),
+              child: const Text('Watch highlights'),
             ),
           ),
         );
