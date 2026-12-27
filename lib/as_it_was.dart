@@ -50,7 +50,13 @@ Game watchedAgain(Game game, Event event, Iterable<Event> events) {
     ...game.j,
     'play': {
       ...play.j,
-      'now': {...?(play.j['now'] as Json?), 'batting': next.batting, 'over': next.over, 'striker': next.batter, 'nonStriker': next.nonStriker},
+      'now': {
+        ...?(play.j['now'] as Json?),
+        'batting': next.batting,
+        'over': next.over,
+        'striker': next.batter,
+        'nonStriker': next.nonStriker,
+      },
     },
   });
 }
