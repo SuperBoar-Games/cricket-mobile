@@ -3,18 +3,16 @@
 library;
 
 import 'dart:math';
-import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
-import 'climb.dart';
 import 'cup.dart';
 import 'cup_way.dart';
 import 'franchise.dart';
 import 'frame.dart';
 import 'game.dart' show lastName;
 import 'legacy.dart';
-import 'map.dart' show Tap;
+import 'map.dart' show Climber, Land, Tap, mountain;
 import 'models.dart';
 import 'motion.dart';
 import 'players.dart';
@@ -23,7 +21,6 @@ import 'scene.dart';
 import 'scorecard.dart' show Swatch;
 import 'sections.dart';
 import 'seen.dart';
-import 'session.dart';
 import 'theme.dart';
 import 'verse_guide.dart';
 import 'widgets.dart';
@@ -483,8 +480,8 @@ class _Ladder extends StatelessWidget {
   }
 }
 
-/// The mountain with a place for each division on the way up, and your shirt at yours. It stands on the lower edge of its
-/// box, and runs on a little below it. In units, from the point of the flag down.
+/// The mountain of the home page, with the sky above it for [words]. It stands on the lower edge of its box, and the sea after it
+/// runs over its foot.
 class Mountain extends StatelessWidget {
   const Mountain(this.room, this.divisions, {super.key, required this.foot, this.franchise, this.from, required this.words});
   final Size room;
@@ -500,32 +497,18 @@ class Mountain extends StatelessWidget {
   /// Stands in the sky beside the mountain, or above it when it is large.
   final Widget words;
 
-  static const _high = 544.0;
+  /// So much of the mountain is below the shoreline, and so much sky is above it.
+  static const _under = 5.0, _sky = 56.0, _high = _sky + mountain - _under;
 
-  static double high(Size room, double foot) {
-    final widest = unitOf(room.width);
-    return _high * max(min(0.62, widest), min((room.height - foot) / _high, widest));
-  }
-
-  /// Each step stands whole on the rock, which is narrow near the top.
-  static const _climb = Climb(
-    [
-      Offset(70, 500), Offset(158, 468), Offset(92, 416), Offset(196, 380), Offset(130, 320), //
-      Offset(218, 276), Offset(198, 218), Offset(262, 174), Offset(231, 118), Offset(238, 64),
-    ],
-    snow: 118,
-    pale: Color(0xfffbeccb),
-    reached: Shade.gold,
-    dot: 1.6,
-    gap: 9,
-    letters: 15,
-  );
+  /// Franchises whose shirt has climbed since the app was opened.
+  static final _climbed = <String>{};
 
   @override
   Widget build(BuildContext context) {
-    final f = franchise, large = largeText(context), k = Mountain.high(room, foot) / _high, side = (room.width - 390 * k) / 2;
-    // Beside the narrow top there is more room than further down.
-    final wide = k < 0.9 ? side + 178 * k - 16 : side + 196 * k - 16, high = k < 0.9 ? 200 * k : 92 * k;
+    final f = franchise, before = from, large = largeText(context), widest = unitOf(room.width);
+    final k = max(min(0.62, widest), min((room.height - foot) / _high, widest)), side = (room.width - 390 * k) / 2;
+    // Beside the narrow top, above the lower peak on the left.
+    final wide = side + 160 * k - 16;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -541,26 +524,37 @@ class Mountain extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 Positioned.fill(
-                  child: RepaintBoundary(child: CustomPaint(painter: _Rock(k, divisions, f?.division))),
+                  bottom: -_under * k,
+                  child: RepaintBoundary(child: CustomPaint(painter: Land(k, divisions, f?.division, sky: false))),
                 ),
                 if (!large)
                   Positioned(
                     left: 16,
-                    top: 24 * k,
+                    top: 8 * k,
                     width: wide,
-                    height: high,
+                    height: 130 * k,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.topLeft,
-                      child: SizedBox(width: wide.clamp(180, 320), child: words),
+                      child: SizedBox(width: wide.clamp(150, 320), child: words),
                     ),
                   ),
                 if (f != null)
-                  ExcludeSemantics(
-                    // A larger sign would hide the shirt.
-                    child: MediaQuery.withClampedTextScaling(
-                      maxScaleFactor: 1.3,
-                      child: Builder(builder: (context) => _shirt(context, f, k, side)),
+                  Positioned(
+                    left: side,
+                    bottom: -_under * k,
+                    width: 390 * k,
+                    height: mountain * k,
+                    child: ExcludeSemantics(
+                      child: Climber(
+                        f.jersey,
+                        f.emblem,
+                        scale: k,
+                        step: divisions - f.division,
+                        count: divisions,
+                        // Read only when the shirt first comes: later it climbs from where it stands.
+                        from: before != null && before <= divisions && _climbed.add('${f.name} ${f.division}') ? divisions - before : null,
+                      ),
                     ),
                   ),
               ],
@@ -570,103 +564,6 @@ class Mountain extends StatelessWidget {
       ],
     );
   }
-
-  Widget _shirt(BuildContext context, Franchise f, double k, double side) {
-    // Its sign lies over the lower end of the shirt, so that it does not hide the way it has come.
-    final tall = 70.0 * k, high = tall + min(Sign.height(context), 19 * k), lowest = _high * k - 12 - high;
-    Offset at(double step) {
-      final on = _climb.at(step, divisions), aside = max(0.0, step - divisions + 2);
-      // At the top it stands beside the flag, and at the foot above the water.
-      return Offset(side + (on.dx + 58 * aside) * k - 75, min((on.dy - 44 + 8 * aside) * k, lowest));
-    }
-
-    final goal = (divisions - f.division).toDouble(), begin = (divisions - (from ?? f.division)).toDouble();
-    return Once(
-      'glory ${f.division}',
-      picture: 'assets/shirts/${f.jersey}.webp',
-      duration: Duration(milliseconds: 500 + 500 * (goal - begin).abs().round().clamp(0, 3)),
-      onStart: goal > begin ? () => context.session.playOnce('up', 'division ${f.division}') : null,
-      builder: (_, climbed) => AnimatedBuilder(
-        animation: climbed,
-        child: RepaintBoundary(
-          child: SizedBox(
-            width: 150,
-            height: high,
-            child: Stack(
-              alignment: Alignment.topCenter,
-              children: [
-                Shirt(f.jersey, f.emblem, size: tall),
-                Positioned(bottom: 0, child: Sign('Division ${f.division}', gold: true)),
-              ],
-            ),
-          ),
-        ),
-        builder: (_, shirt) => Transform.translate(offset: at(begin + (goal - begin) * climbed.value), child: shirt),
-      ),
-    );
-  }
-}
-
-class _Rock extends CustomPainter {
-  const _Rock(this.scale, this.divisions, this.division);
-  final double scale;
-  final int divisions;
-
-  /// Yours, or none.
-  final int? division;
-
-  static Path _shape(List<double> p) => Path()..addPolygon([for (var i = 0; i < p.length; i += 2) Offset(p[i], p[i + 1])], true);
-
-  static final _hills = _shape(const [
-    -160, 570, -60, 380, -10, 508, 40, 338, 96, 408, 150, 288, 210, 368, 300, 248, 352, 338, 400, 268, 450, 350, 480, 320, 640, 570, //
-  ]);
-  static final _front = _shape(const [-60, 568, 36, 388, 66, 416, 128, 266, 156, 286, 238, 40, 296, 174, 322, 154, 470, 568]);
-  static final _shade = _shape(const [238, 40, 296, 174, 322, 154, 470, 568, 300, 568, 262, 428, 288, 338, 246, 248, 268, 168]);
-  static final _light = _shape(const [36, 388, 66, 416, 40, 508, -20, 568, -60, 568]);
-  static final _light2 = _shape(const [128, 266, 156, 286, 138, 368, 96, 338]);
-  static final _snow = _shape(const [238, 40, 274, 123, 256, 136, 243, 114, 226, 138, 208, 130]);
-  static final _flag = _shape(const [239, 18, 268, 26, 239, 35]);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final light = Paint()..color = const Color(0x8c94506a), wide = size.width / scale;
-    canvas
-      ..scale(scale)
-      // The land goes on below the shoreline, but not beyond the page.
-      ..clipRect(Rect.fromLTWH(0, 0, wide, 568))
-      ..translate((wide - 390) / 2, 0)
-      ..drawCircle(const Offset(330, 64), 40, Paint()..color = Shade.sun)
-      ..drawPath(_hills, Paint()..color = Shade.hills)
-      ..drawPath(
-        _front,
-        Paint()..shader = ui.Gradient.linear(const Offset(0, 40), const Offset(0, 568), const [Color(0xff8a4460), Color(0xff6d3350)]),
-      )
-      ..drawPath(_shade, Paint()..color = const Color(0xff54284a))
-      ..drawPath(_light, light)
-      ..drawPath(_light2, light)
-      ..drawPath(_snow, Paint()..color = const Color(0xfffff4e0))
-      ..drawLine(
-        const Offset(238, 50),
-        const Offset(238, 17),
-        Paint()
-          ..color = Shade.dark
-          ..strokeWidth = 3
-          ..strokeCap = StrokeCap.round,
-      )
-      ..drawPath(_flag, Paint()..color = const Color(0xffc4352c));
-    final own = division == null ? -1 : divisions - division!;
-    Mountain._climb.way(canvas, divisions, own: own);
-    // On a small page the numbers stay 10 pixels high.
-    final least = max(1.0, 0.7 / scale);
-    for (var i = 0; i < divisions; i++) {
-      if (i == own) continue;
-      final at = Mountain._climb.at(i.toDouble(), divisions), r = (i == divisions - 1 ? 15 : 13) * least + 2;
-      Mountain._climb.step(canvas, at, divisions - i, r, lit: i < own, scale: least);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Rock old) => old.scale != scale || old.divisions != divisions || old.division != division;
 }
 
 /// Who stays for the next season. It closes with the cup when that begins at once.

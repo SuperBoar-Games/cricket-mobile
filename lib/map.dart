@@ -95,13 +95,16 @@ Rect shirtAt(double step, int count, double scale) {
 
 /// The mountain stands on the lower edge, and the sky fills what is above it.
 class Land extends CustomPainter {
-  const Land(this.scale, this.divisions, this.division, [this.rise]) : super(repaint: rise);
+  const Land(this.scale, this.divisions, this.division, {this.rise, this.sky = true}) : super(repaint: rise);
   final double scale;
   final int divisions;
   final Animation<double>? rise;
 
   /// Yours, or none.
   final int? division;
+
+  /// Without it the page has a sky of its own, and the hills go on to both sides down to a sea that lies higher.
+  final bool sky;
 
   static Path _shape(String points, [List<double>? foot]) {
     final all = [for (final p in points.split(' ')) double.parse(p)];
@@ -128,7 +131,7 @@ class Land extends CustomPainter {
     canvas
       ..scale(scale)
       ..translate(side, -top);
-    final sky = Path()
+    final air = Path()
       ..moveTo(-side, top)
       ..lineTo(390 + side, top)
       ..lineTo(390 + side, 322)
@@ -139,12 +142,23 @@ class Land extends CustomPainter {
       ..close();
     const colours = [...sunset, dawn];
     final up = span(rise, 0.65, 1.3), hills = span(rise, 0.6, 1.1), lit = span(rise, 1.2, 1.8, Curves.linear);
+    if (sky) {
+      canvas.drawPath(air, Paint()..shader = ui.Gradient.linear(Offset(0, top), const Offset(0, _shore), colours, const [0, 0.55, 1]));
+    }
+    final range = Paint()..color = const Color(0x8cc4683f);
     canvas
-      ..drawPath(sky, Paint()..shader = ui.Gradient.linear(Offset(0, top), const Offset(0, _shore), colours, const [0, 0.55, 1]))
       ..save()
       ..clipRect(Rect.fromLTRB(-side, top, 390 + side, _shore + 4))
       ..drawCircle(Offset(304, 136 + 240 * (1 - span(rise, 0.55, 1.25))), 36, Paint()..color = const Color(0xfffff1c9))
-      ..drawPath(_hills.shift(Offset(0, 160 * (1 - hills))), Paint()..color = const Color(0x8cc4683f))
+      ..drawPath(_hills.shift(Offset(0, sky ? 160 * (1 - hills) : 12)), range);
+    if (!sky) {
+      for (var x = 428.0; x < side + 428; x += 428) {
+        canvas
+          ..drawPath(_hills.shift(Offset(-x, 12)), range)
+          ..drawPath(_hills.shift(Offset(x, 12)), range);
+      }
+    }
+    canvas
       ..translate(0, 260 * (1 - up))
       ..drawPath(_rock, Paint()..color = const Color(0xff7a3a55))
       ..drawPath(_shade, Paint()..color = const Color(0xff54284a))
@@ -167,7 +181,8 @@ class Land extends CustomPainter {
       _rock.transform((Matrix4.diagonal3Values(scale, scale, 1)..translateByDouble(0, -_peak, 0, 1)).storage);
 
   @override
-  bool shouldRepaint(Land old) => old.scale != scale || old.divisions != divisions || old.division != division || old.rise != rise;
+  bool shouldRepaint(Land old) =>
+      old.scale != scale || old.divisions != divisions || old.division != division || old.rise != rise || old.sky != sky;
 }
 
 /// The divisions that light up behind a shirt on its way up, in a box as high as the [mountain].

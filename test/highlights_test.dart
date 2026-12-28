@@ -1,3 +1,4 @@
+import 'package:cricket/as_it_was.dart';
 import 'package:cricket/game.dart';
 import 'package:cricket/highlights.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,6 +36,25 @@ void main() {
     ]);
     expect(clips.map((clip) => clip.title), ['Six', 'Half-century · Four', 'Innings break', 'Wicket']);
     expect(clips.singleWhere((clip) => clip.title == 'Innings break').duration, 5000);
+  });
+
+  test('a ball from the old game has no picture', () {
+    expect(
+      wasFilmed(
+        const Ball({
+          'tracking': {'speed': 0, 'carry': 94},
+        }),
+      ),
+      isFalse,
+    );
+    expect(
+      wasFilmed(
+        const Ball({
+          'tracking': {'speed': 36, 'carry': 94},
+        }),
+      ),
+      isTrue,
+    );
   });
 
   test('keeps wickets before routine fours when the reel is full', () {

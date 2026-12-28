@@ -277,7 +277,9 @@ class _WorldMapState extends State<WorldMap> {
       key: _parts[_Part.glory],
       children: [
         Positioned.fill(
-          child: RepaintBoundary(child: CustomPaint(painter: Land(k, divisions, division, rise))),
+          child: RepaintBoundary(
+            child: CustomPaint(painter: Land(k, divisions, division, rise: rise)),
+          ),
         ),
         Tap(
           label: 'Glory. $glory',
