@@ -1,5 +1,4 @@
-/// The dotted way up a mountain of Glory with its numbered steps, on the home page and in the Gullyverse. Each mountain says
-/// where its steps stand and how far down its snow lies.
+/// The dotted way up the mountain of Glory with its numbered steps.
 library;
 
 import 'dart:math';

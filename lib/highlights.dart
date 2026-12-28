@@ -13,6 +13,7 @@ import 'match_room.dart';
 import 'scene.dart';
 import 'session.dart';
 import 'sounds.dart';
+import 'theme.dart';
 import 'voice_cache.dart';
 import 'widgets.dart';
 
@@ -94,10 +95,10 @@ class _MatchHighlightsState extends State<MatchHighlights> {
     }
   }
 
-  /// Null for a break and after the last one.
+  /// Null for a break, for a ball without a picture and after the last one.
   Event? _ballOf(int index) {
     final clip = _clips?.elementAtOrNull(index), ball = clip?.event.ball;
-    return ball == null ? null : Event({...clip!.event.j, 'takes': clip.duration, 'ball': placed(ball, _room.game)});
+    return ball == null || !wasFilmed(ball) ? null : Event({...clip!.event.j, 'takes': clip.duration, 'ball': placed(ball, _room.game)});
   }
 
   void _play(int index) {
@@ -195,6 +196,20 @@ class _MatchHighlightsState extends State<MatchHighlights> {
     ]);
   }
 
+  Widget _ballCard(Ball ball, String title) {
+    final metres = ball.boundary == 6 ? ball.track('carry').round() : 0;
+    String name(String? id) => _session.players[id]?.name ?? id ?? '';
+    return SandCard([
+      Text(metres > 0 ? '$title, $metres m' : title, style: big(20, color: Shade.dark)),
+      Text(ball.out == null ? '${name(ball.batter)} off ${name(ball.bowler)}' : outText(ball, name)),
+      const SizedBox(height: 8),
+      Text(
+        '${_room.game.name(ball.batting)} ${ball.score}/${ball.wickets} · ${oversText(ball.balls)} overs',
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+    ]);
+  }
+
   void _changeFullScreen(bool full) {
     setState(() => _fullScreen = full);
     SystemChrome.setEnabledSystemUIMode(full ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge).ignore();
@@ -212,7 +227,14 @@ class _MatchHighlightsState extends State<MatchHighlights> {
   Widget build(BuildContext context) {
     final clips = _clips;
     final clip = clips?.elementAtOrNull(_index);
-    final innings = clip?.event.part('inningsEnd');
+    final innings = clip?.event.part('inningsEnd'), ball = clip?.event.ball;
+    final card = clip == null
+        ? null
+        : innings != null
+        ? _recap(clip.event, innings)
+        : ball != null && !wasFilmed(ball)
+        ? _ballCard(ball, clip.title)
+        : null;
     final picture = Center(
       child: AspectRatio(
         aspectRatio: 16 / 9,
@@ -235,8 +257,8 @@ class _MatchHighlightsState extends State<MatchHighlights> {
             FilledButton(style: secondOnSand, onPressed: () => _play(0), child: const Text('Watch again'))
           else ...[
             Text('${clip.title} · ${_index + 1} of ${clips.length}'),
-            if (innings != null)
-              if (_fullScreen) Flexible(child: SingleChildScrollView(child: _recap(clip.event, innings))) else _recap(clip.event, innings)
+            if (card != null)
+              if (_fullScreen) Flexible(child: SingleChildScrollView(child: card)) else card
             else if (_fullScreen)
               Expanded(child: picture)
             else

@@ -17,6 +17,9 @@ String? keeperAt(Ball ball, Game game) {
   return game.play?.side(1 - ball.batting)['keeper'];
 }
 
+/// Whether there is a ball to show. Of matches from the old game only the result of each ball is known.
+bool wasFilmed(Ball ball) => ball.track('speed') > 0;
+
 /// Matches from before the server kept the scene of each ball have only the ground as it is now.
 Game asItWas(Game game, Event event) {
   final play = game.play, ball = event.ball, scene = event.part('scene');

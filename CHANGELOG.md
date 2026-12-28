@@ -4,6 +4,9 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- Highlights of matches from the old game are cards with the score and the players instead of a replay, as the old game kept no ball or fielder positions.
+- Glory shows the same mountain as the home page, with the cards closer below it.
+
 ## 0.0.12 (2026-12-28)
 
 - Show who requested a review in the 3D match.
