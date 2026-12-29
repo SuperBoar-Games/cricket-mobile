@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'cup.dart';
+import 'cup_matches.dart' show byTime;
+import 'fixtures.dart' show openFixture;
 import 'models.dart';
 import 'oval.dart' show Oval, pitchLength;
 import 'players.dart';
@@ -304,6 +306,7 @@ class GroundPage extends StatelessWidget {
             SandCard([
               Numbers([...groundFacts(g), ('Altitude', '${g.altitude.round()} m')]),
             ]),
+            if (g.historic case final past?) _past(context, past),
             SandPart('Pitch strips', [
               for (final s in g.strips)
                 SandMore(
@@ -322,6 +325,7 @@ class GroundPage extends StatelessWidget {
                         ),
                   [
                     StripRatings(s),
+                    if (g.historic != null) ..._ahead(context, s),
                     if (own && !s.soilFixed) ...[const SizedBox(height: 14), _Soil(room, s)],
                   ],
                 ),
@@ -350,7 +354,9 @@ class GroundPage extends StatelessWidget {
                 const WeatherCredit(),
               ]);
             }),
-            if (r['matches'] > 0)
+            if (g.historic != null)
+              _records(r)
+            else if (r['matches'] > 0)
               SandPart(count(r['matches'], 'match here', 'matches here'), [
                 Numbers([
                   ('Won', '${r['won']}'),
@@ -367,6 +373,52 @@ class GroundPage extends StatelessWidget {
       ),
     ),
   );
+
+  /// What a stadium with a past is known for.
+  Widget _past(BuildContext context, Json past) => SandPart(past['reputation'], [
+    Text(past['history'], style: sandText),
+    const SizedBox(height: 6),
+    Text('${past['identity']} ${past['slogan']}', style: sandText),
+    const SizedBox(height: 12),
+    Facts([
+      ('Home franchise', room.cup.team(team)?.name ?? ''),
+      ('Established', '${past['established']}'),
+      ('Capacity', MaterialLocalizations.of(context).formatDecimal(past['capacity'])),
+      ('Atmosphere', '${past['atmosphere']}'),
+    ]),
+  ]);
+
+  /// The matches still to be played on a strip.
+  List<Widget> _ahead(BuildContext context, Strip s) {
+    final ahead = [
+      for (final f in room.cup.fixtures)
+        if (f.host == team && f.strip == s.id && f.result == null) f,
+    ]..sort(byTime);
+    return [
+      if (ahead.isNotEmpty) const SizedBox(height: 10),
+      for (final f in ahead)
+        SandRow(
+          'Round ${f.round}',
+          about: f.startsAt == null ? null : when(context, f.startsAt!),
+          last: f == ahead.last,
+          onTap: () => openFixture(context, room, f),
+        ),
+    ];
+  }
+
+  static Widget _records(Json r) => SandPart('Stadium records', [
+    if (r['matches'] == 0)
+      const Text('Records appear after the first completed match.', style: sandText)
+    else
+      Facts([
+        ('Matches hosted', '${r['matches']}'),
+        ('Average first innings', '${r['firstInnings'] ?? '—'}'),
+        ('Wins batting first', '${r['battingFirst']}'),
+        ('Wins chasing', '${r['chasing']}'),
+        ('Pace wickets', '${r['paceWickets']}'),
+        ('Spin wickets', '${r['spinWickets']}'),
+      ]),
+  ]);
 
   static Widget _climate(BuildContext context, String? error) => error == null
       ? const SandPart('Climate', [SizedBox(height: 120, child: Loading.rows('Loading the climate'))])

@@ -13,6 +13,7 @@ import 'gullyverse.dart';
 import 'map.dart' show Island, Tap, Units;
 import 'motion.dart';
 import 'scene.dart';
+import 'sea_chart.dart';
 import 'session.dart';
 import 'theme.dart';
 import 'trail.dart';

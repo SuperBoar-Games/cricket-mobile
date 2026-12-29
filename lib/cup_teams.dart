@@ -433,6 +433,95 @@ class _Means extends StatelessWidget {
   }
 }
 
+// ---------- A squad in Glory ----------
+
+/// The players of a franchise by what each does in a side, in an order to choose.
+class _GlorySquad extends StatefulWidget {
+  const _GlorySquad(this.room, this.team, {required this.season});
+  final Room room;
+  final Team team;
+
+  /// Fitness is known only then.
+  final bool season;
+
+  @override
+  State<_GlorySquad> createState() => _GlorySquadState();
+}
+
+class _GlorySquadState extends State<_GlorySquad> {
+  String _by = 'price';
+
+  static const _orders = {'price': 'Priciest first', 'age': 'Youngest first', 'form': 'Best form first'};
+  static const _rated = {'batting': 'Batting rating', 'bowling': 'Bowling rating'};
+  static const _places = {
+    'Opener': 'Opening batters',
+    'Top order': 'Top-order batters',
+    'Middle order': 'Middle-order batters',
+    'Finisher': 'Finishers',
+  };
+
+  @override
+  Widget build(BuildContext context) => widget.season
+      ? Fetch(
+          '/v1/cups/${widget.room.id}/teams/${widget.team.id}/condition',
+          version: widget.room.version,
+          loading: const Loading.part('Loading the squad', [Pale.list]),
+          instead: (context, _) => _list(context, const {}),
+          (context, answer, _) => _list(context, {for (final c in Condition(answer).players) c.player: c}),
+        )
+      : _list(context, const {});
+
+  Widget _list(BuildContext context, Map<String, Fitness> states) {
+    final orders = {..._orders, if (states.isNotEmpty) ..._rated}, by = orders.containsKey(_by) ? _by : 'price';
+    num first((Player, int) row) {
+      final (p, price) = row;
+      return switch (by) {
+        'age' => p.age,
+        'form' => -(p.details['form'] ?? 0),
+        'batting' => -(states[p.id]?.batting ?? -1),
+        'bowling' => -(states[p.id]?.bowling ?? -1),
+        _ => -price,
+      };
+    }
+
+    final squad = _boughtBy(context, widget.team)..sort((a, b) => first(a).compareTo(first(b)));
+    final groups = <String, List<(Player, int)>>{};
+    for (final (kind, rows) in groupsOf(squad, Player.kinds, (r) => r.$1.kind)) {
+      for (final row in rows) {
+        (groups[_partOf(row.$1, states[row.$1.id], kind)] ??= []).add(row);
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 16),
+        Pick<String>(by, orders, (o) => setState(() => _by = o), label: 'Order'),
+        for (final MapEntry(key: name, value: group) in groups.entries)
+          FigureTable(name, priced, count: group.length, [
+            for (final (p, price) in group)
+              if (states[p.id] case final state)
+                PlayerRow.price(
+                  p,
+                  price,
+                  lines: 2,
+                  about: [
+                    '${p.nation}, ${p.age} · Form ${p.details['form'] ?? '—'}',
+                    if (state != null) state.injury ?? '${state.band.toLowerCase()} ${state.fitness.floor()}%',
+                  ].join(', '),
+                  tags: [if (state?.injury != null) const Tag('Hurt', color: Tone.dangerFill)],
+                ),
+          ]),
+      ],
+    );
+  }
+
+  static String _partOf(Player p, Fitness? state, String kind) => switch (p.role) {
+    'Batter' => _places[p.plays] ?? kind,
+    'All-rounder' when state != null => state.batting > state.bowling ? 'Batting all-rounders' : 'Bowling all-rounders',
+    _ => kind,
+  };
+}
+
 // ---------- One team ----------
 
 class _TeamPage extends StatefulWidget {
@@ -494,13 +583,14 @@ class _TeamPageState extends State<_TeamPage> {
           _facts(context),
           const SizedBox(height: 6),
           const CustomPaint(size: Size.fromHeight(2), painter: SandRule()),
-          SandRow(
-            team.ground,
-            about: 'Home ground, ${pitches[team.pitch]!.$1.toLowerCase()}',
-            lead: const Icon(Icons.stadium_outlined),
-            onTap: () => open<void>(context, GroundPage(room, team.id)),
-            last: true,
-          ),
+          if (team.ground.isNotEmpty)
+            SandRow(
+              team.ground,
+              about: 'Home ground, ${pitches[team.pitch]!.$1.toLowerCase()}',
+              lead: const Icon(Icons.stadium_outlined),
+              onTap: () => open<void>(context, GroundPage(room, team.id)),
+              last: true,
+            ),
         ]),
         if (team.id == room.you.team && room.you.can('finishBuying')) ...[const SizedBox(height: 14), _finish(context, room)],
         if (parts.length > 1) ...[
@@ -517,6 +607,7 @@ class _TeamPageState extends State<_TeamPage> {
           ]),
       ],
       rest: switch (part) {
+        _Part.squad when cup.glory && groups.isNotEmpty => [_GlorySquad(room, team, season: season)],
         _Part.squad => [
           for (final (name, group) in groups)
             FigureTable(name, priced, count: group.length, [for (final (player, price) in group) PlayerRow.price(player, price)]),

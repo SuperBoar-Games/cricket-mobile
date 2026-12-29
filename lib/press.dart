@@ -15,6 +15,19 @@ import 'widgets.dart';
 
 const _longest = 280;
 
+/// The questions that belong to a campaign and not to a match.
+bool ofCampaign(Json question) => const {'arrival', 'squad', 'matchday'}.contains(question['key']);
+
+/// The tones of an answer to one of them.
+const _tones = {
+  'confident': 'Fearless',
+  'aggressive': 'Defiant',
+  'respectful': 'Respectful',
+  'sarcastic': 'Sarcastic',
+  'cold': 'Strategic',
+  'underdog': 'Humble',
+};
+
 String _capital(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
 /// A statement to the team [to], as an answer to its [post] or [quote] where there is one.
@@ -145,7 +158,7 @@ class _StatementState extends State<_Statement> {
   }
 }
 
-/// One question after a match.
+/// One question of the press.
 class _Answer extends StatefulWidget {
   const _Answer(this.view, this.conference, this.question);
   final BuzzView view;
@@ -159,6 +172,7 @@ class _AnswerState extends State<_Answer> {
   late final _draft = 'answer ${widget.conference['fixture']} ${widget.question['key']}';
   late final _text = TextEditingController(text: widget.view.kept(_draft, ''));
   final _id = newId();
+  String _tone = 'respectful';
 
   @override
   void dispose() {
@@ -186,6 +200,7 @@ class _AnswerState extends State<_Answer> {
           child: Text(s, style: TextStyle(fontSize: 16, height: 1.35, color: _text.text == s ? Shade.dark : Shade.cream)),
         ),
       ),
+    if (ofCampaign(widget.question)) Pick<String>(_tone, _tones, (t) => setState(() => _tone = t), label: 'Response style'),
     _Words(_text, 'Or in your own words', _typed),
     Go(
       'Publish answer',
@@ -194,9 +209,9 @@ class _AnswerState extends State<_Answer> {
           : () => _publish(context, widget.view, _draft, {
               'id': _id,
               'kind': 'press',
-              'style': 'respectful',
+              'style': _tone,
               'body': _text.text.trim(),
-              'fixture': widget.conference['fixture'],
+              'fixture': ?widget.conference['fixture'],
               'question': widget.question['key'],
             }),
       inline: true,

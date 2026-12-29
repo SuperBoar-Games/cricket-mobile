@@ -4,8 +4,7 @@ library;
 import 'dart:math';
 import 'dart:ui' as ui;
 
-import 'package:flutter/animation.dart';
-import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 
 import 'theme.dart';
 
@@ -18,15 +17,22 @@ class MenuStumps extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 24);
-    final at = open.value, paint = Paint()..color = _cream;
+    final at = open.value, look = edition, released = look == Edition.released;
+    // Outside the released app they are drawn like its mark. A line there is 1.7 of 64, and this box 28 of 48 wide.
+    void part(Color colour, void Function(Paint paint) draw) => _paints(colour, look.edge, 1.09).forEach(draw);
     for (final x in const [5.0, 10.7, 16.4]) {
-      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, 8, 2.6, 12), const Radius.circular(1.3)), paint);
+      part(
+        released ? _cream : look.stumps,
+        (paint) => canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, 8, 2.6, 12), const Radius.circular(1.3)), paint),
+      );
     }
-    paint.color = _sand;
     // Up and out in an arc, with a whole turn on the way to where the web game leaves them.
     final up = 4 * sin(pi * at);
     for (final (x, dx, dy, turn) in const [(8.25, -3.0, -4.0, -40.0 - 360), (15.75, 3.0, -3.0, 25.0 + 360)]) {
-      _turned(canvas, Offset(x + dx * at, 5.9 + dy * at - up), turn * at, const Rect.fromLTRB(-3.25, -0.9, 3.25, 0.9), paint);
+      part(
+        released ? _sand : look.stumps,
+        (paint) => _turned(canvas, Offset(x + dx * at, 5.9 + dy * at - up), turn * at, const Rect.fromLTRB(-3.25, -0.9, 3.25, 0.9), paint),
+      );
     }
   }
 
@@ -136,27 +142,108 @@ Offset _bowled(double u) {
   return Offset.lerp(pitch, rest, t)! - Offset(0, 3 * sin(pi * t));
 }
 
+/// Which app this is: the released one, its nightly version, or the development app. android/app/build.gradle.kts tells them
+/// apart in the same way. Each has a mark of its own, and its menu button the [ground] of it.
+enum Edition {
+  released(sky: [Color(0xffee7f47), Color(0xfff8c77e), Color(0xfffad797)], stops: [0, 0.75, 1], ground: Shade.dark),
+
+  /// The pink ball of a match by night.
+  nightly(
+    tag: 'Nightly',
+    sky: [Color(0xff141b4d), Color(0xff4a3c9a)],
+    stops: [0, 1],
+    ground: Color(0xff3d3288),
+    stumps: Color(0xfffff3d6),
+    ball: Color(0xffff4f8b),
+    stars: [(14.2, 21.3, 0.8), (22.2, 10.7, 0.6), (42.7, 8, 0.7), (55.1, 28.4, 0.7), (8.9, 32, 0.55)],
+  ),
+
+  /// A blueprint.
+  dev(
+    tag: 'Dev',
+    sky: [Color(0xff2f6bf0), Color(0xff1b45bf)],
+    stops: [0, 1],
+    ground: Color(0xff2355d2),
+    stumps: Color(0xff2355d2),
+    ball: Color(0xffffffff),
+    seam: Color(0xff1b45bf),
+    edge: Color(0xffffffff),
+    line: 1.7,
+  );
+
+  const Edition({
+    required this.sky,
+    required this.stops,
+    required this.ground,
+    this.stumps = Shade.dark,
+    this.ball = _red,
+    this.seam = _cream,
+    this.edge,
+    this.line = 2.7,
+    this.stars = const [],
+    this.tag,
+  });
+
+  /// What the menu says of it, where it is not the released app.
+  final String? tag;
+  final List<Color> sky;
+  final List<double> stops;
+  final Color ground, stumps, ball, seam;
+
+  /// Drawn around the stumps, on squared paper.
+  final Color? edge;
+  final double line;
+  final List<(double, double, double)> stars;
+}
+
+final edition = !const String.fromEnvironment('API').startsWith('https://')
+    ? Edition.dev
+    : const bool.fromEnvironment('NIGHTLY')
+    ? Edition.nightly
+    : Edition.released;
+
+/// The mark standing still, as a picture.
+class Mark extends StatelessWidget {
+  const Mark(this.size, {super.key});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: const _Still());
+}
+
+class _Still extends CustomPainter {
+  const _Still();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 64);
+    drawMark(canvas);
+  }
+
+  @override
+  bool shouldRepaint(_Still old) => false;
+}
+
 /// tool/mark.svg in its box of 64 by 64, sky and all. Drawn, because a picture would not be there in the first frame. At 0
-/// the stumps stand and there is no ball yet; at 1 it is the mark.
-void drawMark(Canvas canvas, [double at = 1]) {
-  const sky = [Color(0xffee7f47), Color(0xfff8c77e), Color(0xfffad797)], radius = 6.8;
+/// the stumps stand and there is no ball yet; at 1 it is the mark. It looks as in [of].
+void drawMark(Canvas canvas, [double at = 1, Edition? of]) {
+  const radius = 6.8;
+  final look = of ?? edition, edge = look.edge;
   final come = min(1.0, at / hit), after = max(0.0, (at - hit) / (1 - hit));
   // The blow goes through the whole tile.
   final blow = after == 0 ? 0.0 : 2.4 * exp(-5 * after) * sin(26 * after);
   canvas
     ..save()
-    ..translate(blow, 0)
-    ..drawRRect(
-      RRect.fromLTRBR(0, 0, 64, 64, const Radius.circular(16)),
-      Paint()..shader = ui.Gradient.linear(Offset.zero, const Offset(0, 64), sky, const [0, 0.75, 1]),
-    )
+    ..translate(blow, 0);
+  _sky(canvas, look);
+  canvas
     ..save()
     ..translate(3.6, 0);
-  _wicket(canvas, Shade.dark, after, 0);
+  _wicket(canvas, look.stumps, after, 0, edge: edge);
   canvas.restore();
   if (come > 0) {
     final ball = _bowled(come), way = ball - _bowled(max(0, come - 0.04)), heading = after > 0 ? 0.0 : way.direction;
-    final line = _line(2.7), long = 1 + 1.8 * (1 - Curves.easeOutCubic.transform(after));
+    final line = _line(look.line), long = 1 + 1.8 * (1 - Curves.easeOutCubic.transform(after));
     canvas
       ..translate(ball.dx, ball.dy)
       ..save()
@@ -164,12 +251,52 @@ void drawMark(Canvas canvas, [double at = 1]) {
       ..drawLine(Offset(-7.3 - 9 * long, -3), const Offset(-7.3, -3), line)
       ..drawLine(Offset(-7.3 - 6 * long, 3), const Offset(-7.3, 3), line)
       ..restore()
-      ..drawCircle(Offset.zero, radius, Paint()..color = _red)
+      ..drawCircle(Offset.zero, edge == null ? radius : radius + 0.85, Paint()..color = look.ball)
       ..clipPath(Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: radius)))
       ..rotate(24 * pi / 180 - 9 * (1 - come))
-      ..drawPath(_markSeam, _line(1.7));
+      ..drawPath(_markSeam, _line(1.7)..color = look.seam);
   }
   canvas.restore();
+}
+
+/// What stands behind the mark, in a box of 64 by 64.
+void _sky(Canvas canvas, Edition look) {
+  canvas.drawRRect(
+    RRect.fromLTRBR(0, 0, 64, 64, const Radius.circular(16)),
+    Paint()..shader = ui.Gradient.linear(Offset.zero, const Offset(0, 64), look.sky, look.stops),
+  );
+  for (final (x, y, size) in look.stars) {
+    canvas.drawCircle(Offset(x, y), size, Paint()..color = const Color(0xd9ffffff));
+  }
+  if (look.edge case final edge?) {
+    final thin = Paint()
+      ..color = edge.withValues(alpha: 0.16)
+      ..strokeWidth = 0.7;
+    for (var i = 8.0; i < 64; i += 8) {
+      // The outer lines end where the corners begin to turn.
+      final end = i == 8 || i == 56 ? 2.5 : 0.0;
+      canvas
+        ..drawLine(Offset(i, end), Offset(i, 64 - end), thin)
+        ..drawLine(Offset(end, i), Offset(64 - end, i), thin);
+    }
+  }
+}
+
+/// The ground of the menu button, with what stands behind the mark in an app that is not the released one.
+class MenuGround extends CustomPainter {
+  const MenuGround();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (edition == Edition.released) return;
+    canvas
+      ..clipPath(Path()..addOval(Offset.zero & size))
+      ..scale(size.width / 64, size.height / 64);
+    _sky(canvas, edition);
+  }
+
+  @override
+  bool shouldRepaint(MenuGround old) => false;
 }
 
 Paint _line(double width) => Paint()
@@ -228,24 +355,33 @@ void drawBroken(Canvas canvas, Color ground, {bool sky = false}) {
   const LeatherBall().paint(canvas, const Size.square(13.6));
 }
 
-void _wicket(Canvas canvas, Color colour, double fallen, double shake) {
-  final paint = Paint()..color = colour;
+/// Fills a part, and with an [edge] draws a line around it.
+List<Paint> _paints(Color colour, Color? edge, double line) => [
+  Paint()..color = colour,
+  if (edge != null)
+    Paint()
+      ..color = edge
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = line,
+];
+
+void _wicket(Canvas canvas, Color colour, double fallen, double shake, {Color? edge}) {
+  final paints = _paints(colour, edge, 1.7);
   final lean = Curves.easeOutBack.transform(min(1, fallen * 2.2));
   for (final (x, top, degrees) in const [(26.0, 26.0, 0.0), (33.5, 25.0, 10.0), (41.0, 26.0, 4.0)]) {
-    _turned(canvas, Offset(x + 2.5, 54), degrees * lean, Rect.fromLTRB(-2.5, top - 54, 2.5, 0), paint);
+    for (final paint in paints) {
+      _turned(canvas, Offset(x + 2.5, 54), degrees * lean, Rect.fromLTRB(-2.5, top - 54, 2.5, 0), paint);
+    }
   }
   final fly = Curves.easeOutCubic.transform(min(1, fallen * 1.3)), up = 9 * sin(pi * min(1, fallen * 1.3));
   for (final (from, to, turn, side) in const [
     (Offset(30, 23.2), Offset(27.5, 12.8), -40.0 - 360, 1),
     (Offset(42, 23.2), Offset(45.5, 16.8), 18.0 + 360, -1),
   ]) {
-    _turned(
-      canvas,
-      Offset.lerp(from, to, fly)! - Offset(0, up),
-      turn * fly + shake * side,
-      const Rect.fromLTRB(-5.5, -1.8, 5.5, 1.8),
-      paint,
-    );
+    final at = Offset.lerp(from, to, fly)! - Offset(0, up);
+    for (final paint in paints) {
+      _turned(canvas, at, turn * fly + shake * side, const Rect.fromLTRB(-5.5, -1.8, 5.5, 1.8), paint);
+    }
   }
 }
 

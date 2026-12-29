@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'calendar.dart';
 import 'fixture.dart';
 import 'fixtures.dart';
 import 'frame.dart';
@@ -154,7 +155,7 @@ class _CupMatchesState extends State<CupMatches> with SingleTickerProviderStateM
       if ((f.result != null) == done) f.stage == 'league' ? (rounds[f.round] ??= []).add(f) : playoffs.add(f);
     }
     final numbers = [...rounds.keys]..sort((a, b) => done ? b - a : a - b);
-    final cards = [for (final n in numbers) RoundCard(room, 'Round $n', rounds[n]!..sort(byTime))];
+    final cards = [for (final n in numbers) RoundCard(room, roundName(rounds[n]!.first), rounds[n]!..sort(byTime))];
     final after = [
       if (!done && cup.champion == null)
         for (final r in cup.rounds)
@@ -491,12 +492,7 @@ class NextMatch extends StatelessWidget {
         _When(f),
         const SizedBox(height: 4),
         Text(
-          [
-            stageText(f),
-            f.ground,
-            '${const {'flat': 'Flat', 'green': 'Green', 'dry': 'Crumbling'}[f.pitch] ?? 'Sporting'} pitch',
-            atGround(context, f.start),
-          ].join('\n'),
+          [stageText(f), f.ground, f.calendar == null ? '${pitchWord(f.pitch)} pitch' : surfaceOf(f), venueTime(context, f)].join('\n'),
           textAlign: TextAlign.center,
           style: seaText,
         ),
@@ -588,12 +584,22 @@ class NextMatch extends StatelessWidget {
     }
 
     final team = button(picks ? 'Choose your team' : 'Change your team', page, main: picks && !late);
-    final label = f.playLabel(room.cup, room.you.team, DateTime.now());
-    if (label == null || label == 'Send invitation' && !p.signedOff) return team;
+    final label = f.playLabel(room.cup, room.you.team);
+    final moves = p.can('move') && rescheduled(room.cup, f);
+    Widget withTime(Widget first) => moves
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [first, button('Reschedule match', () => moveMatch(context, room, f), main: false)],
+          )
+        : first;
+    if (label == null || f.waitsForTeam(label, p)) return withTime(team);
     if (f.invitedBy != null) return Abreast([Go(label, play), team], wide: const [2, 3]);
-    return picks && !late
-        ? Abreast([team, Go(label, play, primary: false)], wide: const [3, 2])
-        : Abreast([Go(label, play), team], wide: const [2, 3]);
+    return withTime(
+      picks && !late
+          ? Abreast([team, Go(label, play, primary: false)], wide: const [3, 2])
+          : Abreast([Go(label, play), team], wide: const [2, 3]),
+    );
   }
 }
 

@@ -7,10 +7,10 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'cup.dart';
-import 'franchise.dart';
 import 'frame.dart';
-import 'gullyverse.dart';
+import 'franchise.dart';
 import 'home.dart';
+import 'immortal.dart';
 import 'map.dart';
 import 'mine.dart';
 import 'models.dart';
@@ -28,12 +28,17 @@ import 'world.dart';
 
 /// Something that waits, the most urgent with the lowest [rank]. [worn] is the shirt you wear there.
 class _Now {
-  const _Now(this.rank, this.title, this.about, [this.button, this.open, this.worn]);
+  const _Now(this.rank, this.title, this.about, [this.button, this.open, this.worn]) : sides = null, stand = null;
+
+  /// A match being played: your side comes first.
+  const _Now.match(this.sides, this.stand, this.open, this.worn) : rank = 0, title = '', about = null, button = 'Go to the match';
   final int rank;
   final String title;
   final String? about, button;
   final VoidCallback? open;
   final (String, String)? worn;
+  final List<({String name, int side})>? sides;
+  final Stand? stand;
 }
 
 class FrontPage extends StatefulWidget {
@@ -105,23 +110,17 @@ class _FrontPageState extends State<FrontPage> with Asks {
     Frame.of(context)?.verse(part);
   });
 
-  void _region(Region r) {
-    void visit(Future<int?> Function(Widget page) show) =>
-        show(RegionPage((world: _mine.world!, career: _mine.career!, act: _mine.act, open: _open), r))
-            .then((cup) => cup == null || !mounted ? null : _open(cup))
-            .ignore();
-    _play(
-      r.name,
-      () => visit((page) => open<int>(context, page)),
-      (from) => visit((page) => Navigator.pushReplacement<int, void>(from, Turn((_) => page))),
-    );
+  /// Where a contest of theirs is on the island leads to it, else to the choice between the two ways to play.
+  void _region(Region r, (RRect, Color) from) {
+    final on = _mine.career!.running.where((t) => t.region == r.id).firstOrNull;
+    on == null ? Frame.of(context)?.verse(1, from: from) : open<void>(context, RegionPage(on.contest, r.id)).ignore();
   }
 
   /// Whether a match or an auction of theirs is on.
   bool get _playing =>
       _mine.matches.any(Mine.isOn) ||
       _mine.yours.any((c) => c.status == 'auction') ||
-      [?_mine.career?.glory, ?_mine.career?.immortal].any((t) => t.status == 'auction');
+      (_mine.career?.running ?? const []).any((t) => t.status == 'auction');
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -191,7 +190,7 @@ class _FrontPageState extends State<FrontPage> with Asks {
             id: r.id,
             name: r.name,
             won: c.crowns.contains(r.id),
-            now: c.immortal?.region == r.id,
+            now: c.running.any((t) => t.region == r.id),
             fresh: known != null && !known.contains(r.id),
           ),
       ],
@@ -199,8 +198,8 @@ class _FrontPageState extends State<FrontPage> with Asks {
       teams: ways.teams.isEmpty ? sampleTeams : ways.teams,
       notice: _mine.error,
       onGlory: () => _into((Mode.glory, null), (from) => _verseAt(0, 'Glory', from)),
-      onImmortal: () => _into((Mode.immortal, null), (from) => _verseAt(1, 'Immortal', from)),
-      onRegion: (i) => _into((Mode.immortal, i), (_) => _region(regions[i])),
+      onImmortal: () => _into((Mode.immortal, null), (from) => Frame.of(context)?.verse(1, from: from)),
+      onRegion: (i) => _into((Mode.immortal, i), (from) => _region(regions[i], from)),
       onFriendly: () =>
           _into((Mode.friendly, null), (from) => cup == null ? Frame.of(context)?.go(Place.friendly, from: from) : _open(cup.id)),
     );
@@ -218,7 +217,7 @@ class _FrontPageState extends State<FrontPage> with Asks {
       for (final r in followed) ..._waiting(context, r),
       // An auction shows before the cup itself has come.
       for (final (id, name, status, Json? team) in [
-        for (final t in [?c.glory, ?c.immortal]) (t.cup, t.name, t.status, f?.j),
+        for (final t in c.running) (t.cup, t.name, t.status, f?.j),
         for (final c in _mine.yours) (c.id, c.name, c.status, c.team),
       ])
         if (status == 'auction' && !followed.any((r) => r.id == id))
@@ -250,11 +249,10 @@ class _FrontPageState extends State<FrontPage> with Asks {
     if (invited && m['side'] == 0 || m['status'] == 'finished' || m['status'] == 'closed') return null;
     final own = _room(m['cup'])?.own;
     if (Mine.isOn(m)) {
-      return _Now(
-        0,
-        '${m['host']}\nv ${m['guest']}',
-        ['Being played now', ?_mine.scores[m['id']]].join('\n'),
-        'Go to the match',
+      final hosts = (name: m['host'] as String, side: 0), guests = (name: m['guest'] as String, side: 1);
+      return _Now.match(
+        m['side'] == 1 ? [guests, hosts] : [hosts, guests],
+        _mine.scores[m['id']],
         () => openMatch(context, m['id']),
         own == null ? null : (own.jersey, own.emblem),
       );
@@ -262,7 +260,7 @@ class _FrontPageState extends State<FrontPage> with Asks {
     return _Now(
       invited ? 2 : 1,
       invited ? '${m['host']} invites you' : 'Your match is ready',
-      invited ? 'You have 24 hours to accept' : '${m['host']} against ${m['guest']}',
+      invited ? 'You have 24 hours to accept' : 'You against ${m[m['side'] == 1 ? 'host' : 'guest']}',
       invited ? 'See it' : 'Play',
       () => openMatch(context, m['id']),
       own == null ? null : (own.jersey, own.emblem),
@@ -292,15 +290,7 @@ class _FrontPageState extends State<FrontPage> with Asks {
     if (c.can('enterChampions')) return _Now(4, 'The Champions League is open to you', 'Your squad plays as it is', 'Register', go, worn);
     if (c.since != null) return _Now(6, 'Waiting for the draw', 'You can start at once with computer teams', 'Open', go, worn);
     if (!c.can('enterSeason')) return null;
-    final fresh = f.squad.isEmpty;
-    return _Now(
-      4,
-      'Season ${f.season} is ready',
-      fresh ? 'It starts with an auction' : 'Choose who stays',
-      fresh ? 'Enter' : 'Choose',
-      go,
-      worn,
-    );
+    return _Now(4, 'Season ${f.season} is ready', 'Your squad carries over', 'Enter', go, worn);
   }
 
   List<_Now> _waiting(BuildContext context, Room room) {
@@ -324,6 +314,38 @@ class _FrontPageState extends State<FrontPage> with Asks {
   }
 }
 
+/// A side of the match that is on, as a line of a scoreboard.
+class _Side extends StatelessWidget {
+  const _Side(this.name, {required this.own, required this.score, required this.bats});
+  final String name;
+  final String? score;
+  final bool own, bats;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 8,
+    children: [
+      Expanded(
+        child: Row(
+          spacing: 8,
+          children: [
+            Flexible(
+              child: Text(
+                name,
+                maxLines: largeText(context) ? 2 : 1,
+                overflow: TextOverflow.ellipsis,
+                style: big(19, color: own ? Tone.onNight : Shade.onSea),
+              ),
+            ),
+            if (own) const Tag('You', color: Chart.sand, ink: Shade.dark),
+          ],
+        ),
+      ),
+      if (score case final score?) Text(score, style: big(19, color: bats ? Chart.sand : Shade.onSea)),
+    ],
+  );
+}
+
 /// The one thing that is most urgent, always in reach at the bottom.
 class _Bar extends StatelessWidget {
   const _Bar(this.now);
@@ -331,7 +353,8 @@ class _Bar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final large = largeText(context);
+    // The scoreboard needs the whole width.
+    final large = largeText(context), below = large || now.sides != null;
     final button = switch (now.button) {
       final label? => Give(
         FilledButton(
@@ -357,12 +380,17 @@ class _Bar extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 2,
             children: [
-              Text(
-                now.title,
-                maxLines: now.rank == 0 ? 4 : 2,
-                overflow: TextOverflow.ellipsis,
-                style: big(21, color: Tone.onNight),
-              ),
+              if (now.sides case final sides?) ...[
+                for (final s in sides)
+                  _Side(s.name, own: s == sides.first, score: now.stand?.scores[s.side], bats: now.stand?.batting == s.side),
+                if (now.stand == null) Text('Being played now', style: small.copyWith(color: Shade.onSea)),
+              ] else
+                Text(
+                  now.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: big(21, color: Tone.onNight),
+                ),
               if (now.about case final about?)
                 Text(
                   about,
@@ -373,7 +401,7 @@ class _Bar extends StatelessWidget {
             ],
           ),
         ),
-        if (!large) ?button,
+        if (!below) ?button,
       ],
     );
     final bar = SafeArea(
@@ -386,7 +414,7 @@ class _Bar extends StatelessWidget {
           margin: const EdgeInsets.symmetric(horizontal: 12),
           padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
           decoration: card,
-          child: large
+          child: below
               ? Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,

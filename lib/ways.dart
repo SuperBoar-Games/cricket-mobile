@@ -36,7 +36,7 @@ Ways waysOf(BuildContext context, Mine mine) {
   );
 }
 
-/// Where a cup of yours is, to stand after its name: "3rd of 8 after 4 matches".
+/// Where a cup of yours is, to stand after its name: "3rd of 8".
 String standing(BuildContext context, Room room) {
   final cup = room.cup, at = cup.table.indexWhere((s) => s.team == room.own?.id);
   return switch (cup.status) {
@@ -48,7 +48,7 @@ String standing(BuildContext context, Room room) {
     'playoffs' => 'the playoffs are on',
     'finished' => 'it is over',
     _ when at < 0 || cup.table[at].played == 0 => 'your first match comes next',
-    _ => '${placeText(at + 1)} of ${cup.table.length} after ${count(cup.table[at].played, 'match', 'matches')}',
+    _ => '${placeText(at + 1)} of ${cup.table.length}',
   };
 }
 

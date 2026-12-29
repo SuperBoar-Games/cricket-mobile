@@ -3,6 +3,7 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'calendar.dart';
 import 'cup_teams.dart';
 import 'room.dart';
 import 'scene.dart';
@@ -17,7 +18,9 @@ class SignOff extends StatefulWidget {
 }
 
 class _SignOffState extends State<SignOff> {
-  final _slogan = TextEditingController(), _statement = TextEditingController();
+  // A regional contest is entered with one.
+  late final _slogan = TextEditingController(text: widget.room.cup.immortal ? widget.room.own?.slogan : null);
+  final _statement = TextEditingController();
 
   @override
   void dispose() {
@@ -57,6 +60,7 @@ class _SignOffState extends State<SignOff> {
             const SizedBox(height: 8),
             Go('Sign off', room.you.can('signOff') ? _sign : null),
           ]),
+        SeasonCalendar(room),
         Slogans(room, title: 'Teams this season', aside: '${cup.teams.where((t) => t.signed).length} of ${cup.teams.length} signed'),
       ],
     );

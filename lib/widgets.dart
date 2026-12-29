@@ -38,6 +38,23 @@ Future<bool> attempt(BuildContext context, Future<void> Function() action) async
 }
 
 /// [no] says what stays, where 'Cancel' could be taken for the action itself.
+/// Whether each of these fits on one line of its button, two of them side by side in a dialog.
+bool _pair(BuildContext context, List<String> labels) {
+  // Beside a button: the edges of the screen and of the dialog, half of the gap, and its own.
+  final room = min(MediaQuery.widthOf(context) - 80, 560.0) / 2 - 24 - 4 - 32;
+  final style = Theme.of(context).filledButtonTheme.style?.textStyle?.resolve(const {});
+  return labels.every((label) {
+    final words = TextPainter(
+      text: TextSpan(text: label, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final fits = words.width <= room;
+    words.dispose();
+    return fits;
+  });
+}
+
 Future<bool> confirm(
   BuildContext context, {
   required String title,
@@ -57,7 +74,7 @@ Future<bool> confirm(
           title: Text(title),
           content: SingleChildScrollView(child: Text(body)),
           actions: [
-            Abreast([
+            Abreast(under: !_pair(context, [yes, no]), [
               FilledButton(
                 style: danger ? FilledButton.styleFrom(backgroundColor: Tone.dangerFill, foregroundColor: Tone.onNight) : null,
                 onPressed: () => Navigator.pop(context, true),
@@ -131,9 +148,11 @@ String atGround(BuildContext context, num hour) =>
 String inLocal(BuildContext context, String text, DateTime? at) =>
     at == null ? text : text.replaceFirst(RegExp(r'\d+ [A-Z][a-z]+, \d\d:\d\d UTC'), whenMid(context, at));
 
-/// Asks for a day and a time, starting from [from] or tomorrow evening, and no day after [until].
-Future<DateTime?> pickWhen(BuildContext context, [DateTime? from, DateTime? until]) async {
-  final now = DateTime.now(), start = from ?? DateTime(now.year, now.month, now.day + 1, 19, 30);
+/// Asks for a day and a time, starting from [from] or tomorrow evening, and no day before [earliest] or after
+/// [until].
+Future<DateTime?> pickWhen(BuildContext context, [DateTime? from, DateTime? until, DateTime? earliest]) async {
+  final today = DateTime.now(), now = earliest != null && earliest.isAfter(today) ? earliest : today;
+  final start = from ?? DateTime(now.year, now.month, now.day + 1, 19, 30);
   final last = until ?? now.add(const Duration(days: 365));
   final day = await showDatePicker(
     context: context,

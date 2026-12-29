@@ -5,6 +5,14 @@
         <item name="android:windowSplashScreenBackground">@color/night</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/mark</item>
     </style>
+    <style name="LaunchThemeDev" parent="LaunchTheme">
+        <item name="android:windowBackground">@drawable/launch_background_dev</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/mark_dev</item>
+    </style>
+    <style name="LaunchThemeNightly" parent="LaunchTheme">
+        <item name="android:windowBackground">@drawable/launch_background_nightly</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/mark_nightly</item>
+    </style>
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@color/night</item>
     </style>

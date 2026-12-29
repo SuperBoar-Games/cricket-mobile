@@ -731,7 +731,8 @@ Float32List numbersOf(Film film, Game live, Session session, [int ended = 0, int
 
   final broke = b.out?['brokenAt'], aim = broke ?? (b.boundary > 0 ? null : fielding['missedRunOutAt']);
   final wide = b.j['tracking']?['wide'], runs = number(b.j['bat']) + number(b.j['byes']) + number(b.j['legByes']) + max(0, b.wides - 1);
-  double t(String key) => switch (b.j['tracking']?[key]) {
+  final flight = b.flight;
+  double t(String key) => switch (flight[key]) {
     final num n => n.toDouble(),
     true => 1,
     _ => 0,

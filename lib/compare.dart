@@ -12,6 +12,9 @@ import 'widgets.dart';
 typedef Measure = num? Function(Player);
 
 final measures = <String, Measure>{
+  'Overall': (p) => p.j['overall'],
+  'Experience': (p) => p.career?['matches'],
+  'Age': (p) => -p.age,
   'Form': (p) => p.details['form'],
   'Price': (p) => p.basePrice,
   'Timing': (p) => p.bat['timing'],
@@ -28,6 +31,7 @@ String measured(String name, Player p) => switch (measures[name]!(p)) {
   null => '',
   final n when name == 'Form' => n.toStringAsFixed(1),
   final n when name == 'Price' => shortMoney(n as int),
+  final n when name == 'Age' => '${-n}',
   final n => '${n.round()}',
 };
 
@@ -53,8 +57,13 @@ PlayerRow compared(Player p, List<String> names, String by) =>
 
 /// What a list of players is narrowed to, and its order.
 class Finder {
-  Finder(this.by);
+  Finder(this.by, {this.also = const []});
   String find = '', by;
+
+  /// More to sort by than what every list has. The youngest are the first by age.
+  final List<String> also;
+  static const _always = ['Form', 'Price', 'Timing', 'Power', 'v pace', 'v spin', 'Threat', 'Control', 'Keeping', 'Catching'];
+  List<String> get names => [...also, ..._always];
   int? kind;
 
   /// Whether the lines to search and to sort are there.
@@ -68,7 +77,7 @@ class Finder {
   /// The best first, and the players it says nothing about last. At the start all prices are alike, so then form decides.
   int order(Player a, Player b) {
     for (final name in {by, 'Form'}) {
-      final x = measures[name]!(a) ?? -1, y = measures[name]!(b) ?? -1;
+      final x = measures[name]!(a) ?? -1000, y = measures[name]!(b) ?? -1000;
       if (x != y) return y.compareTo(x);
     }
     return a.name.compareTo(b.name);
@@ -128,7 +137,7 @@ class FinderBar extends StatelessWidget {
                   flex: largeText(context) ? 5 : 4,
                   child: Semantics(
                     label: 'Sorted by',
-                    child: Pick<String>(finder.by, {for (final m in measures.keys) m: m}, (m) {
+                    child: Pick<String>(finder.by, {for (final m in finder.names) m: m}, (m) {
                       finder.by = m;
                       changed();
                     }),

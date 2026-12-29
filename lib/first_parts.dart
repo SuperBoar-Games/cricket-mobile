@@ -83,7 +83,7 @@ class Night extends CustomPainter {
     )!;
     canvas
       ..clipRRect(hole)
-      ..drawPaint(Paint()..color = Color.lerp(Tone.bg, Shade.dark, t)!);
+      ..drawPaint(Paint()..color = Color.lerp(Tone.bg, menu ? edition.ground : Shade.dark, t)!);
     final said = Curves.easeOutCubic.transform(((bowl.value - hit) / 0.35).clamp(0, 1)), seen = said * max(0, 1 - 2 * t);
     if (seen > 0.01) {
       final name = TextPainter(

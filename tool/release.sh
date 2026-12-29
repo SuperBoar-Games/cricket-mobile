@@ -10,8 +10,10 @@ cd "$(dirname "$0")/.."
 
 # Minutes since 1970: grows with every build, whatever the branch, and stays under Android's limit until the year 5900.
 code=$(($(date +%s) / 60))
+look=()
+[[ $name == nightly-* ]] && look=(--dart-define=NIGHTLY=true)
 flutter build apk --release --target-platform "${PLATFORMS:-android-arm64}" --build-name "$name" --build-number "$code" \
-    --dart-define="API=$API" --dart-define="ACCOUNTS=$ACCOUNTS" --dart-define="RELEASES=$RELEASES"
+    --dart-define="API=$API" --dart-define="ACCOUNTS=$ACCOUNTS" --dart-define="RELEASES=$RELEASES" "${look[@]}"
 built=build/app/outputs/flutter-apk/app-release.apk
 
 tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)

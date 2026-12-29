@@ -22,18 +22,11 @@ class ModeGuide extends StatelessWidget {
         ),
         (
           'Build a squad that lasts',
-          'Each season begins with an auction. Decide before it who stays: their prices come out of your ${shortMoney(w.purse)}, and the rest '
-              'buys the others, for a squad of ${w.squadLeast} to ${w.squadMost}. A contract runs for ${w.contract} seasons and begins again '
-              'when you keep the player after that. Players retire at ${w.retiresAt}.',
+          'Start with 15 academy players. Match receipts fund recruitment from limited batches during the season. Your franchise keeps its '
+              'players and training across divisions. Players retire at ${w.retiresAt}.',
         ),
-        (
-          'Play the season',
-          'You meet each of the other teams once, on grounds that belong to neither side. Players you train and keep are better in the next season.',
-        ),
-        (
-          'Go up or down',
-          'The best ${w.up} of a group go up a division and the last ${w.down} go down. Nobody falls out of the last division.',
-        ),
+        ('Play the season', 'Play each opponent home and away. Fixtures run daily, including when you are offline.'),
+        ('Earn promotion', 'The top four go up one division. Everyone else stays.'),
         (
           'Win the Champions League',
           'The best ${w.up} of a group in Division 1 can register. It takes ${w.championsLeast} franchises, and more of them play qualifiers first. '
@@ -44,27 +37,24 @@ class ModeGuide extends StatelessWidget {
   ModeGuide.immortal(World w, {super.key})
     : name = 'Immortal',
       about =
-          'Campaigns of your own against computer teams. ${w.regions.length} regions are each ruled by a legendary franchise: '
-          'take their crowns, then meet all of them in one last tournament.',
+          'Visit any of the ${w.regions.length} regions and register for its weekly championship. Win all the crowns to qualify for '
+          'Immortality.',
       topics = [
         (
           'Choose a region',
-          'Take them in any order, one campaign at a time. Look at its pitch and its clubs first, then choose how well they play, '
-              'from ${levels[w.difficulties.first]} to ${levels[w.difficulties.last]}. Their players stay the same.',
+          'Read about the region, the Immortal franchise and its five retained players. You can register in several regions, and each one '
+              'publishes its own deadline and recruitment time.',
         ),
         (
           'Buy for the pitch',
-          'Every campaign begins with an empty squad and an auction with ${shortMoney(w.purse)}. A crumbling pitch helps spin bowlers, a green one fast bowlers. '
-              'Your squad in Glory stays there.',
+          'Each edition uses a shared auction or snake draft. The auction starts with a ${shortMoney(w.purse)} purse. A crumbling pitch helps '
+              'spin bowlers, and a green one helps pace.',
         ),
         (
           'Win the crown',
           'You play ${w.regionMatches} matches in the league, and the best four go on to the playoffs. The crown goes to whoever wins the final.',
         ),
-        (
-          'Come back',
-          'Play a region again as often as you like. A second title there counts in your record, but it brings no second crown.',
-        ),
+        ('Come back', 'Register again for the next edition. A reigning champion can confirm their place and retain up to five players.'),
         (
           'Win Immortality',
           'With all ${w.regions.length} crowns you enter the last tournament: a new auction, ${w.lastMatches} matches against the legendary franchises, '

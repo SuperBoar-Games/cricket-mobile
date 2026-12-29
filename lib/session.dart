@@ -253,6 +253,10 @@ class Session extends ChangeNotifier {
 
   /// The cups whose own players are here, or on their way when false.
   final _met = <int, bool>{};
+  final _cupPools = <int, List<Player>>{};
+
+  /// All players of a cup, sold or not.
+  List<Player> poolOf(Cup cup) => cup.ownPlayers ? _cupPools[cup.id] ?? const [] : pool;
 
   /// Whether the players of [cup] are here. Asks for them when they are not, and tells the listeners once they are.
   bool knows(Cup cup) {
@@ -269,7 +273,8 @@ class Session extends ChangeNotifier {
     while (user != null) {
       try {
         final Json answer = await api.call('GET', '/v1/cups/$cup/players', within: const Duration(seconds: 30));
-        players = {...players, for (final p in _read(answer)) p.id: p};
+        final own = _cupPools[cup] = _read(answer);
+        players = {...players, for (final p in own) p.id: p};
         _met[cup] = true;
         return notifyListeners();
       } on NoAnswer {
@@ -401,6 +406,15 @@ class Session extends ChangeNotifier {
     [final app, final phone] => (app: app, phone: phone),
     _ => null,
   };
+
+  /// The time zone of the phone by its name, such as "Asia/Kolkata", or null where the phone does not tell.
+  Future<String?> timezone() async {
+    try {
+      return await _phone.invokeMethod<String>('timezone');
+    } on PlatformException catch (_) {
+    } on MissingPluginException catch (_) {}
+    return null;
+  }
 
   final _watching = <Object>{};
 

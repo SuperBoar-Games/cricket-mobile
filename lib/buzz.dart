@@ -52,18 +52,30 @@ class _BuzzPageState extends State<BuzzPage> {
       }
       return Fetch(
         '/v1/cups/${room.id}/buzz',
-        version: room.news.value,
+        // The recruitment of a campaign writes stories too, which the server does not announce.
+        version: Object.hash(room.news.value, room.cup.recruitment?.method, room.cup.recruitment?.picks.length),
         loading: _loading,
         around: (blank) => page((_) => Beach(child: blank)),
         (context, answer, again) {
           final v = BuzzView(room, answer, again, _kept, _keep);
           // Below the page, so that a part can lead to another one.
-          return page((name) => Builder(builder: (context) => SandList(name, _parts[name]!(context, v), refresh: again)));
+          return page(
+            (name) => Builder(builder: (context) => SandList(name, [?_campaign(v), ..._parts[name]!(context, v)], refresh: again)),
+          );
         },
       );
     },
   );
 }
+
+/// How far a campaign for a crown is.
+Widget? _campaign(BuzzView v) => switch (v.j['campaign']) {
+  final Json c => SandPart(c['chapter'], [
+    Text('${c['region']} · Attempt ${c['attempt']}', style: sandText),
+    Text('Regional respect · ${c['respect']}', style: sandText),
+  ]),
+  _ => null,
+};
 
 /// What the server sent, the ways to change it, and what the reader chose on the page.
 class BuzzView {
@@ -155,7 +167,8 @@ List<Widget> _news(BuildContext context, BuzzView v) {
       ]),
     if (rest.isNotEmpty) _Headlines(v, rest, rest.every((s) => s.kind == 'auction') ? 'More bidding wars' : 'More headlines'),
     if (!v.muted && fans.isNotEmpty)
-      SandPart('Fans', aside: const Text('Made up from the results'), [
+      SandPart('Fan zone', [
+        const Text('Fictional in-game supporters', style: sandText),
         for (final f in fans.take(shown))
           _spaced(
             Speech(
@@ -237,6 +250,8 @@ class _Waiting extends StatelessWidget {
 
 /// Where a story leads: to its player, its match, or the page of its team.
 VoidCallback? _wayOf(BuildContext context, BuzzView v, Story s) {
+  // The council of a region has no page of its own, and what was said is read here.
+  if (s.kind == 'council' || s.voices.isNotEmpty) return null;
   final cup = v.cup, player = context.session.players[s.player], fixture = fixtureOf(cup, s.fixture);
   if (player != null && (fixture == null || s.kind == 'star')) return () => showPlayer(context, player);
   if (s.kind == 'qualify') {
@@ -245,6 +260,32 @@ VoidCallback? _wayOf(BuildContext context, BuzzView v, Story s) {
   if (fixture != null) return () => openFixture(context, v.room, fixture);
   final team = s.teams.map(cup.team).nonNulls.firstOrNull;
   return team == null ? null : () => showSquad(context, v.room, team.id);
+}
+
+/// Under a story: what the managers said about it, and the way to answer the council.
+List<Widget> _voices(BuildContext context, BuzzView v, Story s, {bool dark = false}) {
+  Widget button(String text, VoidCallback go) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: Give(FilledButton(style: dark ? second : secondOnSand, onPressed: go, child: Text(text))),
+    ),
+  );
+  final said = s.voices, one = said.length == 1;
+  return [
+    if (said.isNotEmpty)
+      button(
+        one ? 'Read the manager’s remarks' : 'Read the press conference',
+        () => openSheet<void>(
+          context,
+          Sheet(s.title, [
+            for (final voice in said)
+              Speech(voice['body'], name: '${voice['manager']} · ${v.nameOf(voice['team'])}', shirt: v.shirtOf(voice['team']), dark: true),
+          ]),
+        ),
+      ),
+    if (s.id == 'council:arrival') button('Open press room', () => DefaultTabController.of(context).animateTo(2)),
+  ];
 }
 
 /// "Round 8, 11:45 PM" of today, and "Round 7, yesterday".
@@ -298,7 +339,13 @@ class _Lead extends StatelessWidget {
     return StageCard(
       shirts,
       f != null && !f.day,
-      [_headline(s.title), _said(s.body), const SizedBox(height: 8), Text(_whenOf(context, v, s), style: seaText)],
+      [
+        _headline(s.title),
+        _said(s.body),
+        ..._voices(context, v, s, dark: true),
+        const SizedBox(height: 8),
+        Text(_whenOf(context, v, s), style: seaText),
+      ],
       signs: scores.length == shirts.length ? [for (final score in scores) Sign(score)] : [signOf(context, s)],
       onTap: _wayOf(context, v, s),
     );
@@ -323,6 +370,7 @@ class _StoryCard extends StatelessWidget {
           Text(s.title, style: big(20, color: Shade.dark)),
           const SizedBox(height: 4),
           Text(s.body, style: sandText.copyWith(fontSize: 15)),
+          ..._voices(context, v, s),
           const SizedBox(height: 4),
           Text(_whenOf(context, v, s), style: sandText.copyWith(fontSize: 13)),
         ],
@@ -441,7 +489,13 @@ class _Headlines extends StatelessWidget {
       return SandRow(
         s.title,
         about: s.body,
-        more: Text(_whenOf(context, v, s), style: sandText.copyWith(fontSize: 13)),
+        more: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(_whenOf(context, v, s), style: sandText.copyWith(fontSize: 13)),
+            ..._voices(context, v, s),
+          ],
+        ),
         lead: _shirt(v, s.teams.firstOrNull, 45),
         onTap: _wayOf(context, v, s),
         last: last,
@@ -593,12 +647,13 @@ class _Quoted extends StatelessWidget {
   Widget build(BuildContext context) {
     final q = quote;
     final String? manager = q['manager'];
-    final named = manager != null && !manager.startsWith('Computer');
+    final named = manager != null && !manager.startsWith('Computer'), immortal = v.cup.immortal;
+    final to = _to(v, q['target']);
     return _spaced(
       Speech(
         q['body'],
-        name: v.nameOf(q['team']),
-        about: '${named ? '$manager, computer' : 'Computer'}${_to(v, q['target'])}',
+        name: immortal && named ? '$manager · ${v.nameOf(q['team'])}' : v.nameOf(q['team']),
+        about: immortal ? to.replaceFirst(', to', 'To') : '${named ? '$manager, computer' : 'Computer'}$to',
         shirt: v.shirtOf(q['team']),
         buttons: [
           if (v.canSpeak && q['target'] == v.own)
@@ -843,7 +898,11 @@ List<Widget> _press(BuildContext context, BuzzView v) {
     if (open case (final c, final q))
       StageCard(v.shirtsOf([v.own, c['rival']]), !(fixtureOf(v.cup, c['fixture'])?.day ?? true), [
         _headline(q['prompt']),
-        _said('The press asks about your match with ${v.nameOf(c['rival'])}, ${round(c)}.'),
+        _said(
+          ofCampaign(q)
+              ? 'Optional statement · ${c['title']}'
+              : 'The press asks about your match with ${[v.nameOf(c['rival']), if (round(c).isNotEmpty) round(c)].join(', ')}.',
+        ),
         const SizedBox(height: 14),
         Give(FilledButton(onPressed: () => answer(context, v, c, q), child: const Text('Answer'))),
       ])
@@ -862,7 +921,10 @@ List<Widget> _press(BuildContext context, BuzzView v) {
               children: [
                 _shirt(v, c['rival'], 40),
                 Expanded(
-                  child: Text('After the match with ${v.nameOf(c['rival'])}', style: big(18, color: Shade.dark)),
+                  child: Text(
+                    (c['questions'] as List).cast<Json>().any(ofCampaign) ? c['title'] : 'After the match with ${v.nameOf(c['rival'])}',
+                    style: big(18, color: Shade.dark),
+                  ),
                 ),
                 Text(round(c), style: sandText),
               ],
@@ -880,7 +942,7 @@ List<Widget> _press(BuildContext context, BuzzView v) {
         ],
       ]),
     if (conferences.length > held)
-      _more(context, 'Show all ${conferences.length} matches', () => v.keep('conferences', conferences.length)),
+      _more(context, 'Show all ${conferences.length} conferences', () => v.keep('conferences', conferences.length)),
     if (statements.isNotEmpty || v.canSpeak)
       SandPart('Statements', [if (statements.isEmpty) _silence(v), ...statements.take(said), if (v.canSpeak) _speakUp(context, v)]),
     if (statements.length > said) _more(context, 'Show more', () => v.keep('statements', said + _next)),
@@ -900,17 +962,23 @@ List<Widget> _legacy(BuildContext context, BuzzView v) {
   // Told from the end of the cup back to its start.
   final moments = [...v.stories.where((s) => s.post == null && (legacy == null ? s.importance >= _lasting : ids.contains(s.id)))];
   final known = [...v.list('reputations').where((r) => r['played'] > 0 || r['titles'] > 0)];
-  if (legacy == null && moments.isEmpty && known.isEmpty) {
+  final finish = v.stories.where((s) => s.id == 'crown:finish').firstOrNull;
+  if (legacy == null && finish == null && moments.isEmpty && known.isEmpty) {
     return const [Nothing('Nothing written yet', 'Great victories, records and titles are kept here as they happen.', trophy: true)];
   }
   return [
-    if (legacy != null)
+    if (legacy != null || finish != null)
       StageCard(
         v.shirtsOf([v.cup.champion]),
         false,
-        [Text(legacy['title'], style: big(28, color: Shade.gold)), _said(legacy['body'])],
+        [
+          Text(finish?.title ?? legacy!['title'], style: big(28, color: Shade.gold)),
+          if (finish != null) _said(finish.body),
+          if (legacy != null) _said(legacy['body']),
+        ],
         signs: const [Sign('Champions', gold: true)],
       ),
+    if (finish != null) ?_archive(v),
     if (known.isNotEmpty)
       FigureTable('Manager reputation', _record, [
         for (final r in known)
@@ -937,4 +1005,25 @@ List<Widget> _legacy(BuildContext context, BuzzView v) {
       ]),
     if (moments.isNotEmpty) _Headlines(v, moments, 'Great moments'),
   ];
+}
+
+/// The chapters of a campaign that is over, from its first day on.
+Widget? _archive(BuzzView v) {
+  Story? told(bool Function(String id) of) => v.stories.where((s) => of(s.id)).firstOrNull;
+  final answer = v.posts.where((p) => p['question'] == 'arrival').firstOrNull;
+  // The stories come with the latest first.
+  final first = v.stories.where((s) => s.id.startsWith('recruitment:pick:')).lastOrNull;
+  final rows = <(String, String)>[
+    if (told((id) => id == 'council:arrival') case final s?) (s.title, s.body),
+    if (answer != null) ('The challenger answers', answer['body']),
+    if (told((id) => id.startsWith('recruitment:sale:')) ?? first case final s?) (s.title, s.body),
+    if (told((id) => id == 'recruitment:review') case final s?) (s.title, s.body),
+    if (told((id) => id.startsWith('crown:giant:')) case final s?) (s.title, s.body),
+    if (told((id) => id == 'crown:prediction') case final s?) (s.title, s.body),
+  ];
+  if (rows.isEmpty) return null;
+  final String? region = v.j['campaign']?['region'];
+  return SandPart('Campaign archive', aside: region == null ? null : Text(region), [
+    for (final (i, (title, body)) in rows.indexed) SandRow(title, about: body, last: i == rows.length - 1),
+  ]);
 }

@@ -225,6 +225,75 @@ void main() {
     }
   }
 
+  final campaign = _buzz(
+    more: {
+      'campaign': {'region': 'Amberfell', 'chapter': 'The road to the crown', 'respect': 'Curious', 'attempt': 2},
+      'stories': [
+        {
+          ..._story('council', 'Council', teams: [2]),
+          'id': 'crown:finish',
+          'title': 'The crown is taken',
+        },
+        {
+          ..._story('council', 'Council', teams: [2], weight: 95),
+          'id': 'council:arrival',
+          'title': 'The council looks up',
+          'voices': [
+            {'team': 2, 'manager': 'Corvin Ashdale', 'body': 'They will not last a week.'},
+          ],
+        },
+      ],
+      'conferences': [
+        {
+          'fixture': null, 'rival': 2, 'title': 'Arrival in Amberfell', 'at': null, //
+          'questions': [
+            {
+              'key': 'arrival',
+              'prompt': 'Why have you come?',
+              'suggestions': ['For the crown.'],
+            },
+          ],
+        },
+      ],
+    },
+  );
+  for (final text in [1.0, 2.0]) {
+    testWidgets('a campaign has its chapter, its voices and its archive, text x$text', (tester) async {
+      final r = await show(tester, answering(campaign), text);
+      expect(find.text('The road to the crown'), findsOneWidget);
+      expect(find.text('Amberfell · Attempt 2'), findsOneWidget);
+      final voices = find.text('Read the manager’s remarks').first;
+      await tester.ensureVisible(voices);
+      await tester.pumpAndSettle();
+      await tester.tap(voices);
+      await tester.pumpAndSettle();
+      expect(find.text('They will not last a week.'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tab(tester, 'Legacy');
+      await tester.scrollUntilVisible(find.text('Campaign archive'), 200, scrollable: list());
+      await end(tester, r);
+    });
+  }
+
+  testWidgets('a question of the campaign is answered in a tone', (tester) async {
+    Json? sent;
+    final api = FakeApi({'GET /v1/cups/1/buzz': (_) => campaign, 'POST /v1/cups/1/buzz/posts': (body) => sent = body});
+    final r = await show(tester, api);
+    await tab(tester, 'Press room');
+    expect(find.text('Optional statement · Arrival in Amberfell'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Answer').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Response style'), findsOneWidget);
+    await tester.tap(find.text('For the crown.'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Publish answer'));
+    await tester.pumpAndSettle();
+    expect((sent!['kind'], sent!['style'], sent!['question'], sent!['body']), ('press', 'respectful', 'arrival', 'For the crown.'));
+    expect(sent!.containsKey('fixture'), isFalse);
+    await end(tester, r);
+  });
+
   testWidgets('with rivalries off their page turns them on again, or leads to the newsroom', (tester) async {
     var muted = true;
     final api = FakeApi({

@@ -18,6 +18,7 @@ import 'models.dart';
 import 'motion.dart';
 import 'my_matches.dart';
 import 'organise.dart';
+import 'recruitment.dart' show DraftPicks;
 import 'room.dart';
 import 'scene.dart';
 import 'sign_off.dart';
@@ -63,12 +64,15 @@ List<Task> tasksOf(BuildContext context, Room room, void Function(Part) go) {
 }
 
 class HomePage extends StatelessWidget {
-  const HomePage(this.room, this.go, {super.key, this.about = ''});
+  const HomePage(this.room, this.go, {super.key, this.about = '', this.origin});
   final Room room;
   final void Function(Part) go;
 
   /// Who runs the cup, or what is played for in it.
   final String about;
+
+  /// Leads to what the cup is played for, where that has a page.
+  final VoidCallback? origin;
 
   @override
   Widget build(BuildContext context) {
@@ -176,15 +180,27 @@ class HomePage extends StatelessWidget {
               Icons.format_quote,
               () => _list(context, 'What the teams signed', Slogans(room, title: 'Teams this season')),
             ),
-          _way(
-            'Prices at the auction',
-            null,
-            Icons.gavel,
-            () => open<void>(context, ScenePage(title: 'Prices at the auction', body: AuctionPrices(room))),
-            last: !you.organiser && about.isEmpty,
-          ),
+          if (cup.recruitment?.draft ?? false)
+            _way(
+              'Draft picks',
+              null,
+              Icons.format_list_numbered,
+              () => _list(context, 'Draft picks', DraftPicks(cup)),
+              last: !you.organiser && about.isEmpty,
+            )
+          else
+            _way(
+              'Prices at the auction',
+              null,
+              Icons.gavel,
+              () => open<void>(context, ScenePage(title: 'Prices at the auction', body: AuctionPrices(room))),
+              last: !you.organiser && about.isEmpty,
+            ),
           if (you.organiser) _way('Running the cup', null, Icons.tune, () => open<void>(context, OrganisePage(room)), last: about.isEmpty),
-          if (about.isNotEmpty) SandLine(last: true, child: Text(about, style: sandText)),
+          if (about.isNotEmpty)
+            origin == null
+                ? SandLine(last: true, child: Text(about, style: sandText))
+                : _way(about, null, Icons.flag_outlined, origin!, last: true),
         ]),
       ],
     );

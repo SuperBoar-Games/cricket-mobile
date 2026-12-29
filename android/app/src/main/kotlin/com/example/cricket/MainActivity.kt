@@ -50,6 +50,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The app's first picture is the same as Android's. Fading that out would hide the ball, which comes right away.
+        if (SDK_INT >= 31) splashScreen.setOnExitAnimationListener { it.remove() }
         // Many phones hold an app at 60 Hz until it asks for more.
         val screen = if (SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
         val now = screen?.mode ?: return
@@ -101,6 +103,10 @@ class MainActivity : FlutterActivity() {
                 }
                 "picture" -> {
                     pick(result)
+                    return@setMethodCallHandler
+                }
+                "timezone" -> {
+                    result.success(java.util.TimeZone.getDefault().id)
                     return@setMethodCallHandler
                 }
                 "about" -> {

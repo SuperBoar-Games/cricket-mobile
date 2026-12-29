@@ -10,6 +10,7 @@ import 'map.dart' show Island;
 import 'models.dart';
 import 'motion.dart';
 import 'scene.dart';
+import 'sea_chart.dart';
 import 'sections.dart';
 import 'team_form.dart';
 import 'theme.dart';

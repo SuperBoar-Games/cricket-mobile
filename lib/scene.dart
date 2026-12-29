@@ -1764,14 +1764,15 @@ class NightBar extends StatelessWidget {
   }
 }
 
-/// Buttons side by side, or below each other when the words are large. [wide] says how much of the row each gets.
+/// Buttons side by side, or below each other when the words are large or [under]. [wide] says how much of the row each gets.
 class Abreast extends StatelessWidget {
-  const Abreast(this.buttons, {super.key, this.wide = const [1, 1, 1]});
+  const Abreast(this.buttons, {super.key, this.wide = const [1, 1, 1], this.under = false});
   final List<Widget> buttons;
   final List<int> wide;
+  final bool under;
 
   @override
-  Widget build(BuildContext context) => largeText(context)
+  Widget build(BuildContext context) => under || largeText(context)
       ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: buttons)
       : Row(
           spacing: 8,

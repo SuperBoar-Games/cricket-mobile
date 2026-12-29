@@ -3,6 +3,7 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'calendar.dart';
 import 'cup.dart';
 import 'fixture.dart';
 import 'frame.dart' show openMatch;
@@ -92,7 +93,7 @@ class MatchRow extends StatelessWidget {
       if (!inRound) stageText(f),
       if (r != null)
         howOf(room.cup, r, team: of ?? (own ? room.you.team : r.winner))
-      else if (!live && !timed)
+      else if (!live && !timed && f.calendar == null)
         at == null ? 'no date yet' : whenMid(context, at),
       if (asked != null && r == null && !live)
         '${asked == room.you.team ? 'you ask' : '${room.cup.team(asked)?.name} ask'} for ${whenMid(context, f.askedFor!)}',
@@ -108,6 +109,18 @@ class MatchRow extends StatelessWidget {
           spacing: 4,
           children: [
             for (final (i, k) in kitsOf(room.cup, f).indexed) _side(i, k, ink, soft, largeText(context)),
+            if (f.calendar case final day?)
+              Text(
+                [
+                  f.ground,
+                  surfaceOf(f),
+                  if (r == null && !live) ...[
+                    if (at != null) ...[whenMid(context, at), f.day ? 'day match' : 'night match'],
+                    if (own) day.signed ? 'Signed off' : 'Plan pending',
+                  ],
+                ].join(' · '),
+                style: sandText.copyWith(color: soft),
+              ),
             if (live) Sign('Being played now', gold: own),
             for (final text in [if (about.isNotEmpty) about[0].toUpperCase() + about.substring(1), ?note])
               Text(text, style: sandText.copyWith(color: soft)),
@@ -152,20 +165,30 @@ class MatchRow extends StatelessWidget {
   }
 }
 
+/// Whether its manager alone chooses the time of this match, within the hours the calendar gives it.
+bool rescheduled(Cup cup, Fixture f) => cup.immortal && cup.ownerOnly && f.calendar?.from != null && f.calendar?.to != null;
+
 /// Asks the other manager for a new time, or moves the match where nobody has to agree.
 Future<void> moveMatch(BuildContext context, Room room, Fixture f) async {
-  final at = await pickWhen(context, f.startsAt, f.movesUntil);
+  final own = rescheduled(room.cup, f), from = f.calendar?.from, to = f.calendar?.to ?? f.movesUntil;
+  final at = await pickWhen(context, f.startsAt, to, from);
   if (at == null || !context.mounted) return;
+  if (from != null && to != null && (at.isBefore(from) || at.isAfter(to))) {
+    return say(context, 'Pick a time between ${whenMid(context, from)} and ${whenMid(context, to)}.');
+  }
   final other = room.cup.team(f.home == room.you.team ? f.away : f.home);
-  final alone = other?.manager == null;
+  final alone = own || room.you.organiser || other?.manager == null;
   final sure = await confirm(
     context,
-    title: 'Change match time',
+    title: own ? 'Reschedule match' : 'Change match time',
     body: '${when(context, at)}. ${alone ? 'The match moves straight away.' : '${other!.name} has to accept before the match moves.'}',
     yes: alone ? 'Move match' : 'Ask to move',
   );
   if (sure && context.mounted) {
-    await attempt(context, () => room.act('move', 'POST', 'fixtures/${f.id}/move', {'at': at.toUtc().toIso8601String()}));
+    await attempt(context, () async {
+      await room.act('move', 'POST', 'fixtures/${f.id}/move', {'at': at.toUtc().toIso8601String()});
+      if (own && context.mounted) say(context, 'Match rescheduled to ${whenMid(context, at)}');
+    });
   }
 }
 

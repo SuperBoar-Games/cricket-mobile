@@ -2,7 +2,7 @@
 
 For coding agents and people new to this repository.
 
-The phone app of Cricket Dynasty in Flutter, for Android and iPhone. It shows pages only. The first line of each file in `lib/` says what it holds.
+The phone app of GullySquare in Flutter, for Android and iPhone. It shows pages only. The first line of each file in `lib/` says what it holds.
 
 **Set up first:** [DEVELOPMENT.md](https://github.com/SuperBoar-Games/cricket-backend/blob/dev/docs/DEVELOPMENT.md) in `cricket-backend` (`../backend/docs/DEVELOPMENT.md` when the repositories lie side by side) leads from a bare computer to a running game: tools, databases, sign-in, server, website, app. Its table of common faults comes before guessing.
 

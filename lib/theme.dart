@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'kit.dart';
 
-const appName = 'Cricket Dynasty';
+const appName = 'GullySquare';
 
 abstract final class Tone {
   static const bg = Color(0xff0d151c);

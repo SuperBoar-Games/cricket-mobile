@@ -17,6 +17,9 @@ extension type const Story(Json j) implements Object {
   int get importance => j['importance'];
   int? get fixture => j['fixture'];
   Json? get post => j['post'];
+
+  /// What managers said about it: team, manager and body.
+  List<Json> get voices => ((j['voices'] as List?) ?? const []).cast();
   Json get facts => j['facts'] ?? const {};
   String? get player => facts['player'];
   int? get price => facts['price'];

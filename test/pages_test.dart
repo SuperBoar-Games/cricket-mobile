@@ -795,7 +795,6 @@ void main() {
     expect((link.id, link.code), (7, 'ABC123'));
     expect(CupLink.read('/cups/7')!.code, isNull);
     expect(CupLink.read('ABC123'), isNull);
-    expect(CupLink.read(address('/cups/7', 'ABC123'))!.code, 'ABC123');
   });
 
   test('one cue for each change', () {

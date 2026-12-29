@@ -329,7 +329,7 @@ void main() {
     }
 
     await only(_cup(played: 0, dated: false), ['Set the match dates'], ['Match dates', 'Play this match']);
-    await only(_cup(), ['Choose your team', 'Match dates'], ['Play this match', 'Set the match dates']);
+    await only(_cup(), ['Choose your team', 'Match dates', 'Play this match'], ['Set the match dates']);
     await only(_live(), ['Go to the match'], ['Play this match', 'Choose your team']);
     await only(_asked(), ['Accept new time', 'Decline'], ['Play this match'], can: ['acceptMove', 'declineMove']);
     await only(_states['watcher']!(), ['Open the match'], ['Play this match', 'Match dates', 'Your season']);

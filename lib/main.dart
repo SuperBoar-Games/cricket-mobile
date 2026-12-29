@@ -12,6 +12,7 @@ import 'api.dart';
 import 'ball_view.dart';
 import 'cup.dart';
 import 'first.dart';
+import 'match.dart';
 import 'match3d.dart';
 import 'motion.dart';
 import 'organise.dart';
@@ -98,7 +99,11 @@ class _AppState extends State<App> with WidgetsBindingObserver {
 /// The page that an address opens on top of the home page, so that back leads there, or the invitation in it.
 (Widget?, String?) _read(String name) {
   final uri = Uri.tryParse(name) ?? Uri(), code = uri.queryParameters['code'];
-  if (uri.path.startsWith('/watch/')) return (WatchPage(uri.pathSegments.last), null);
+  if (uri.path.startsWith('/watch/')) {
+    return (WatchPage(uri.pathSegments.last, match: int.tryParse(uri.queryParameters['match'] ?? '')), null);
+  }
+  final match = RegExp(r'/matches/(\d+)$').firstMatch(uri.path)?.group(1);
+  if (match != null) return (MatchPage(int.parse(match)), null);
   if (CupLink.read(name) case final cup?) return (CupPage(cup), null);
   final team = RegExp(r'/cups/(\d+)/takeover$').firstMatch(uri.path)?.group(1);
   if (team != null && code != null) return (TakeOverPage(int.parse(team), code), null);

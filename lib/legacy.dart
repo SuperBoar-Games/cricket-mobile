@@ -53,6 +53,8 @@ List<Widget> legacy(BuildContext context, Verse v) {
   return [
     const SizedBox(height: 14),
     _Shelf(v),
+    if (v.career.honours case final honours when honours.isNotEmpty)
+      SandPart('Manager honours', [for (final h in honours) SandRow(h.name, about: h.earnedFor, last: h == honours.last)]),
     if (placed.isNotEmpty) _Places(placed, v.open),
     const SizedBox(height: 16),
     SandCard([
@@ -233,12 +235,15 @@ class _PlacesState extends State<_Places> {
     },
   );
 
+  /// The room of some campaigns is closed for good.
+  static bool _opens(Tournament t) => t.j['canViewCampaign'] != false;
+
   Widget _place(Tournament t, double down) => MergeSemantics(
     child: Semantics(
-      button: true,
+      button: _opens(t),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => widget.open(t.cup),
+        onTap: _opens(t) ? () => widget.open(t.cup) : null,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 3),
           child: Column(
@@ -273,7 +278,12 @@ class _PlacesState extends State<_Places> {
               ),
               Text(
                 [
-                  if (t.difficulty != null) levels[t.difficulty]! else 'Season ${t.cycle}',
+                  if (t.recruitment case final how?)
+                    how == 'draft' ? 'Player draft' : 'Auction'
+                  else if (t.difficulty != null)
+                    levels[t.difficulty]!
+                  else
+                    'Season ${t.cycle}',
                   'Won ${t.won} of ${t.played}',
                   if (t.nextDivision case final next? when t.division != null && next != t.division)
                     next < t.division! ? 'Went up' : 'Went down',
@@ -379,68 +389,137 @@ class _PagesState extends State<_Pages> {
 
 // ---------- The hall of fame ----------
 
-/// Every franchise in the server's order: the first three on rocks, and all of them in a list.
-class HallOfFamePage extends StatelessWidget {
+/// Every franchise in the server's order: the first three on rocks, and all of them in a list. For Glory, or for Immortal at one
+/// difficulty and in one year.
+class HallOfFamePage extends StatefulWidget {
   const HallOfFamePage(this.world, {super.key});
   final World world;
 
   @override
-  Widget build(BuildContext context) => ScenePage(
-    title: 'Hall of fame',
-    body: Fetch(
-      '/v1/gullyverse/franchises',
-      loading: Podium.loading(context, 'Opening the hall of fame', Pale.table, above: 0),
-      around: (blank) => Beach(child: blank),
-      (context, answer, again) {
-        final all = (answer['franchises'] as List).cast<Json>(), rocks = all.isNotEmpty && !largeText(context);
-        return Coast(
-          'hall',
-          refresh: again,
-          high: rocks ? Podium.high(context) : double.infinity,
-          scene: (context, room) => rocks
-              ? Podium('hall', [
-                  for (final (i, f) in all.take(3).indexed)
-                    Best(
-                      rank: i + 1,
-                      shirt: (size) => Shirt(f['jersey'], f['emblem'], size: size),
-                      figure: count(f['won'], 'win'),
-                      name: f['name'],
-                      about: _reached(f),
-                      label: '${f['name']}, ${count(f['won'], 'win')} in Glory, ${_reached(f)}',
-                      onTap: () => _show(context, f),
-                    ),
-                ], room.width)
-              : const SizedBox(height: 18),
-          sand: [const SizedBox(height: 8), if (all.isEmpty) const Nothing('Nobody here yet', 'The best franchises of the Gullyverse.')],
-          rest: [
-            if (all.isNotEmpty) FigureTable('', _columns, above: 0, [for (final (i, f) in all.indexed) _row(context, i + 1, f)]),
-          ],
-        );
-      },
-    ),
-  );
+  State<HallOfFamePage> createState() => _HallOfFamePageState();
+}
+
+class _HallOfFamePageState extends State<HallOfFamePage> {
+  World get world => widget.world;
+
+  /// Null for Glory.
+  String? _level;
+
+  /// Null for all time.
+  int? _year;
+
+  @override
+  Widget build(BuildContext context) {
+    final level = _level, now = DateTime.now().toUtc().year;
+    final query = Uri(queryParameters: {'difficulty': ?level, if (level != null && _year != null) 'year': '$_year'}).query;
+    final picks = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Pick<String?>(
+            level,
+            {null: 'Glory', for (final d in world.difficulties) d: 'Immortal · ${levels[d] ?? d}'},
+            (d) => setState(() => _level = d),
+            label: 'Competition',
+          ),
+          if (level != null)
+            Pick<int?>(
+              _year,
+              {
+                null: 'All time',
+                for (final y in [now, now - 1]) y: '$y',
+              },
+              (y) => setState(() => _year = y),
+              label: 'Season',
+            ),
+        ],
+      ),
+    );
+    return ScenePage(
+      title: 'Hall of fame',
+      body: Fetch(
+        key: ValueKey(query),
+        '/v1/gullyverse/franchises${query.isEmpty ? '' : '?$query'}',
+        loading: Podium.loading(context, 'Opening the hall of fame', Pale.table, above: 0),
+        around: (blank) => Beach(above: picks, child: blank),
+        (context, answer, again) {
+          final all = (answer['franchises'] as List).cast<Json>(), rocks = all.isNotEmpty && !largeText(context);
+          return Coast(
+            'hall $query',
+            refresh: again,
+            high: rocks ? Podium.high(context) + (level == null ? 90 : 170) : double.infinity,
+            scene: (context, room) => Column(
+              children: [
+                picks,
+                if (rocks)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Podium('hall $query', [for (final (i, f) in all.take(3).indexed) _best(context, i + 1, f)], room.width),
+                  )
+                else
+                  const SizedBox(height: 18),
+              ],
+            ),
+            sand: [const SizedBox(height: 8), if (all.isEmpty) const Nothing('Nobody here yet', 'The best franchises of the Gullyverse.')],
+            rest: [
+              if (all.isNotEmpty)
+                FigureTable('', level == null ? _glory : _immortal, above: 0, [for (final (i, f) in all.indexed) _row(context, i + 1, f)]),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// What [f] did at the chosen difficulty.
+  int _done(Json f, String key) => (f['tiers'] as List).cast<Json>().where((t) => t['difficulty'] == _level).firstOrNull?[key] ?? 0;
 
   static String _reached(Json f) =>
       ['Division ${f['division']}', if (f['championsLeagues'] > 0) count(f['championsLeagues'], 'Champions League')].join('\n');
 
-  /// In the order that decides the place. Crowns and titles only count where these are equal.
-  static const Columns _columns = [('Division', 58), ('Leagues', 56), ('Wins', 42)];
+  Best _best(BuildContext context, int rank, Json f) {
+    final level = _level, figure = level == null ? count(f['won'], 'win') : count(_done(f, 'crowns'), 'crown');
+    final about = level == null ? _reached(f) : levels[level] ?? level;
+    return Best(
+      rank: rank,
+      shirt: (size) => Shirt(f['jersey'], f['emblem'], size: size),
+      figure: figure,
+      name: f['name'],
+      about: about,
+      label: '${f['name']}, $figure${level == null ? ' in Glory' : ''}, $about',
+      onTap: () => _show(context, f),
+    );
+  }
 
-  Widget _row(BuildContext context, int place, Json f) => FigureRow(
-    f['name'],
-    _columns,
-    ['${f['division']}', '${f['championsLeagues']}', '${f['won']}'],
-    main: 2,
-    lines: 3,
-    about: [
-      f['you'] ? 'Yours' : f['manager'],
-      if (f['crowns'] > 0) count(f['crowns'], 'crown'),
-      if (f['titles'] > 0) count(f['titles'], 'title'),
-    ].join(', '),
-    lead: Ranked(place, Shirt(f['jersey'], f['emblem'], size: 40)),
-    own: f['you'],
-    onTap: () => _show(context, f),
-  );
+  /// In the order that decides the place.
+  static const Columns _glory = [('Division', 58), ('Leagues', 56), ('Wins', 42)];
+  static const Columns _immortal = [('Finals', 48), ('Crowns', 54), ('Legends', 58)];
+
+  Widget _row(BuildContext context, int place, Json f) {
+    final glory = _level == null;
+    final int titles = f['divisionTitles'] ?? 0, promotions = f['promotions'] ?? 0;
+    return FigureRow(
+      f['name'],
+      glory ? _glory : _immortal,
+      glory
+          ? ['${f['division']}', '${f['championsLeagues']}', '${f['won']}']
+          : [
+              for (final key in const ['lastTournamentsWon', 'crowns', 'legendsBeaten']) '${_done(f, key)}',
+            ],
+      main: glory ? 2 : 1,
+      lines: 3,
+      about: [
+        f['you'] ? 'Yours' : f['manager'],
+        if (glory && titles > 0) count(titles, 'division title'),
+        if (glory && promotions > 0) count(promotions, 'promotion'),
+      ].join(', '),
+      lead: Ranked(place, Shirt(f['jersey'], f['emblem'], size: 40)),
+      own: f['you'],
+      onTap: () => _show(context, f),
+    );
+  }
 
   void _show(BuildContext context, Json f) => openSheet<void>(
     context,
@@ -453,7 +532,10 @@ class HallOfFamePage extends StatelessWidget {
         ('Matches', '${f['played']}'),
         ('Won', '${f['won']}'),
         ('Champions Leagues', '${f['championsLeagues']}'),
-        ('All titles', '${f['titles']}'),
+        ('Division titles', '${f['divisionTitles'] ?? '—'}'),
+        ('Promotions', '${f['promotions'] ?? '—'}'),
+        ('Match win rate', f['winPercent'] == null ? '—' : '${f['winPercent']}%'),
+        ('Last division NRR', (f['lastDivisionRate'] as num?)?.toStringAsFixed(3) ?? '—'),
       ]),
       Text('Immortal', style: big(20)),
       Facts([('Crowns', '${f['crowns']} of ${world.regions.length}'), ('Legends beaten', '${f['legendsBeaten']}')], columns: 2),

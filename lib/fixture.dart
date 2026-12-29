@@ -4,6 +4,7 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'calendar.dart';
 import 'cup.dart';
 import 'fixtures.dart';
 import 'ground.dart';
@@ -74,7 +75,10 @@ class FixturePage extends StatelessWidget {
               for (final (i, t) in teams.indexed)
                 (
                   name: t.name,
-                  about: [if (f.result?.played ?? false) f.result!.side(i), if (f.host == t.id) 'At home'].join('\n'),
+                  about: [
+                    if (f.result?.played ?? false) f.result!.side(i),
+                    if (f.host == t.id && !(f.calendar?.neutral ?? false)) 'At home',
+                  ].join('\n'),
                   mark: null,
                 ),
             ]),
@@ -90,7 +94,10 @@ class FixturePage extends StatelessWidget {
             style: big(27),
           ),
           const SizedBox(height: 4),
-          Text('${f.ground}\n${atGround(context, f.start)}', textAlign: TextAlign.center, style: sandText.copyWith(fontSize: 15)),
+          if (f.calendar == null)
+            Text('${f.ground}\n${venueTime(context, f)}', textAlign: TextAlign.center, style: sandText.copyWith(fontSize: 15))
+          else
+            ..._place(context, f, open),
           if (f.playsAt case final at? when open)
             Text(
               'If nobody starts it by ${whenMid(context, at)}, it is played with the saved teams.',
@@ -124,6 +131,30 @@ class FixturePage extends StatelessWidget {
     );
   }
 
+  /// Where and on what it is played, for a match of the calendar.
+  List<Widget> _place(BuildContext context, Fixture f, bool waits) {
+    final day = f.calendar!;
+    return [
+      Center(
+        child: TextButton(
+          onPressed: () => open<void>(context, GroundPage(room, f.host)).ignore(),
+          child: Text(f.ground, textAlign: TextAlign.center),
+        ),
+      ),
+      Text(
+        [
+          venueTime(context, f),
+          'Day ${day.day} · ${surfaceOf(f)}',
+          if (day.neutral) 'Neutral ground',
+          if (waits && day.locked) 'Opens for play once the previous fixture finishes.',
+          if (day.reassigned) 'The curator reassigned this fixture because the original strip was unavailable.',
+        ].join('\n'),
+        textAlign: TextAlign.center,
+        style: sandText.copyWith(fontSize: 15),
+      ),
+    ];
+  }
+
   /// The way into the match, which stays in reach of the thumb.
   Widget? _go(BuildContext context, Preparation p) {
     final f = p.fixture;
@@ -134,9 +165,9 @@ class FixturePage extends StatelessWidget {
       );
     }
     if (p.team == null || f.result != null || f.startedAt != null) return null;
-    final label = f.playLabel(room.cup, p.team, DateTime.now());
+    final label = f.playLabel(room.cup, p.team);
     if (label == null) return null;
-    if (label == 'Send invitation' && !p.signedOff) {
+    if (f.waitsForTeam(label, p)) {
       return FilledButton(
         onPressed: p.can('saveTeam') ? () => open<void>(context, TeamSheetPage.fixture(room, p)) : null,
         child: const Text('Review and sign off'),
@@ -173,7 +204,11 @@ class FixturePage extends StatelessWidget {
       else if (p.can('withdrawMove'))
         Go('Withdraw request', answer('withdrawMove'), primary: false)
       else if (p.can('move'))
-        FilledButton(style: secondOnSand, onPressed: () => moveMatch(context, room, f), child: const Text('Change time')),
+        FilledButton(
+          style: secondOnSand,
+          onPressed: () => moveMatch(context, room, f),
+          child: Text(rescheduled(room.cup, f) ? 'Reschedule match' : 'Change time'),
+        ),
     ];
   }
 
@@ -241,7 +276,10 @@ class FixturePage extends StatelessWidget {
         const SizedBox(height: 10),
         StripRatings(chosen),
       ] else ...[
-        Text(r == null ? about : 'The tournament’s own ground. $about', style: sandText),
+        Text(
+          r == null ? about : '${p.fixture.calendar == null ? 'The tournament’s own ground.' : 'Replacement wicket at this venue.'} $about',
+          style: sandText,
+        ),
         if (why != null) Text(why, style: sandText),
       ],
       const SizedBox(height: 10),
