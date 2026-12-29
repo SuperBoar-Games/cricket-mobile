@@ -16,7 +16,7 @@ Json release(int code, {bool pre = false, bool draft = false, List<Json>? assets
   'draft': draft,
   'prerelease': pre,
   'body': ' - Faster \n',
-  'assets': assets ?? [file('notes.txt'), file('cricket-0.$code.0-$code-arm64.apk')],
+  'assets': assets ?? [file('notes.txt'), file('gullysquare-0.$code.0-$code-arm64.apk')],
 };
 
 void main() {
@@ -44,8 +44,8 @@ void main() {
     final broken = [
       release(9, draft: true),
       release(9, assets: []),
-      release(9, assets: [file('cricket-0.9.0-9-x64.apk')]),
-      release(9, assets: [file('cricket-0.9.0-9-arm64.apk', digest: null)]),
+      release(9, assets: [file('gullysquare-0.9.0-9-x64.apk')]),
+      release(9, assets: [file('gullysquare-0.9.0-9-arm64.apk', digest: null)]),
     ];
     expect(stable([...broken, release(4)]), 4);
     expect(stable(broken), isNull);

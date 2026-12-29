@@ -16,7 +16,7 @@ from pathlib import Path
 app, name, downloads, icon, folder = Path(sys.argv[1]), *sys.argv[2:5], Path(sys.argv[5]).resolve()
 info = plistlib.loads((app / "Info.plist").read_bytes())
 shutil.copytree(app, folder / "ipa/Payload" / app.name, symlinks=True)
-file = folder / f"cricket-{name}-{info['CFBundleVersion']}.ipa"
+file = folder / f"gullysquare-{name}-{info['CFBundleVersion']}.ipa"
 subprocess.run(["zip", "-qry", file, "Payload"], cwd=folder / "ipa", check=True)
 
 title = info["CFBundleDisplayName"]

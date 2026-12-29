@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # API=https://... ACCOUNTS=https://... RELEASES=owner/name tool/release.sh NAME FOLDER
-# Builds FOLDER/cricket-NAME-CODE-arm64.apk, signed for release. The app reads NAME and CODE from the file's name.
+# Builds FOLDER/gullysquare-NAME-CODE-arm64.apk, signed for release. The app reads NAME and CODE from the file's name.
 set -euo pipefail
 
 : "${API:?the address of the server}" "${ACCOUNTS:?the address of the sign-in service}" "${RELEASES:?owner/name of the public repository with the releases}"
@@ -26,5 +26,5 @@ info=$("$tools/aapt2" dump badging "$built")
 grep -q "versionCode='$code' versionName='$name'" <<<"$info" || { echo "The file does not have version $name ($code)." >&2; exit 1; }
 
 mkdir -p "$folder"
-cp "$built" "$folder/cricket-$name-$code-arm64.apk"
-echo "$folder/cricket-$name-$code-arm64.apk"
+cp "$built" "$folder/gullysquare-$name-$code-arm64.apk"
+echo "$folder/gullysquare-$name-$code-arm64.apk"

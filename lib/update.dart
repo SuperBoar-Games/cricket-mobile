@@ -26,7 +26,7 @@ class Release {
   final String name, notes, url, sha256;
   final int code, size;
 
-  static final _file = RegExp(r'^cricket-(.+)-(\d+)-arm64\.apk$');
+  static final _file = RegExp(r'^(?:gullysquare|cricket)-(.+)-(\d+)-arm64\.apk$');
 
   static Release? of(Json release) {
     for (final asset in (release['assets'] as List).cast<Json>()) {
