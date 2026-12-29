@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+## 0.0.13 (2026-12-29)
+
 - The boards around the ground in 3D say GullySquare.
 - The match that is on stands at the foot of Home as a small scoreboard, with your side first and marked, and the batting side in gold.
 - Home says how Glory stands in two short lines: the division, and below it your place or what comes next.
