@@ -1,4 +1,4 @@
-/// The game's dark colours and type, as in the web game's dynasty.css, and how money is written.
+/// The game's dark colours and type, as in the web game's gullysquare.css, and how money is written.
 library;
 
 import 'dart:math';

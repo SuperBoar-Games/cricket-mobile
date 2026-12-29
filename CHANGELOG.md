@@ -4,6 +4,7 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- The boards around the ground in 3D say GullySquare.
 - The match that is on stands at the foot of Home as a small scoreboard, with your side first and marked, and the batting side in gold.
 - Home says how Glory stands in two short lines: the division, and below it your place or what comes next.
 - Settings has an About section: the game is a product of Superboar, © Superboar Pvt Ltd.
@@ -12,7 +13,7 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 - The app stays upright from its first moment on, however the phone is held.
 - The ball of the start screen is seen from its first moment on: Android's own start picture no longer fades out over it.
 - Start a match against the computer whenever you like, in every mode: its scheduled time no longer holds it back.
-- The app is called GullySquare now, and is a new app for the phone. Install it once by hand and sign in, then remove Cricket Dynasty, which cannot update to it. Accounts, teams and matches stay.
+- The app is called GullySquare now, and is a new app for the phone. Install it once by hand and sign in, then remove the old app, which cannot update to it. Accounts, teams and matches stay.
 - Links to matches, cups and watch pages on the website open in the app on Android. Links copied in the app are those of the website, so they also work for friends without the app.
 - Immortal has two sides, as on the website: Conquest, campaigns at your own pace for personal crowns, and Dominion, weekly championships shared with other managers, with registration, starting times to agree on and players to retain. Each contest is entered with a name, a manager and colours of its own.
 - Squads for a crown come from an auction or from a draft with foundation picks, snake rounds and a shortlist for when the time is up.
