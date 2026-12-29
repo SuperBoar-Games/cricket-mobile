@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- mark.xml as a blueprint, for the development app. lib/stumps.dart draws it again. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:scaleX="0.9" android:scaleY="0.9" android:translateX="25.2" android:translateY="25.2">
+        <path android:pathData="M16,0h32a16,16 0,0 1,16 16v32a16,16 0,0 1,-16 16h-32a16,16 0,0 1,-16 -16v-32a16,16 0,0 1,16 -16z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="32" android:startY="0" android:endX="32" android:endY="64">
+                    <item android:offset="0" android:color="#2F6BF0" />
+                    <item android:offset="1" android:color="#1B45BF" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M8,2.5V61.5M2.5,8H61.5M16,0V64M0,16H64M24,0V64M0,24H64M32,0V64M0,32H64M40,0V64M0,40H64M48,0V64M0,48H64M56,2.5V61.5M2.5,56H61.5" android:strokeAlpha="0.16" android:strokeColor="#FFFFFF" android:strokeWidth="0.7" />
+        <group android:translateX="3.6">
+            <path android:fillColor="#2355D2" android:pathData="M26,28.5a2.5,2.5 0,0 1,5 0v23a2.5,2.5 0,0 1,-5 0z" android:strokeColor="#FFFFFF" android:strokeWidth="1.7" />
+            <path android:fillColor="#2355D2" android:pathData="M33.5,27.5a2.5,2.5 0,0 1,5 0v24a2.5,2.5 0,0 1,-5 0z" android:strokeColor="#FFFFFF" android:strokeWidth="1.7" />
+            <path android:fillColor="#2355D2" android:pathData="M41,28.5a2.5,2.5 0,0 1,5 0v23a2.5,2.5 0,0 1,-5 0z" android:strokeColor="#FFFFFF" android:strokeWidth="1.7" />
+            <path android:fillColor="#2355D2" android:pathData="M26.3,21.4h7.4a1.8,1.8 0,0 1,0 3.6h-7.4a1.8,1.8 0,0 1,0 -3.6z" android:strokeColor="#FFFFFF" android:strokeWidth="1.7" />
+            <path android:fillColor="#2355D2" android:pathData="M38.3,21.4h7.4a1.8,1.8 0,0 1,0 3.6h-7.4a1.8,1.8 0,0 1,0 -3.6z" android:strokeColor="#FFFFFF" android:strokeWidth="1.7" />
+        </group>
+    </group>
+</vector>

@@ -4,6 +4,27 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- The boards around the ground in 3D say GullySquare.
+- The match that is on stands at the foot of Home as a small scoreboard, with your side first and marked, and the batting side in gold.
+- Home says how Glory stands in two short lines: the division, and below it your place or what comes next.
+- Settings has an About section: the game is a product of Superboar, © Superboar Pvt Ltd.
+- The development app has a blueprint of the mark as its icon, inside the app too, which also differs where the phone draws all icons in one colour.
+- Nightly versions have an icon of their own: the stumps by night, with a pink ball. In them and in the development app the menu button has the sky of the icon, and a chip at the foot of the menu says which one it is.
+- The app stays upright from its first moment on, however the phone is held.
+- The ball of the start screen is seen from its first moment on: Android's own start picture no longer fades out over it.
+- Start a match against the computer whenever you like, in every mode: its scheduled time no longer holds it back.
+- The app is called GullySquare now, and is a new app for the phone. Install it once by hand and sign in, then remove the old app, which cannot update to it. Accounts, teams and matches stay.
+- Links to matches, cups and watch pages on the website open in the app on Android. Links copied in the app are those of the website, so they also work for friends without the app.
+- Immortal has two sides, as on the website: Conquest, campaigns at your own pace for personal crowns, and Dominion, weekly championships shared with other managers, with registration, starting times to agree on and players to retain. Each contest is entered with a name, a manager and colours of its own.
+- Squads for a crown come from an auction or from a draft with foundation picks, snake rounds and a shortlist for when the time is up.
+- An auction for a crown can bid for you or be completed at once, and it stays in a bar under the other pages.
+- The matches for a crown have a calendar of seven days with sessions, strips and the time at the ground. A Conquest match can be moved within its hours.
+- Stadiums in Immortal show their history, the matches ahead on each strip and their records.
+- In Glory the squad carries over to the next season. Players are bought in the franchise market, and the manager portal leads to the squad, the matches and the table of each season.
+- Squads in Glory are grouped by what the players do in a side and can be ordered by batting, bowling, form, age or price.
+- The hall of fame has a list for Immortal at each difficulty and year, and shows division titles, promotions, win rate and net run rate. Legacy shows the honours of the manager.
+- The Buzz tells the story of a campaign, with the remarks of managers, questions of the press with a tone for the answer, and an archive.
+- A clean bowled in older matches hits the stumps in its replay.
 - Highlights of matches from the old game are cards with the score and the players instead of a replay, as the old game kept no ball or fielder positions.
 - Glory shows the same mountain as the home page, with the cards closer below it.
 

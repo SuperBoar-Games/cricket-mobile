@@ -12,6 +12,7 @@ import 'package:cricket/ground.dart';
 import 'package:cricket/fixtures.dart' show MatchRow;
 import 'package:cricket/inbox.dart';
 import 'package:cricket/main.dart';
+import 'package:cricket/match.dart';
 import 'package:cricket/models.dart';
 import 'package:cricket/organise.dart';
 import 'package:cricket/sign_off.dart';
@@ -526,6 +527,36 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       });
     }
+
+    testWidgets('a watch link to one match opens it, with its cup below', (tester) async {
+      final s = session(
+        FakeApi({
+          'GET /v1/watch/players?cup=1&code=abc': (_) => {'players': <Object>[]},
+          'GET /v1/watch/links/abc': (_) => {'cup': 1, 'name': 'Granite Cup 1', 'status': 'league', 'matches': <Object>[]},
+        }),
+      );
+      await tester.pumpWidget(
+        SessionScope(
+          session: s,
+          child: MaterialApp(
+            theme: theme,
+            home: WatchPage('abc', match: 12, link: DeadLink()),
+          ),
+        ),
+      );
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      final page = tester.widget<MatchPage>(find.byType(MatchPage));
+      expect((page.match, page.code, page.cup), (12, 'abc', 1));
+      await tester.binding.handlePopRoute();
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      expect(find.byType(MatchPage), findsNothing);
+      expect(find.text('Granite Cup 1'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets('a watch link shows the latest result and the table while nothing is played', (tester) async {
       final s = session(

@@ -7,6 +7,7 @@ import 'package:cricket/first.dart';
 import 'package:cricket/first_parts.dart';
 import 'package:cricket/frame.dart';
 import 'package:cricket/gullyverse.dart';
+import 'package:cricket/immortal.dart';
 import 'package:cricket/models.dart';
 import 'package:cricket/session.dart';
 import 'package:cricket/spotlight.dart';
@@ -340,13 +341,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(mountain(tester), whole);
     }
+    // Nothing of theirs is on there, so it leads to the choice between the two ways to play.
     await tap(tester, 'Haritpur', 40);
     await tester.pump();
-    expect(find.byType(RegionPage), findsOneWidget);
+    expect(find.byType(ImmortalChoice), findsOneWidget);
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.byType(RegionPage), findsNothing);
+    expect(find.byType(ImmortalChoice), findsNothing);
     expect(mountain(tester), whole);
     await end(tester, s);
   });

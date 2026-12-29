@@ -363,7 +363,8 @@ void main() {
       s.link.onMessage!(Message({}));
       await tester.pumpAndSettle();
       expect(find.textContaining('Being played now'), findsOneWidget);
-      expect(find.text('Host 2\nv Guest 2'), findsOneWidget);
+      expect(find.text('Host 2'), findsOneWidget);
+      expect(find.text('Guest 2'), findsOneWidget);
       matches = [_match(2, 'finished')];
       final now = api.held.clock();
       api.held.clock = () => now + 60000;

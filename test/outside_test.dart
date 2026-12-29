@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:cricket/api.dart';
 import 'package:cricket/buzz.dart';
@@ -103,7 +104,7 @@ void main() {
   }
 
   for (final end in _End.values) {
-    for (final host in ['', 'cricket://open']) {
+    for (final host in ['', 'cricket://open', 'https://cricket.example']) {
       testWidgets('a cup by $host/cups/7, ${end.name}', (tester) async {
         final s = await start(tester, end, route: '$host/cups/7?code=ABC123');
         refuse((s.link as DeadLink).watcher, end);
@@ -129,6 +130,13 @@ void main() {
       await settle(tester);
       refuse((s.link as DeadLink).watcher, end);
       await back(tester, CupPage, end);
+    });
+
+    testWidgets('a match by its address on the website, ${end.name}', (tester) async {
+      final s = await start(tester, end, route: 'https://cricket.example/matches/2');
+      expect(tester.widget<MatchPage>(find.byType(MatchPage)).match, 2);
+      refuse((s.link as DeadLink).watcher as MatchRoom, end);
+      await back(tester, MatchPage, end);
     });
 
     // No link leads to these: they lie on another page always.
@@ -165,4 +173,26 @@ void main() {
       });
     }
   }
+
+  test('Android hands over the addresses that have a page here', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    expect([for (final m in RegExp('android:pathPrefix="(.+?)"').allMatches(manifest)) m[1]], ['/cups/', '/matches/', '/watch/']);
+  });
+
+  testWidgets('a link that is copied is the address on the website', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      SessionScope(
+        session: session(FakeApi()),
+        child: Builder(
+          builder: (c) {
+            context = c;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(address(context, '/cups/7', 'ABC123'), 'http://test/cups/7?code=ABC123');
+    expect(address(context, '/watch/abc'), 'http://test/watch/abc');
+  });
 }

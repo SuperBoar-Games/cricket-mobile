@@ -288,6 +288,16 @@ extension type const Ball(Json j) implements Object {
   Json get fielding => j['fielding'] ?? const <String, dynamic>{};
   List<Json> get field => _list(j['field']);
   double track(String key) => ((j['tracking']?[key] ?? 0) as num).toDouble();
+
+  /// The way of the ball as a replay shows it. For a clean bowled, older matches can have where it would have passed the wicket
+  /// and not where it hit: the limits are those of its middle, so that it can still clip an outside stump or the bails.
+  Json get flight {
+    final Json way = j['tracking'] ?? const <String, dynamic>{};
+    if (way.isEmpty || out?['how'] != 'bowled' || contact != 'none') return way;
+    double within(String key, double least, double most) => ((way[key] ?? 0) as num).toDouble().clamp(least, most);
+    return {...way, 'stumpX': within('stumpX', -0.15, 0.15), 'stumpZ': within('stumpZ', 0.036, 0.747), 'batZ': within('batZ', 0.036, 1.05)};
+  }
+
   Offset get end => Offset(track('endX'), track('endY'));
 
   /// Where and when a catch was put down, and where and when it was let through on the ground, which may be after `end`. These and

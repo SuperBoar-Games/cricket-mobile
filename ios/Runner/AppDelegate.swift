@@ -43,6 +43,7 @@ import UniformTypeIdentifiers
         case "browse": URL(string: call.arguments as! String).map { UIApplication.shared.open($0) }
         case "share": result(Self.share(call.arguments as! String, registrar)); return
         case "picture": self?.pick(result, registrar); return
+        case "timezone": result(TimeZone.current.identifier); return
         case "about": result(Self.about()); return
         default: break
         }

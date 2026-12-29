@@ -9,6 +9,9 @@ import 'models.dart';
 import 'room.dart';
 import 'session.dart';
 
+/// How a match stands: the score of each side that has batted, 0 being the hosts, and who bats.
+typedef Stand = ({Map<int, String> scores, int batting});
+
 class Mine extends ChangeNotifier {
   Mine(this.session) {
     session.api.held.changed.addListener(_changed);
@@ -29,7 +32,7 @@ class Mine extends ChangeNotifier {
 
   /// How those stand that are being played, as last asked. They are not followed: to the server, whoever watches a match leads
   /// their team there, and the assistant would not take over.
-  Map<int, String> scores = const {};
+  Map<int, Stand> scores = const {};
 
   static bool isOn(Json match) => match['result'] == null && !const ['invited', 'finished', 'closed'].contains(match['status']);
 
@@ -136,20 +139,21 @@ class Mine extends ChangeNotifier {
     if (_over || asked != _asked) return;
     scores = {
       for (final (i, state) in states.indexed)
-        if (state == null) on[i]['id']: ?scores[on[i]['id']] else on[i]['id']: ?_score(Game(state)),
+        if (state == null) on[i]['id']: ?scores[on[i]['id']] else on[i]['id']: ?_stand(Game(state)),
     };
     notifyListeners();
   }
 
-  static String? _score(Game g) {
-    final card = g.play?.cards.lastOrNull;
-    return card == null ? null : '${card.batting == g.own ? 'You' : 'They'} ${card.score} (${oversText(card.balls)})';
+  static Stand? _stand(Game g) {
+    final cards = g.play?.cards ?? const [];
+    if (cards.isEmpty) return null;
+    return (scores: {for (final c in cards) c.batting: '${c.score} (${oversText(c.balls)})'}, batting: cards.last.batting);
   }
 
   /// Those of your franchise under way, which the list of cups leaves out.
   List<int> get _tournaments => [
-    for (final t in [?career?.glory, ?career?.immortal])
-      if (t.status != 'finished') t.cup,
+    for (final t in career?.running ?? const <Tournament>[])
+      if (!t.over) t.cup,
   ];
 
   List<CupSummary> get yours => [...?cups?.where((c) => c.yours)];

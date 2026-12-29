@@ -4,7 +4,9 @@ library;
 import 'package:material_ui/material_ui.dart';
 
 import 'cup.dart';
+import 'immortal.dart' show leaveContest;
 import 'models.dart';
+import 'recruitment.dart' show regionOf;
 import 'room.dart';
 import 'scene.dart';
 import 'session.dart';
@@ -25,7 +27,7 @@ class OrganisePage extends StatelessWidget {
         if (!room.loaded) return const Beach(child: Loading('Loading the cup', [Pale.cards]));
         return SandList('organise ${room.id}', [
           if (room.you.can('resetCode')) ..._code(context),
-          if (room.cup.status == 'open') _auction(context),
+          if (room.cup.status == 'open') AuctionTime(room),
           _helper(),
           _teams(context),
           _watch(context),
@@ -36,7 +38,7 @@ class OrganisePage extends StatelessWidget {
   );
 
   /// What a part is about, and below that what can be done.
-  static List<Widget> _card(String about, Widget? action) => [
+  static List<Widget> card(String about, Widget? action) => [
     Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Text(about, style: sandText),
@@ -44,32 +46,13 @@ class OrganisePage extends StatelessWidget {
     if (action != null) Padding(padding: const EdgeInsets.only(top: 6, bottom: 4), child: action),
   ];
 
-  Widget _auction(BuildContext context) {
-    final at = room.cup.auctionAt;
-    Future<void> plan(DateTime? to) => room.act('planAuction', 'PUT', 'auction-time', {'at': to?.toUtc().toIso8601String()});
-    return SandPart(
-      'Auction time',
-      aside: at == null ? null : Text(when(context, at)),
-      _card(
-        'It starts by itself once every manager is ready and has agreed to the time.',
-        Abreast([
-          Go(at == null ? 'Plan the auction' : 'Change the time', () async {
-            final to = await pickWhen(context, at);
-            if (to != null) await plan(to);
-          }, primary: false),
-          if (at != null) Go('No planned time', () => plan(null), primary: false),
-        ]),
-      ),
-    );
-  }
-
   Widget _helper() {
     final helper = room.cup.coOrganiser;
     Future<void> choose(String? name) => room.act('coOrganiser', 'PUT', 'co-organiser', {'username': name});
     return SandPart(
       'Co-organiser',
       aside: Text(helper?.name ?? 'Nobody'),
-      _card(
+      card(
         'They can do everything you can, except choose the co-organiser. They do not need a team.',
         !room.you.can('coOrganiser')
             ? null
@@ -99,12 +82,12 @@ class OrganisePage extends StatelessWidget {
     final code = room.you.watchCode;
     return SandPart(
       'Watch link',
-      _card(
+      card(
         'Anyone with it can follow the matches and see the results, without an account.',
         Abreast([
           FilledButton(
             style: second,
-            onPressed: code == null ? null : () => copy(context, address('/watch/$code'), 'Watch link copied.'),
+            onPressed: code == null ? null : () => copy(context, address(context, '/watch/$code'), 'Watch link copied.'),
             child: const Text('Copy watch link', textAlign: TextAlign.center),
           ),
           Go('Make a new link', () async {
@@ -153,7 +136,8 @@ class OrganisePage extends StatelessWidget {
   ];
 
   Widget _cancel(BuildContext context) => Go('Cancel the cup', () async {
-    final navigator = Navigator.of(context);
+    final navigator = Navigator.of(context), region = regionOf(context, room.id);
+    final mode = room.cup.ownerOnly ? Contest.conquest : Contest.dominion;
     final sure = await confirm(
       context,
       title: 'Cancel ${room.cup.name}?',
@@ -164,8 +148,37 @@ class OrganisePage extends StatelessWidget {
     );
     if (!sure) return;
     await room.act('cancel', 'POST', 'cancel');
-    navigator.popUntil((r) => r.isFirst);
+    if (!room.cup.immortal) return navigator.popUntil((r) => r.isFirst);
+    leaveContest(navigator, mode, region);
   }, danger: true);
+}
+
+/// When the auction starts by itself, for whoever may plan it.
+class AuctionTime extends StatelessWidget {
+  const AuctionTime(this.room, {super.key});
+  final Room room;
+
+  @override
+  Widget build(BuildContext context) {
+    final at = room.cup.auctionAt;
+    Future<void> plan(DateTime? to) => room.act('planAuction', 'PUT', 'auction-time', {'at': to?.toUtc().toIso8601String()});
+    return SandPart(
+      'Auction time',
+      aside: at == null ? null : Text(when(context, at)),
+      OrganisePage.card(
+        room.cup.recruitment == null
+            ? 'It starts by itself once every manager is ready and has agreed to the time.'
+            : 'Schedule a start time or start the auction when you are ready.',
+        Abreast([
+          Go(at == null ? 'Plan the auction' : 'Change the time', () async {
+            final to = await pickWhen(context, at);
+            if (to != null) await plan(to);
+          }, primary: false),
+          if (at != null) Go('No planned time', () => plan(null), primary: false),
+        ]),
+      ),
+    );
+  }
 }
 
 /// Somebody from the list of people, and what to do with them. The server gives the list to the organiser alone: anybody
@@ -289,7 +302,7 @@ class _Manage extends StatelessWidget {
           else ...[
             FilledButton(
               onPressed: () {
-                copy(context, address('/cups/${room.id}/takeover', code), 'Hand-over link copied.');
+                copy(context, address(context, '/cups/${room.id}/takeover', code), 'Hand-over link copied.');
                 Navigator.pop(context);
               },
               child: const Text('Copy hand-over link'),

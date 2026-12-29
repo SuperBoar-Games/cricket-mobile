@@ -26,6 +26,7 @@ import 'scorecard.dart';
 import 'sections.dart';
 import 'seen.dart';
 import 'session.dart';
+import 'stumps.dart';
 import 'team_sheet.dart';
 import 'theme.dart';
 import 'versus.dart' show BestOfBoth, Played;
@@ -740,9 +741,7 @@ class _CoinState extends State<_Coin> with SingleTickerProviderStateMixin {
             ),
             child: Transform.flip(
               flipY: !front,
-              child: front == widget.heads
-                  ? Image.asset('assets/mark.webp', width: 40, height: 40, excludeFromSemantics: true)
-                  : const Art('Batter', size: 34, color: Shade.dark),
+              child: front == widget.heads ? const Mark(40) : const Art('Batter', size: 34, color: Shade.dark),
             ),
           ),
         ),

@@ -16,6 +16,7 @@ import 'models.dart';
 import 'motion.dart';
 import 'nominate.dart';
 import 'players.dart';
+import 'recruitment.dart' show BreakPick, ContestControls;
 import 'room.dart';
 import 'scene.dart';
 import 'seen.dart';
@@ -124,6 +125,7 @@ class AuctionPage extends StatelessWidget {
                       : room.cup.team(r.team)?.name,
                 ),
           ]),
+        if (ContestControls.any(room)) ...[const SizedBox(height: 14), ContestControls(room)],
         if (room.you.can('pace')) _Run(room, lot),
       ],
     );
@@ -615,6 +617,8 @@ class _Run extends StatelessWidget {
         : late
         ? 'Finish accelerated auction'
         : 'End auction';
+    // A shared contest goes on until all squads are there, and one's own is completed in another way.
+    final ends = !you.can('completeConquest') && you.codeOf('endAuction') != 'dominion_auction_running';
     void pace(String name, int n) => attempt(context, () => room.act('pace', 'PUT', 'auction/pace', {name: n}));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -624,12 +628,20 @@ class _Run extends StatelessWidget {
           const Text('Time per player, in seconds', style: sandText),
           const SizedBox(height: 6),
           Choice(const [5, 10, 15, 20], lot.bidMs ~/ 1000, (n) => pace('bidSeconds', n)),
-          const SizedBox(height: 14),
-          const Text('Break between sets, in minutes', style: sandText),
-          const SizedBox(height: 6),
-          Choice(const [1, 2, 3, 5, 10], lot.breakMs ~/ 60000, (n) => pace('breakMinutes', n)),
+          if (!lot.fixedBreak) ...[
+            const SizedBox(height: 14),
+            if (room.cup.onDemand) ...[
+              BreakPick(lot.breakMs ~/ 60000, (n) => pace('breakMinutes', n)),
+              const SizedBox(height: 6),
+              const Text('Applies to the current break and later sets', style: sandText),
+            ] else ...[
+              const Text('Break between sets, in minutes', style: sandText),
+              const SizedBox(height: 6),
+              Choice(const [1, 2, 3, 5, 10], lot.breakMs ~/ 60000, (n) => pace('breakMinutes', n)),
+            ],
+          ],
         ]),
-        if (you.can('accelerate')) ...[
+        if (you.can('accelerate') && !room.cup.onDemand) ...[
           const SizedBox(height: 14),
           Go('Start accelerated auction', () async {
             final sure = await confirm(
@@ -644,37 +656,39 @@ class _Run extends StatelessWidget {
             if (sure) await room.act('accelerate', 'POST', 'auction/accelerate');
           }, primary: false),
         ],
-        const SizedBox(height: 14),
-        Go(
-          end,
-          you.can('endAuction')
-              ? () async {
-                  // The state the organiser decides on, not one that arrives while the question is open.
-                  final seen = room.version;
-                  final sure = await confirm(
-                    context,
-                    title: short ? 'Finish with short squads?' : 'End the auction?',
-                    body: short
-                        ? 'The remaining affordable unsold players will be assigned at base price. The auction will finish and teams can '
-                              'recover through trading. Temporary stand-ins will be available if needed to field a legal side.'
-                        : late
-                        ? 'The current player goes to the highest bidder. Teams with incomplete squads are automatically assigned suitable '
-                              'unsold players at their base prices, within their remaining budgets. Trading opens once every squad is complete.'
-                        : 'The player up for sale goes to the highest bid. Managers stop buying, and the computer teams finish buying at '
-                              'once. Trading opens after.',
-                    yes: end,
-                    danger: true,
-                  );
-                  if (sure) await room.act('endAuction', 'POST', 'auction/end', short ? {'problemSeen': seen} : null);
-                }
-              : null,
-          primary: false,
-        ),
-        if (you.why('endAuction') != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(you.why('endAuction')!, textAlign: TextAlign.center, style: sandText),
+        if (ends) ...[
+          const SizedBox(height: 14),
+          Go(
+            end,
+            you.can('endAuction')
+                ? () async {
+                    // The state the organiser decides on, not one that arrives while the question is open.
+                    final seen = room.version;
+                    final sure = await confirm(
+                      context,
+                      title: short ? 'Finish with short squads?' : 'End the auction?',
+                      body: short
+                          ? 'The remaining affordable unsold players will be assigned at base price. The auction will finish and teams can '
+                                'recover through trading. Temporary stand-ins will be available if needed to field a legal side.'
+                          : late
+                          ? 'The current player goes to the highest bidder. Teams with incomplete squads are automatically assigned suitable '
+                                'unsold players at their base prices, within their remaining budgets. Trading opens once every squad is complete.'
+                          : 'The player up for sale goes to the highest bid. Managers stop buying, and the computer teams finish buying at '
+                                'once. Trading opens after.',
+                      yes: end,
+                      danger: true,
+                    );
+                    if (sure) await room.act('endAuction', 'POST', 'auction/end', short ? {'problemSeen': seen} : null);
+                  }
+                : null,
+            primary: false,
           ),
+          if (you.why('endAuction') != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(you.why('endAuction')!, textAlign: TextAlign.center, style: sandText),
+            ),
+        ],
       ],
     );
   }

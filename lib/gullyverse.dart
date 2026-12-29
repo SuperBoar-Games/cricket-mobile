@@ -6,33 +6,24 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
-import 'cup.dart';
 import 'cup_way.dart';
 import 'franchise.dart';
 import 'frame.dart';
-import 'game.dart' show lastName;
+import 'immortal.dart';
 import 'legacy.dart';
-import 'map.dart' show Climber, Land, Tap, mountain;
+import 'cup.dart';
+import 'market.dart';
+import 'map.dart' show Climber, Land, mountain;
 import 'models.dart';
 import 'motion.dart';
-import 'players.dart';
-import 'room.dart';
 import 'scene.dart';
-import 'scorecard.dart' show Swatch;
-import 'sections.dart';
 import 'seen.dart';
 import 'theme.dart';
+import 'verse.dart';
 import 'verse_guide.dart';
 import 'widgets.dart';
-import 'world.dart' show untouched;
 
-/// What the pages share, and the way to change it: every change answers with the whole career.
-typedef Verse = ({
-  World world,
-  Career career,
-  Future<Career> Function(String method, String path, [Json? body]) act,
-  void Function(int cup) open,
-});
+export 'verse.dart' show Verse;
 
 class GullyversePage extends StatefulWidget {
   const GullyversePage({super.key, this.part = 0});
@@ -44,15 +35,7 @@ class GullyversePage extends StatefulWidget {
   State<GullyversePage> createState() => _GullyversePageState();
 }
 
-class _GullyversePageState extends State<GullyversePage> with Asks {
-  World? _world;
-  Career? _career;
-  String? _error;
-  int _asked = 0;
-
-  @override
-  bool get failed => _error != null;
-
+class _GullyversePageState extends State<GullyversePage> with Asks, Verses {
   static const _says = 'Opening Gullyverse';
 
   /// The lines and buttons of the card below the mountain, at least.
@@ -61,51 +44,16 @@ class _GullyversePageState extends State<GullyversePage> with Asks {
   @override
   Future<void> load() async {
     // The home page may have created the franchise.
-    if (_career?.franchise == null) {
-      final mine = Frame.of(context)?.mine;
-      _world ??= mine?.world;
-      _career = mine?.career ?? _career;
-    }
-    try {
-      await _ask(again: false);
-    } on Exception catch (e) {
-      if (mounted) setState(() => _error = '$e');
-    }
+    if (career?.franchise == null) career = Frame.of(context)?.mine.career ?? career;
+    await super.load();
   }
-
-  Future<void> _ask({bool again = true}) async {
-    final asked = ++_asked;
-    final world = _world ?? World(await session.api.get('/v1/gullyverse/world'));
-    final career = Career(await session.api.get('/v1/gullyverse', again: again));
-    if (!mounted || asked != _asked) return;
-    setState(() {
-      _world = world;
-      _career = career;
-      _error = null;
-    });
-  }
-
-  Future<Career> _act(String method, String path, [Json? body]) async {
-    final career = Career(await session.api.call(method, '/v1/gullyverse/$path', body: body));
-    _asked++;
-    answered();
-    if (mounted) setState(() => _career = career);
-    return career;
-  }
-
-  void _open(int cup) => open<void>(context, CupPage(CupLink(cup), room: _rooms(cup))).ignore();
-
-  /// The cup as the home page follows it already.
-  Room? _rooms(int cup) => Frame.of(context)?.mine.rooms[cup];
-
-  void _edit() => open<void>(context, FranchisePage(_world!, (body) => _act('PUT', 'franchise', body), own: _career!.franchise));
 
   @override
   Widget build(BuildContext context) {
-    final world = _world, career = _career;
+    final world = this.world, career = this.career;
     final chosen = Frame.of(context)?.chosen;
     if (world == null || career == null) {
-      if (_error case final error?) {
+      if (error case final error?) {
         return ScenePage(
           title: 'Gullyverse',
           body: Beach(child: Blank(error, retry: load)),
@@ -131,37 +79,23 @@ class _GullyversePageState extends State<GullyversePage> with Asks {
             SizedBox(height: 120, child: Loading.part(large ? '' : _says, const [Pale.cards])),
           ],
         ),
-        'Immortal': _islands(
-          const OnSea(
-            child: Stack(
-              children: [
-                Opacity(opacity: 0, child: NightBar('', '')),
-                Positioned.fill(child: Loading.part(_says, [Pale.cards])),
-              ],
-            ),
-          ),
-          (room) => IgnorePointer(
-            child: ExcludeSemantics(child: SeaChart(room, [for (final r in untouched) (id: r.id, name: r.name)], null, (_) {})),
-          ),
-          const SizedBox(height: 400),
-        ),
+        'Immortal': _immortal(null),
         'Legacy': const Beach(afloat: true, child: Loading(_says, [Pale.list], scene: 26)),
       });
     }
-    final verse = (world: world, career: career, act: _act, open: _open);
     if (career.franchise == null) {
       return ScenePage.parts(key: ValueKey(('none', chosen)), first: min(chosen?.part ?? widget.part, 1), {
-        'Glory': Beginning(world, _edit, _ask),
-        'Immortal': _immortal(verse),
+        'Glory': Beginning(world, found, ask),
+        'Immortal': _immortal(ask),
       });
     }
     // Chosen again, it begins at that part once more.
     return ScenePage.parts(key: ValueKey(chosen), first: chosen?.part ?? widget.part, {
       'Glory': _glory(verse),
-      'Immortal': _immortal(verse),
+      'Immortal': _immortal(ask),
       'Legacy': Coast(
         'gullyverse Legacy',
-        refresh: _ask,
+        refresh: ask,
         afloat: true,
         scene: (_, _) => const SizedBox(height: 26),
         sand: legacy(context, verse),
@@ -184,7 +118,7 @@ class _GullyversePageState extends State<GullyversePage> with Asks {
     final idle = c.glory == null && c.since == null, champions = c.championsSince != null || c.can('enterChampions');
     return Coast(
       'gullyverse Glory',
-      refresh: _ask,
+      refresh: ask,
       scene: (_, room) => Mountain(
         room,
         w.divisions.length,
@@ -205,7 +139,7 @@ class _GullyversePageState extends State<GullyversePage> with Asks {
       ),
       sea: [
         if (c.glory case final now?)
-          _Running(now, _open)
+          _Running(now, enter)
         else if (c.since != null)
           _Waiting(v)
         else if (c.championsSince == null)
@@ -218,73 +152,39 @@ class _GullyversePageState extends State<GullyversePage> with Asks {
           Text('From ${w.region(f.region)?.name}, season ${f.season}', style: sandText),
           const SizedBox(height: 12),
           Give(
-            FilledButton(style: secondOnSand, onPressed: may ? _edit : null, child: const Text('Change the franchise')),
+            FilledButton(style: secondOnSand, onPressed: may ? found : null, child: const Text('Change the franchise')),
             on: may,
           ),
           if (!may) ...[const SizedBox(height: 6), Text(c.why('edit'), style: sandText)],
         ]),
         if (idle && !champions)
           SandPart('Champions League', aside: Text('${c.champions} registered'), [Text(c.why('enterChampions'), style: sandText)]),
+        if (c.tournaments.any((t) => t.glory)) _Portal(c, key: ValueKey(c.glory?.cup)),
+        if (f.finances case final finances?) Market(finances, v),
+        if (f.squad.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          SandCard([
+            SandRow(
+              'Glory squad',
+              about: count(f.squad.length, 'player'),
+              last: true,
+              onTap: () => open<void>(context, GlorySquadPage(c)).ignore(),
+            ),
+          ]),
+        ],
         _Ladder(w, f),
         ModeGuide.glory(w),
       ],
     );
   }
 
-  Widget _immortal(Verse v) => Builder(
-    builder: (context) {
-      final c = v.career, regions = v.world.regions, crowns = '${c.crowns.length} of ${count(regions.length, 'crown')}';
-      void visit(Region? r) => open<int>(context, RegionPage(v, r)).then((cup) => cup == null || !mounted ? null : _open(cup)).ignore();
-      final bar = switch (c.immortal) {
-        _ when c.franchise == null => NightBar(
-          '${count(regions.length, 'crown')} to win',
-          'With a franchise of your own',
-          button: 'Create franchise',
-          onTap: _edit,
-        ),
-        final now? => NightBar(
-          now.name,
-          [?levels[now.difficulty], crowns].join(', '),
-          button: now.status == 'auction' ? 'To the auction' : 'Open',
-          onTap: () => _open(now.cup),
-        ),
-        _ when c.crowns.length == regions.length => NightBar(
-          crowns,
-          c.wonLast ? 'Every legend beaten' : 'Every region is yours',
-          button: 'Immortality',
-          onTap: () => visit(null),
-        ),
-        _ => NightBar(crowns, 'Choose a region'),
-      };
-      return _islands(
-        bar,
-        (room) => SeaChart(room, [for (final r in regions) (id: r.id, name: r.name)], c, (i) => visit(i == null ? null : regions[i])),
-        ModeGuide.immortal(v.world),
-        refresh: _ask,
-      );
-    },
-  );
-
-  static Widget _islands(Widget bar, Widget Function(Size room) chart, Widget sand, {Future<void> Function()? refresh}) => Builder(
-    builder: (context) {
-      // Large words need the room that a floating bar would take.
-      final large = largeText(context);
-      return Floating(
-        bar: large ? null : bar,
-        child: Coast(
-          'gullyverse Immortal',
-          refresh: refresh,
-          afloat: true,
-          scene: (_, room) => Column(
-            children: [
-              if (large) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 12), child: bar),
-              chart(room),
-            ],
-          ),
-          sand: [sand],
-        ),
-      );
-    },
+  /// The two ways to play Immortal, which need no answer to be told.
+  Widget _immortal(Future<void> Function()? refresh) => Coast(
+    'gullyverse Immortal',
+    refresh: refresh,
+    afloat: true,
+    scene: (_, _) => const SizedBox(height: 26),
+    sand: const [ImmortalChoice()],
   );
 }
 
@@ -346,54 +246,33 @@ class _Running extends StatelessWidget {
   }
 }
 
-/// The next season: who stays, and whether to wait for others.
+/// The next season, which the squad goes into as it is.
 class _Season extends StatelessWidget {
   const _Season(this.verse);
   final Verse verse;
 
   @override
   Widget build(BuildContext context) {
-    final w = verse.world, f = verse.career.franchise!, squad = f.squad;
-    if (squad.isEmpty) {
-      return _Step(
-        'Season ${f.season} starts with an auction',
-        '${shortMoney(w.purse)} for ${w.squadLeast} to ${w.squadMost} players, then ${count(w.divisionMatches, 'match', 'matches')}',
-        buttons: [Enter(verse, () => const [])],
-      );
-    }
+    final c = verse.career, may = c.can('enterSeason');
     return _Step(
-      'Season ${f.season}',
-      '${count(squad.length, 'player')} from last season',
-      buttons: [Give(FilledButton(onPressed: () => _keep(context, verse), child: const Text('Choose who stays')))],
+      'Season ${c.franchise!.season}',
+      [
+        '${count(verse.world.divisionMatches, 'match', 'matches')} at home and away. Your squad carries over.',
+        if (!may && c.why('enterSeason').isNotEmpty) c.why('enterSeason'),
+      ].join('\n'),
+      buttons: [
+        Go(
+          'Join Glory',
+          may
+              ? () async {
+                  final now = await verse.act('POST', 'season', {'keep': const <String>[], 'fill': false});
+                  if (now.glory case final t?) verse.open(t.cup);
+                }
+              : null,
+        ),
+      ],
     );
   }
-}
-
-void _keep(BuildContext context, Verse verse) =>
-    open<int>(context, KeepPage(verse)).then((cup) => cup == null ? null : verse.open(cup)).ignore();
-
-/// The two ways into a season. [keep] says who stays at the time of the tap; [close] is told the cup when it begins at once.
-class Enter extends StatelessWidget {
-  const Enter(this.verse, this.keep, {super.key, this.close});
-  final Verse verse;
-  final List<String> Function() keep;
-  final void Function(int? cup)? close;
-
-  Future<void> _enter(BuildContext context, bool fill) async {
-    final cup = (await verse.act('POST', 'season', {'keep': keep(), 'fill': fill})).glory?.cup;
-    if (!context.mounted) return;
-    if (close != null) {
-      close!(cup);
-    } else if (cup != null) {
-      verse.open(cup);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Abreast(
-    wide: const [11, 13],
-    [Go('Start now', () => _enter(context, true)), Go('Wait for managers', () => _enter(context, false), primary: false)],
-  );
 }
 
 class _Waiting extends StatelessWidget {
@@ -420,7 +299,13 @@ class _Waiting extends StatelessWidget {
         }),
         Abreast([
           if (f.squad.isNotEmpty)
-            Give(FilledButton(style: second, onPressed: () => _keep(context, verse), child: const Text('Change who stays'))),
+            Give(
+              FilledButton(
+                style: second,
+                onPressed: () => open<void>(context, GlorySquadPage(c)).ignore(),
+                child: const Text('View squad'),
+              ),
+            ),
           Go('Stop waiting', () => verse.act('DELETE', 'season'), primary: false),
         ]),
       ],
@@ -448,6 +333,46 @@ class _Champions extends StatelessWidget {
           Go('Register', () => verse.act('POST', 'champions', {'now': false})),
       ],
     );
+  }
+}
+
+/// The seasons so far, and the way into the parts of each.
+class _Portal extends StatefulWidget {
+  const _Portal(this.career, {super.key});
+  final Career career;
+
+  @override
+  State<_Portal> createState() => _PortalState();
+}
+
+class _PortalState extends State<_Portal> {
+  int? _chosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final seasons = [...widget.career.tournaments.where((t) => t.glory)];
+    final t = seasons.where((t) => t.cup == (_chosen ?? widget.career.glory?.cup)).firstOrNull ?? seasons.first;
+    SandRow way(String title, String about, Part part, {bool last = false}) => SandRow(
+      title,
+      about: about,
+      last: last,
+      onTap: () => open<void>(context, CupPage(CupLink(t.cup), part: part)).ignore(),
+    );
+    return SandPart('Manager portal', [
+      const SizedBox(height: 4),
+      Pick(t.cup, {for (final s in seasons) s.cup: s.name}, (cup) => setState(() => _chosen = cup), label: 'Glory season'),
+      if (t.finishedAt != null) ...[
+        const SizedBox(height: 10),
+        Text(
+          [if (t.champion) 'Champion', '${t.played} played', '${t.won} won', '${t.lost} lost', count(t.points, 'point')].join(' · '),
+          style: sandText,
+        ),
+      ],
+      const SizedBox(height: 4),
+      way('Squad and home ground', 'Player profiles, fitness, ground records and finals', Part.squads),
+      way('Match centre', 'Fixtures, sign-off, training and scorecards', Part.matches),
+      way('Standings and progression', t.name, Part.table, last: true),
+    ]);
   }
 }
 
@@ -564,745 +489,4 @@ class Mountain extends StatelessWidget {
       ],
     );
   }
-}
-
-/// Who stays for the next season. It closes with the cup when that begins at once.
-class KeepPage extends StatefulWidget {
-  const KeepPage(this.verse, {super.key});
-  final Verse verse;
-
-  @override
-  State<KeepPage> createState() => _KeepPageState();
-}
-
-class _KeepPageState extends State<KeepPage> {
-  late final _squad = widget.verse.career.franchise!.squad;
-  late final _byPrice = [..._squad]..sort((a, b) => b.price - a.price);
-  late final _kept = {
-    for (final p in _squad)
-      if (p.kept) p.id,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final w = widget.verse.world;
-    final spent = _costOf(_squad), all = _kept.length == _squad.length, across = largeText(context) ? 1 : 2;
-    return ScenePage(
-      title: 'Who stays',
-      actions: const [],
-      body: Footed(
-        foot: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            // One line, whatever the size of the letters: the list needs the room.
-            MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.3,
-              child: Row(
-                spacing: 12,
-                children: [
-                  Expanded(child: Text('${_kept.length} of ${count(_squad.length, 'player')} stay', style: bold)),
-                  Text('${shortMoney(w.purse - spent)} left', style: big(22)),
-                ],
-              ),
-            ),
-            _Purse(w.purse, [for (final (kind, _) in Player.kinds.indexed) _costOf(_squad.where((p) => p.kind == kind))]),
-            Enter(
-              widget.verse,
-              () => [
-                for (final p in _squad)
-                  if (_kept.contains(p.id)) p.id,
-              ],
-              close: (cup) => Navigator.pop(context, cup),
-            ),
-          ],
-        ),
-        child: SandList('keep', [
-          RowCard([
-            SandMore('Between two seasons', last: true, [
-              Text(
-                'Players get back three quarters of the fitness they lack, and injuries heal by four matches. Form, confidence and training '
-                'stay.\nWhen you start now, computer teams take the free places. Or you wait until ${w.groupSize} managers are here.',
-                style: sandText.copyWith(fontSize: 15),
-              ),
-            ]),
-          ]),
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: FilledButton(
-              style: Around.of(context).second,
-              onPressed: () => setState(() => all ? _kept.clear() : _kept.addAll(_squad.map((p) => p.id))),
-              child: Text(all ? 'Release all' : 'Keep all'),
-            ),
-          ),
-          for (final (name, group) in groupsOf(_byPrice, Player.kinds, (p) => p.kind))
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 8,
-              children: [
-                SandHead(name, aside: Swatch(_Purse.colours[group.first.kind], shortMoney(_costOf(group)))),
-                for (var i = 0; i < group.length; i += across)
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 8,
-                      children: [for (final p in group.skip(i).take(across)) Expanded(child: _player(p))],
-                    ),
-                  ),
-              ],
-            ),
-        ]),
-      ),
-    );
-  }
-
-  int _costOf(Iterable<Signed> players) => players.where((p) => _kept.contains(p.id)).fold(0, (n, p) => n + p.price);
-
-  /// All of the card is the tick, but the shirt tells more about the player.
-  Widget _player(Signed p) {
-    final stays = _kept.contains(p.id), soft = sandText.copyWith(fontSize: 13, height: 1.25);
-    final terms = p.contractLeft == 0 ? 'New contract' : '${count(p.contractLeft, 'season')} left';
-    final more = [
-      if (p.misses case final n? when n > 0) 'Misses ${count(n, 'match', 'matches')}',
-      for (final MapEntry(:key, :value) in p.gains.entries) '${skillNames[key]} +$value',
-    ];
-    void change() => setState(() => stays ? _kept.remove(p.id) : _kept.add(p.id));
-    return Give(
-      DecoratedBox(
-        decoration: stays ? SandCard.ground : BoxDecoration(color: const Color(0x66f5ead2), borderRadius: SandCard.ground.borderRadius),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              button: true,
-              label: 'About ${p.name}',
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => showPlayer(context, p),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 10, 6, 10),
-                  child: Center(
-                    child: ExcludeSemantics(
-                      child: Opacity(
-                        opacity: stays ? 1 : 0.5,
-                        child: ShirtBack(widget.verse.career.franchise!.jersey, size: 60, name: lastName(p.name), number: p.shirt),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Expanded(
-              child: Semantics(
-                checked: stays,
-                label: 'Keep ${[p.name, shortMoney(p.price), terms, ...more].join(', ')}',
-                onTap: change,
-                excludeSemantics: true,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: change,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 10, 8, 10),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(p.name, style: bold.copyWith(fontSize: 14.5, height: 1.2, color: Shade.dark)),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Text(shortMoney(p.price), style: big(20, color: Shade.dark)),
-                              ),
-                            ),
-                            IgnorePointer(
-                              child: SizedBox.square(dimension: 30, child: Tick(stays, change, label: '')),
-                            ),
-                          ],
-                        ),
-                        for (final text in [terms, ...more]) Text(text, style: soft),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The money for a season as one bar: what those who stay take of it, by role, and what is left for the auction.
-class _Purse extends StatelessWidget {
-  const _Purse(this.whole, this.costs);
-  final int whole;
-  final List<int> costs;
-
-  /// By [Player.kind]; the names of the roles on the page carry them too.
-  static const colours = [Shade.gold, Color(0xffe8906b), Color(0xff6fb7c4), Color(0xffb98ac0), Color(0xffa9bf72)];
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'Spent on those who stay: ${shortMoney(costs.fold(0, (n, c) => n + c))} of ${shortMoney(whole)}',
-    child: ClipRRect(
-      borderRadius: const BorderRadius.all(Radius.circular(7)),
-      child: ColoredBox(
-        color: const Color(0xff5d5060),
-        child: SizedBox(
-          height: 14,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (i, cost) in costs.indexed)
-                if (cost > 0)
-                  Expanded(
-                    flex: cost,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colours[i],
-                        border: const Border(right: BorderSide(color: Shade.dark, width: 2)),
-                      ),
-                    ),
-                  ),
-              Spacer(flex: max(1, whole - costs.fold(0, (n, c) => n + c))),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-// ---------- Immortal ----------
-
-/// The sea with an island for each region in two columns, and below them, in the middle, the one of the last tournament. A
-/// dotted wake joins the regions in the order in which their crowns were won, until all are, and a boat sails to the campaign
-/// under way.
-/// In units, from the horizon down.
-class SeaChart extends StatelessWidget {
-  const SeaChart(this.room, this.regions, this.career, this.visit, {super.key});
-  final Size room;
-  final List<({String id, String name})> regions;
-
-  /// Null while it is on its way.
-  final Career? career;
-
-  /// Without the place of a region among the [regions] it is the last tournament.
-  final void Function(int? region) visit;
-
-  static const _least = 0.72;
-
-  /// How far from the middle of an island its water ends.
-  static const _shore = 66.0;
-
-  /// From island to island through the open water between the columns. [middle] keeps two of them apart there.
-  static Path _wake(Offset a, Offset b, double middle) {
-    final up = (a.dy - b.dy).abs() < 40 ? 28 : 0;
-    return Path()
-      ..moveTo(a.dx, a.dy)
-      ..cubicTo(middle, a.dy - up, middle, b.dy - up, b.dx, b.dy);
-  }
-
-  /// To a place in the open water beside the island [to].
-  static Path _sail(Offset from, Offset to) {
-    final (x, turn) = to.dx < 195
-        ? (to.dx + 88, 40)
-        : to.dx > 195
-        ? (to.dx - 88, -40)
-        : (to.dx + 94, 0);
-    final down = to.dy - from.dy;
-    return Path()
-      ..moveTo(from.dx, from.dy)
-      ..cubicTo(195, from.dy + (down.abs() < 40 ? -20 : 0.35 * down), x + turn, to.dy - (turn == 0 ? 60 : 0), x, to.dy);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = career, now = c?.immortal, crowns = c?.crowns ?? const [], wonLast = c?.wonLast ?? false, sign = Sign.height(context);
-    final widest = unitOf(room.width), apart = largeText(context) ? 131 + 1.7 * (sign - 24) / widest : 131;
-    Offset region(int i) => Offset(i.isEven ? 102 : 289, 90.0 + apart * (i ~/ 2) + (i.isEven ? 0 : 28));
-    final low = region(regions.length - 1).dy, last = Offset(195, low + (largeText(context) ? 150 : 88));
-    // Every region is in sight at once, and the last tournament too where that costs little. When the islands would get too
-    // small the chart scrolls.
-    final all = (room.height - sign - 24) / (last.dy + 26), fit = all > 0.88 * widest ? all : room.height / (low + 54);
-    final k = fit < _least ? widest : min(fit, widest), side = (room.width - 390 * k) / 2;
-
-    final order = <int>[];
-    for (final t in c?.tournaments.reversed ?? const <Never>[]) {
-      final i = t.champion ? regions.indexWhere((r) => r.id == t.region) : -1;
-      if (i >= 0 && !order.contains(i)) order.add(i);
-    }
-    final goal = now == null
-        ? null
-        : now.kind == 'immortality'
-        ? last
-        : region(max(0, regions.indexWhere((r) => r.id == now.region)));
-    // The first campaign comes from beyond the horizon.
-    final from = [for (final i in order) region(i)].where((p) => p != goal).lastOrNull;
-
-    Widget place(Offset at, String name, Widget picture, {required bool won, required bool here, required VoidCallback onTap}) {
-      return Positioned(
-        left: side + (at.dx - 78) * k,
-        top: (at.dy - 78) * k,
-        width: 156 * k,
-        height: 104 * k + sign,
-        child: Tap(
-          label: [name, if (won) 'crown won', if (here) 'campaign on now'].join(', '),
-          onTap: onTap,
-          child: Stack(
-            alignment: Alignment.topCenter,
-            children: [
-              picture,
-              Positioned(
-                top: 104 * k,
-                left: 0,
-                right: 0,
-                child: Center(
-                  child: FittedBox(fit: BoxFit.scaleDown, child: Sign(name)),
-                ),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                spacing: 4,
-                children: [
-                  if (won && at != last) Crown(true, size: 48 * k),
-                  if (here)
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Sign(now!.status == 'auction' ? 'Auction on now' : 'On now', gold: true),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return SizedBox(
-      height: (last.dy + 26) * k + sign + 24,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned.fill(
-            left: side,
-            child: CustomPaint(
-              painter: Dots([
-                // All of them together would be a tangle.
-                for (var i = 1; i < order.length && crowns.length < regions.length; i++)
-                  ...dotsOn(_wake(region(order[i - 1]), region(order[i]), 195 + 22.0 * (i % 3 - 1)), from: _shore, to: _shore),
-              ], k),
-            ),
-          ),
-          if (goal != null)
-            Positioned.fill(left: side, child: _Boat(now!.cup, _sail(from ?? const Offset(195, 0), goal), from == null ? 0 : _shore, k)),
-          for (final (i, r) in regions.indexed)
-            place(
-              region(i),
-              r.name,
-              Positioned(
-                top: 17 * k,
-                child: Image.asset(
-                  'assets/map/${r.id}.webp',
-                  width: 132 * k,
-                  height: 123 * k,
-                  excludeFromSemantics: true,
-                  errorBuilder: (_, _, _) => const SizedBox(),
-                ),
-              ),
-              won: crowns.contains(r.id),
-              here: now?.region == r.id,
-              onTap: () => visit(i),
-            ),
-          place(
-            last,
-            'Immortality',
-            Positioned(
-              top: 42 * k,
-              child: SizedBox(
-                width: 130 * k,
-                height: 72 * k,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  alignment: Alignment.topCenter,
-                  children: [
-                    const Positioned.fill(child: CustomPaint(painter: SandIsle())),
-                    Positioned(
-                      top: -10 * k,
-                      child: Crown(wonLast, size: 58 * k),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            won: wonLast,
-            here: now?.kind == 'immortality',
-            onTap: () => visit(null),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The boat on its last leg, which it sails the first time it is seen, with its wake behind it.
-class _Boat extends StatelessWidget {
-  const _Boat(this.cup, this.way, this.from, this.scale);
-  final int cup;
-  final Path way;
-  final double from, scale;
-
-  @override
-  Widget build(BuildContext context) {
-    final leg = way.computeMetrics().first, begin = min(from, leg.length), wake = dotsOn(way, from: from, to: 24);
-    Offset at(double t) => leg.getTangentForOffset(begin + (leg.length - begin) * t)!.position;
-    return Once(
-      'boat $cup',
-      builder: (_, sailed) => Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned.fill(
-            child: RepaintBoundary(
-              child: CustomPaint(painter: Dots(wake, scale, grown: sailed)),
-            ),
-          ),
-          AnimatedBuilder(
-            animation: sailed,
-            child: RepaintBoundary(
-              child: CustomPaint(size: Size(30 * scale, 38 * scale), painter: const _Sails()),
-            ),
-            builder: (_, boat) => Transform.translate(offset: (at(sailed.value) - const Offset(15, 24)) * scale, child: boat),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// In a box of 30 by 38.
-class _Sails extends CustomPainter {
-  const _Sails();
-
-  static final _hull = Path()
-    ..moveTo(0, 29)
-    ..lineTo(30, 29)
-    ..quadraticBezierTo(26, 38, 18, 38)
-    ..lineTo(9, 38)
-    ..quadraticBezierTo(2, 37, 0, 29)
-    ..close();
-  static final _main = Path()..addPolygon(const [Offset(16, 26), Offset(16, 1), Offset(1, 26)], true);
-  static final _jib = Path()..addPolygon(const [Offset(19, 26), Offset(19, 7), Offset(29, 26)], true);
-
-  @override
-  void paint(Canvas canvas, Size size) => canvas
-    ..scale(size.width / 30)
-    ..drawPath(_hull, Paint()..color = Shade.dark)
-    ..drawPath(_main, Paint()..color = Shade.cream)
-    ..drawPath(_jib, Paint()..color = Shade.gold);
-
-  @override
-  bool shouldRepaint(_Sails old) => false;
-}
-
-/// A region and its legendary franchise, or the last tournament without a [region]. It closes with the cup of the new campaign.
-class RegionPage extends StatefulWidget {
-  const RegionPage(this.verse, this.region, {super.key});
-  final Verse verse;
-  final Region? region;
-
-  @override
-  State<RegionPage> createState() => _RegionPageState();
-}
-
-class _RegionPageState extends State<RegionPage> {
-  late String _level = widget.verse.world.difficulties.first;
-
-  Future<void> _begin() async {
-    final career = await widget.verse.act('POST', 'campaigns', {'region': widget.region?.id, 'difficulty': _level});
-    if (mounted) Navigator.pop(context, career.immortal?.cup);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final v = widget.verse, r = widget.region, c = v.career, act = r == null ? 'enterImmortality' : 'enterCampaign', may = c.can(act);
-    return ScenePage(
-      title: r?.tournament ?? 'Immortality',
-      bar: Night(
-        floats: true,
-        padding: const EdgeInsets.all(10),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            if (!may) Text(c.why(act), textAlign: TextAlign.center, style: seaText),
-            Go('Begin the campaign', may ? _begin : null),
-          ],
-        ),
-      ),
-      body: OpenSea(
-        child: Builder(
-          builder: (context) => CustomScrollView(
-            slivers: [
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // The island takes what the sand leaves, and on a small page this much.
-                    Expanded(child: SizedBox(height: 180, child: _Isle(r, r == null ? c.wonLast : c.crowns.contains(r.id)))),
-                    OnSand(
-                      child: Shore(
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(16, 18, 16, 8 + MediaQuery.paddingOf(context).bottom),
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _sand(context)),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _sand(BuildContext context) {
-    final w = widget.verse.world, r = widget.region, matches = r == null ? w.lastMatches : w.regionMatches;
-    final about = 'About ${r?.name ?? 'Immortality'}';
-    return [
-      Semantics(
-        header: true,
-        child: Text(r?.champion ?? 'All legends at once', style: big(31, color: Shade.dark, height: 1)),
-      ),
-      const SizedBox(height: 4),
-      Text(r == null ? 'The last tournament' : 'Led by ${r.manager}', style: sandText.copyWith(fontSize: 15)),
-      const SizedBox(height: 14),
-      SandCard([
-        const SizedBox(height: 4),
-        Tiles([
-          if (r != null) ...[
-            (CustomPaint(size: const Size.square(30), painter: PitchMark(r.pitch)), pitches[r.pitch]!.$1),
-            (Art(_strength(r).$1, size: 30, color: Shade.dark), _strength(r).$2),
-          ] else ...[
-            (Tiles.number('${w.regions.length}'), 'Legends'),
-            (Tiles.number(shortMoney(w.purse)), 'Purse'),
-          ],
-          (Tiles.number('$matches'), matches == 1 ? 'Match' : 'Matches'),
-        ]),
-        const SizedBox(height: 4),
-        SandRow('Opponents', onTap: () => open<void>(context, _more('Opponents', _opponents(w, r)))),
-        SandRow(about, last: true, onTap: () => open<void>(context, _more(about, _about(w, r, matches)))),
-      ]),
-      const SandHead('Difficulty'),
-      // Side by side these names would stay small.
-      largeText(context)
-          ? Pick(_level, {for (final d in w.difficulties) d: levels[d] ?? d}, (d) => setState(() => _level = d))
-          : Segments(
-              [for (final d in w.difficulties) levels[d] ?? d],
-              {w.difficulties.indexOf(_level)},
-              (i) => setState(() => _level = w.difficulties[i]),
-            ),
-      const SizedBox(height: 8),
-    ];
-  }
-
-  static Widget _more(String title, List<Widget> rows) => ScenePage(title: title, body: SandList(title, rows));
-
-  static List<Widget> _opponents(World w, Region? r) => [
-    const SizedBox(height: 8),
-    SandCard([
-      if (r == null)
-        for (final x in w.regions) SandRow(x.champion, about: '${x.manager}, ${x.name}', last: x == w.regions.last)
-      else
-        for (final (i, name) in [r.champion, ...r.contenders].indexed)
-          SandRow(name, about: i == 0 ? 'Legendary franchise' : null, last: i == r.contenders.length),
-    ]),
-  ];
-
-  static List<Widget> _about(World w, Region? r, int matches) => [
-    if (r != null)
-      SandPart(r.champion, [
-        Text(r.slogan, style: bold.copyWith(fontSize: 16)),
-        const SizedBox(height: 2),
-        Text('${cultureOf(r)}. ${r.history}', style: sandText),
-        const SizedBox(height: 6),
-        SandRow(r.manager, about: '${r.personality}. ${r.philosophy}.'),
-        SandRow(pitches[r.pitch]!.$1, about: pitches[r.pitch]!.$2),
-        Fetch('/v1/climates', instead: (_, error) => SandRow('Climate', about: error ?? 'Loading'), (_, answer, _) {
-          final climate = (answer['climates'] as List).cast<Json>().where((x) => x['id'] == r.climate).firstOrNull;
-          return SandRow(climate?['label'] ?? '', about: 'Climate');
-        }),
-        SandRow(r.crown, about: 'The crown you win here', last: true),
-      ]),
-    SandPart('The campaign', [
-      Text(
-        'You begin with an auction and an empty squad, then meet each opponent once: '
-        '${count(matches, 'match', 'matches')}, and the playoffs for the best four.'
-        '${r == null ? ' Win it, and nobody is left to beat.' : ''}',
-        style: sandText,
-      ),
-    ]),
-    const SandPart('Difficulty', [Text('Computer teams play better on a higher one. Their players stay the same.', style: sandText)]),
-  ];
-}
-
-/// The server divides the two halves with a dot.
-String cultureOf(Region r) => r.culture.replaceAll(' · ', ', ');
-
-/// What the region is known for, with its icon: a short form of its culture.
-(String, String) _strength(Region r) => switch (r.id) {
-  'suryagarh' => ('Batter', 'Strong in batting'),
-  'haritpur' => ('pace', 'Strong in swing'),
-  'rudrakot' => ('pace', 'Strong in pace'),
-  'mayavan' => ('spin', 'Strong in spin'),
-  'neelapur' => ('Batter', 'Strong in chases'),
-  'veerabad' => ('All-rounder', 'Strong all round'),
-  'himadri' => ('Keeper', 'Strong discipline'),
-  _ => ('All-rounder', r.culture.split(' · ').first),
-};
-
-/// The island of a region with its crown on top, as large as the water allows, or without a [region] the last crown on sand.
-class _Isle extends StatelessWidget {
-  const _Isle(this.region, this.won);
-  final Region? region;
-  final bool won;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 380),
-      child: RepaintBoundary(
-        child: SizedBox.expand(
-          child: FittedBox(
-            child: SizedBox(
-              width: 240,
-              height: 244,
-              child: Stack(
-                alignment: Alignment.topCenter,
-                children: region == null
-                    ? [
-                        const Positioned(
-                          top: 112,
-                          width: 216,
-                          height: 216 * SandIsle.ratio,
-                          child: CustomPaint(painter: SandIsle()),
-                        ),
-                        Positioned(top: 42, child: Crown(won, size: 126)),
-                      ]
-                    : [
-                        Positioned(
-                          top: 32,
-                          child: Image.asset(
-                            'assets/map/${region!.id}.webp',
-                            width: 212,
-                            height: 198,
-                            filterQuality: FilterQuality.medium,
-                            semanticLabel: region!.name,
-                            errorBuilder: (_, _, _) => const SizedBox(),
-                          ),
-                        ),
-                        Positioned(top: 6, child: Crown(won, size: 76)),
-                      ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-/// Facts side by side, each a picture or a number over its name. When the words are large they stand below each other.
-class Tiles extends StatelessWidget {
-  const Tiles(this.facts, {super.key});
-  final List<(Widget, String)> facts;
-
-  static const _name = TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.3);
-
-  static Widget number(String text) => Text(text, style: big(30, color: Shade.dark, height: 1));
-
-  @override
-  Widget build(BuildContext context) {
-    final large = largeText(context);
-    return Grid(
-      columns: large ? 1 : facts.length,
-      children: [
-        for (final (sign, name) in facts)
-          MergeSemantics(
-            child: DecoratedBox(
-              decoration: BoxDecoration(color: Shade.dark.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(14)),
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: large ? 10 : 16, horizontal: large ? 14 : 4),
-                child: Flex(
-                  direction: large ? Axis.horizontal : Axis.vertical,
-                  spacing: large ? 14 : 8,
-                  children: [
-                    sign,
-                    if (large)
-                      Expanded(child: Text(name, style: _name))
-                    else
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(name, maxLines: 1, style: _name),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// The strip seen from one end, with what makes it that kind of pitch: cracks, grass, a ball that does a bit of everything,
-/// or nothing at all. In a box of 30 by 30.
-class PitchMark extends CustomPainter {
-  const PitchMark(this.pitch);
-  final String pitch;
-
-  static final _edge = Path()..addPolygon(const [Offset(10, 3), Offset(20, 3), Offset(25, 27), Offset(5, 27)], true);
-  static final _crack = Path()..addPolygon(const [Offset(14, 8), Offset(17, 13), Offset(13, 17), Offset(16, 22)], false);
-  static final _grass = Path()
-    ..moveTo(15, 21)
-    ..lineTo(15, 11)
-    ..moveTo(12.5, 21)
-    ..lineTo(10.5, 14)
-    ..moveTo(17.5, 21)
-    ..lineTo(19.5, 14);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final line = Paint()
-      ..color = Shade.dark
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.4
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    canvas
-      ..scale(size.width / 30)
-      ..drawPath(_edge, line);
-    line.strokeWidth = 2;
-    switch (pitch) {
-      case 'dry':
-        canvas.drawPath(_crack, line);
-      case 'green':
-        canvas.drawPath(_grass, line);
-      case 'sporting':
-        canvas.drawCircle(const Offset(15, 16), 3.4, Paint()..color = Shade.dark);
-    }
-  }
-
-  @override
-  bool shouldRepaint(PitchMark old) => old.pitch != pitch;
 }

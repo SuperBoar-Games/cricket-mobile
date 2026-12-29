@@ -196,6 +196,18 @@ void main() {
       expect(find.text('Go to the match'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
+    testWidgets('your side first in that match, and marked, whoever invited', (tester) async {
+      for (final (side, own, rival) in [
+        (0, 'The Extraordinarily Long Wanderers', 'Bremen Badgers'),
+        (1, 'Bremen Badgers', 'The Extraordinarily Long Wanderers'),
+      ]) {
+        await show(tester, _api(matches: [_match('playing', side: side)]));
+        expect(find.text('You'), findsOneWidget);
+        expect(tester.getCenter(find.text('You')).dy, closeTo(tester.getCenter(find.text(own)).dy, 4));
+        expect(tester.getTopLeft(find.text(own)).dy, lessThan(tester.getTopLeft(find.text(rival)).dy));
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
     testWidgets('an invitation for you, but not one you sent', (tester) async {
       await show(tester, _api(matches: [_match('invited', side: 1)]));
       expect(find.text('The Extraordinarily Long Wanderers invites you'), findsOneWidget);
@@ -219,12 +231,13 @@ void main() {
     });
     testWidgets('the next season, once there is a franchise', (tester) async {
       await show(tester, _api(career: _career(franchise: true, can: ['enterSeason'])));
-      expect(find.text('Season 3 is ready'), findsOneWidget);
+      // On the mountain and in the bar.
+      expect(find.text('Season 3 is ready'), findsNWidgets(2));
       expect(find.widgetWithText(FilledButton, 'Enter'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
     testWidgets('an auction, before its cup has come', (tester) async {
-      final crown = {'cup': 5, 'name': 'The Amberfell Crown', 'status': 'auction', 'kind': 'region', 'champion': false};
+      final crown = {'cup': 5, 'name': 'The Amberfell Crown', 'status': 'auction', 'mode': 'immortal', 'kind': 'region', 'champion': false};
       await show(
         tester,
         _api(
@@ -236,7 +249,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
     testWidgets('a match that is late or comes within a day, before the season, and none that is far off', (tester) async {
-      for (final (days, first) in [(-1, 'Next: Hampi Chariots'), (30, 'Season 3 is ready')]) {
+      for (final (days, first, times) in [(-1, 'Next: Hampi Chariots', 1), (30, 'Season 3 is ready', 2)]) {
         final match = _fixture(4, 'Hampi Chariots', waitingFor: 'you')
           ..['startsAt'] = DateTime.now().add(Duration(days: days)).toUtc().toIso8601String();
         await show(
@@ -246,7 +259,7 @@ void main() {
             toPlay: [match],
           ),
         );
-        expect(find.text(first), findsOneWidget);
+        expect(find.text(first), findsNWidgets(times));
         expect(find.byType(FilledButton), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       }
@@ -286,6 +299,7 @@ void main() {
           'kind': 'region',
           'region': 'rudrakot',
           'champion': false,
+          'mode': 'immortal',
         };
         final career = _career(franchise: true, tournaments: [campaign], immortal: 5)
           ..['crowns'] = ['suryagarh', 'veerabad']

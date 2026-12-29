@@ -118,11 +118,10 @@ def icons() -> None:
 
 
 def mark() -> None:
-    """tool/mark.svg inside the app, as the launcher's icon and on the iPhone's start screen. Android from 8 on draws its icon from
+    """tool/mark.svg as the launcher's icon and on the iPhone's start screen. Android from 8 on draws its icon from
     res/drawable/ic_*.xml, and every Android its start screen from mark.xml there."""
     svg = (root / "tool/mark.svg").read_text()
     body = svg[svg.index(">") + 1 : svg.rindex("</svg>")]
-    save(draw("0 0 64 64", 264, 264, body), "mark.webp", lossless=True)
     res = root / "android/app/src/main/res"
     for density, size in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
         draw("0 0 64 64", size, size, body).save(res / f"mipmap-{density}/ic_launcher.png", optimize=True)

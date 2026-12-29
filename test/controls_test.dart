@@ -226,4 +226,26 @@ void main() {
     }
     expect(played, ['six']);
   });
+
+  testWidgets('the settings end with whose game this is and its version', (tester) async {
+    const phone = MethodChannel('cricket/phone');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      phone,
+      (call) async => call.method == 'about' ? ['0.1.0 (1)', 'Pixel 8, Android 16'] : null,
+    );
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(phone, null));
+    await tester.pumpWidget(
+      SessionScope(
+        session: session(FakeApi()),
+        child: MaterialApp(theme: theme, home: const SettingsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final owner = find.text('© ${DateTime.now().year} Superboar Pvt Ltd. All rights reserved.');
+    await tester.scrollUntilVisible(owner, 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('A product of Superboar'), findsOneWidget);
+    expect(find.text('0.1.0 (1)'), findsOneWidget);
+    // The tests are built without the address of the real server, as the development app is.
+    expect(find.text('GullySquare Dev'), findsOneWidget);
+  });
 }

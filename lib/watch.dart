@@ -22,8 +22,11 @@ import 'theme.dart';
 import 'widgets.dart';
 
 class WatchPage extends StatefulWidget {
-  const WatchPage(this.code, {super.key, @visibleForTesting this.link});
+  const WatchPage(this.code, {super.key, this.match, @visibleForTesting this.link});
   final String code;
+
+  /// Opens on top of the cup at once.
+  final int? match;
 
   /// In place of a connection of its own.
   final Link? link;
@@ -84,6 +87,7 @@ class _WatchPageState extends State<WatchPage> {
       link.catchUp(room);
     } else {
       _room = Room(_session.api, link, cup['cup'], code: widget.code, me: 0);
+      if (widget.match case final match?) _open(match);
     }
     setState(() => _error = null);
   }

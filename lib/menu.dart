@@ -13,6 +13,7 @@ import 'people.dart';
 import 'sea.dart';
 import 'session.dart';
 import 'settings.dart';
+import 'stumps.dart';
 import 'theme.dart';
 import 'ways.dart';
 import 'widgets.dart';
@@ -195,7 +196,7 @@ class Menu extends StatelessWidget {
       child: Row(
         spacing: 12,
         children: [
-          f == null ? Image.asset('assets/mark.webp', width: 62, height: 62) : Shirt(f.jersey, f.emblem, size: 70),
+          f == null ? const Mark(62) : Shirt(f.jersey, f.emblem, size: 70),
           Expanded(
             child: MediaQuery.withClampedTextScaling(
               maxScaleFactor: 1.3,
@@ -269,6 +270,11 @@ class Menu extends StatelessWidget {
               ),
             ),
           ),
+          if (edition.tag case final tag?)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Tag(tag, color: edition.ground, ink: Tone.onNight),
+            ),
           button(Icons.settings, 'Settings', () => frame.show(const SettingsPage()), here: frame.beside == SettingsPage),
           button(Icons.bug_report, Place.bug.label, () => frame.go(Place.bug), here: place == Place.bug),
         ],

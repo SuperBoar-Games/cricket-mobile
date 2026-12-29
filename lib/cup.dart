@@ -13,12 +13,15 @@ import 'chat.dart';
 import 'cup_matches.dart';
 import 'cup_teams.dart';
 import 'feel.dart';
+import 'frame.dart' show Frame;
 import 'home.dart';
+import 'immortal.dart' show leaveContest;
 import 'inbox.dart';
 import 'models.dart';
 import 'motion.dart';
 import 'organise.dart';
 import 'players.dart';
+import 'recruitment.dart';
 import 'room.dart';
 import 'scene.dart';
 import 'sections.dart';
@@ -42,8 +45,9 @@ class CupLink {
   }
 }
 
-/// A link that opens the app, until the game has its web address.
-String address(String path, [String? code]) => 'cricket://open$path${code == null ? '' : '?code=$code'}';
+/// The address of a page on the website. A phone with the app opens it there.
+String address(BuildContext context, String path, [String? code]) =>
+    '${context.session.api.base.resolve('$path${code == null ? '' : '?code=$code'}')}';
 
 const pitches = {
   'sporting': ('Sporting pitch', 'Fair to batters and bowlers alike.'),
@@ -98,7 +102,18 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
         widget.room ??
         _session.cups.enter('$id ${code ?? ''}', () => Room(_session.api, _session.link, id, code: code, me: _session.user!.id));
     _unfeel = feel(_room, _session);
+    _room.addListener(_follow);
+    _follow();
   }
+
+  /// An auction for a crown goes on in a bar under the other pages.
+  void _follow() {
+    if (!_room.loaded) return;
+    _immortal = _room.cup.immortal;
+    if (_immortal && _room.cup.auction != null && _room.you.team != null) Frame.around(context)?.follow(widget.link);
+  }
+
+  bool _immortal = false;
 
   @override
   void didChangeDependencies() {
@@ -112,6 +127,7 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
   @override
   void dispose() {
     _unfeel();
+    _room.removeListener(_follow);
     _tabs?.dispose();
     if (widget.room == null) _session.cups.leave(_room);
     super.dispose();
@@ -158,8 +174,12 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
   void _go(Part part) => _tabs!.animateTo(max(0, _parts.indexOf(part)));
 
   Widget _page(Part part) => switch (part) {
+    Part.join when _room.cup.recruitment != null => RecruitmentPage(
+      _room,
+      about: SandRow(_runner, about: _prize, lead: const Icon(Icons.flag_outlined), onTap: _origin, last: !_room.you.can('cancel')),
+    ),
     Part.join => _Register(_room, code: widget.link.code),
-    Part.home => HomePage(_room, _go, about: [if (_stage != _runner) _runner, ?_prize].join('. ')),
+    Part.home => HomePage(_room, _go, about: [if (_stage != _runner) _runner, ?_prize].join('. '), origin: _origin),
     Part.trades => TradesPage(_room),
     Part.matches => CupMatches(_room),
     Part.table => TablePage(_room, places: _which?.places),
@@ -169,8 +189,16 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
     Part.chat => ChatPage(_room),
   };
 
-  String get _runner => _room.cup.gullyverse
-      ? 'Gullyverse, ${_room.cup.j['competition'] == 'glory' ? 'Glory' : 'Immortal'}'
+  Contest get _mode => _room.cup.ownerOnly ? .conquest : .dominion;
+
+  /// Leads to the region the cup is played for.
+  VoidCallback? get _origin =>
+      _room.cup.immortal && _which != null ? () => leaveContest(Navigator.of(context), _mode, _which!.region) : null;
+
+  String get _runner => _room.cup.glory
+      ? 'Gullyverse, Glory'
+      : _room.cup.immortal
+      ? [_mode.label, ?(_which?.regionName ?? _which?.name)].join(', ')
       : _room.you.organiser
       ? 'You organise it'
       : 'Organised by ${_room.cup.organiser?.name ?? 'nobody'}';
@@ -184,8 +212,8 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
         'champions' => 'Champions League',
         'region' => 'For the crown of ${which.regionName}',
         _ => 'The last tournament',
-      }}. ${which.level != null
-          ? '${levels[which.level]}, attempt ${which.attempt}'
+      }}. ${which.attempt != null
+          ? 'Attempt ${which.attempt}'
           : which.kind == 'division'
           ? 'Season ${which.cycle}'
           : 'Edition ${which.cycle}'}',
@@ -207,7 +235,7 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
     final room = _room;
     if (!room.loaded || !SessionScope.of(context).knows(room.cup)) {
       return ScenePage(
-        title: room.loaded ? room.cup.name : 'Gully Cup',
+        title: room.loaded ? room.cup.name : (_immortal ? 'Immortal' : 'Gully Cup'),
         body: Beach(
           child: room.error == null
               ? Loading('Loading the cup', const [Pale.list], scene: 160 * unitOf(MediaQuery.sizeOf(context).width))
@@ -225,7 +253,7 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
           tooltip: 'Copy the cup’s link',
           icon: const Icon(Icons.link),
           onPressed: () =>
-              copy(context, address('/cups/${cup.id}', cup.private ? you.code : null), 'Link copied. Send it to your friends.'),
+              copy(context, address(context, '/cups/${cup.id}', cup.private ? you.code : null), 'Link copied. Send it to your friends.'),
         ),
     ];
     return IconButtonTheme(
@@ -238,7 +266,13 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
         evening: isEvening(room) ? tabs.animation!.drive(Near(parts.indexOf(Part.auction))) : null,
         // The inbox gives its place to what only this page has, or a long name would have none.
         actions: actions.isEmpty ? const [InboxButton()] : actions,
-        bar: Column(mainAxisSize: MainAxisSize.min, children: [AuctionBar(room), if (parts.length > 1) _Tabs(parts, tabs, room.chat)]),
+        bar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AuctionBar(room),
+            if (parts.length > 1) _Tabs(parts, tabs, room.chat, recruits: cup.recruitment != null),
+          ],
+        ),
         body: TabBarView(
           key: ObjectKey(tabs),
           controller: tabs,
@@ -252,10 +286,15 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
 
 /// The sections under the thumb. The mark moves along with the page.
 class _Tabs extends StatelessWidget {
-  const _Tabs(this.parts, this.tabs, this.chat);
+  const _Tabs(this.parts, this.tabs, this.chat, {required this.recruits});
   final List<Part> parts;
   final TabController tabs;
   final Chat chat;
+
+  /// The first part is not about registering.
+  final bool recruits;
+
+  String _name(Part p) => recruits && p == Part.join ? 'Recruitment' : p.label;
 
   @override
   Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
@@ -268,7 +307,14 @@ class _Tabs extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 5),
           child: LayoutBuilder(
             builder: (context, box) {
-              final (:widths, :scaler) = shareRow(context, [for (final p in parts) p.label], _style, box.maxWidth, beside: 5, moves: false);
+              final (:widths, :scaler) = shareRow(
+                context,
+                [for (final p in parts) _name(p)],
+                _style,
+                box.maxWidth,
+                beside: 5,
+                moves: false,
+              );
               return AnimatedBuilder(
                 animation: tabs.animation!,
                 builder: (_, _) {
@@ -306,7 +352,7 @@ class _Tabs extends StatelessWidget {
 
   Widget _part(Part p, int i, double here, TextScaler scaler) {
     final name = Text(
-      p.label,
+      _name(p),
       maxLines: 1,
       softWrap: false,
       textScaler: scaler,

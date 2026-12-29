@@ -85,7 +85,10 @@ class FriendlyIsland extends StatelessWidget {
 const sampleTeams = <Worn>[('mantas', 'Tiger'), ('chariots', 'Sun'), ('nomads', 'Dunes')];
 
 /// How Glory stands, with the division on a line of its own.
-String twoLines(String glory) => glory.replaceFirst(', ', ',\n');
+String twoLines(String glory) => switch (glory.split(', ')) {
+  [final division, final how] => '$division\n${how[0].toUpperCase()}${how.substring(1)}',
+  _ => glory,
+};
 
 /// Its padding at the top is the height of the buttons over it, status bar included, as a scaffold gives it to its body.
 class WorldMap extends StatefulWidget {
@@ -269,7 +272,8 @@ class _WorldMapState extends State<WorldMap> {
         children: [
           Text('Glory', style: big(32, color: Shade.dark)),
           // Beside the mountain the division has a line of its own.
-          Text(large ? glory : twoLines(glory), style: bold.copyWith(color: Shade.dark, height: 1.35)),
+          for (final (i, line) in (large ? glory : twoLines(glory)).split('\n').indexed)
+            Text(line, style: (i == 0 ? bold : const TextStyle()).copyWith(color: Shade.dark, height: 1.35)),
         ],
       ),
     );

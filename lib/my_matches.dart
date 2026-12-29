@@ -8,6 +8,7 @@ import 'fixture.dart';
 import 'fixtures.dart';
 import 'frame.dart';
 import 'kit.dart';
+import 'mine.dart' show Stand;
 import 'models.dart';
 import 'motion.dart';
 import 'room.dart';
@@ -275,7 +276,7 @@ class QuickMatch extends StatelessWidget {
   final Leg leg;
 
   /// How it stands while it is played.
-  final String? now;
+  final Stand? now;
 
   /// The next one, with its button.
   final bool main;
@@ -300,7 +301,10 @@ class QuickMatch extends StatelessWidget {
       rival,
       leg,
       shirts: main ? [_kit(own), _kit(rival)] : [_kit(rival)],
-      score: live ? now : _played(match),
+      score: switch (now) {
+        final now? when live => '${now.batting == side ? 'You' : 'They'} ${now.scores[now.batting]}',
+        _ => _played(match),
+      },
       lines: [
         if (result != null) result['text'] else if (invited && side == 0) 'Invited, not accepted yet',
         'Quick match, ${whenMid(context, DateTime.parse(match['createdAt']).toLocal())}',

@@ -423,9 +423,11 @@ class Played {
     // The side of the pitch the bowler runs in on, as the partner stands on the other.
     final lane = bowls.dx < 0 ? -1 : 1;
     _from = _up(bowls, _hand);
-    _bat = (x: side * b.track('batX'), y: _contact, z: max(0.05, b.track('batZ')));
+    final flight = b.flight;
+    double way(String key) => ((flight[key] ?? 0) as num).toDouble();
+    _bat = (x: side * b.track('batX'), y: _contact, z: max(0.05, way('batZ')));
     _bounce = (x: side * b.track('bounceX'), y: bounceY, z: 0.04);
-    _stumps = (x: side * b.track('stumpX'), y: 0, z: max(0.05, b.track('stumpZ')));
+    _stumps = (x: side * way('stumpX'), y: 0, z: max(0.05, way('stumpZ')));
     final end = _end = Offset(side * b.track('endX'), b.track('endY'));
     final caught = how == 'caught';
     final _Off own = (carry: b.track('carry'), peak: b.track('peak'), speed: b.track('exitSpeed'), caught: caught, boundary: boundary);

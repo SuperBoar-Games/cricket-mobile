@@ -23,7 +23,15 @@ enum _Part { jersey, backup, emblem }
 
 /// A sliver, for the end of a form.
 class KitPicker extends StatefulWidget {
-  const KitPicker(this.kit, this.change, {super.key, this.worn = const {}, this.wornEmblems = const {}, this.both = false});
+  const KitPicker(
+    this.kit,
+    this.change, {
+    super.key,
+    this.worn = const {},
+    this.wornEmblems = const {},
+    this.both = false,
+    this.single = false,
+  });
   final Kit kit;
   final void Function(Kit) change;
 
@@ -36,12 +44,16 @@ class KitPicker extends StatefulWidget {
   /// The backup is not left out.
   final bool both;
 
+  /// Only one jersey is worn, so there is no backup to choose.
+  final bool single;
+
   @override
   State<KitPicker> createState() => _KitPickerState();
 }
 
 class _KitPickerState extends State<KitPicker> {
   var _part = _Part.jersey;
+  late final _parts = <_Part>[.jersey, if (!widget.single) .backup, .emblem];
 
   void _pick(String id) {
     final k = widget.kit;
@@ -75,7 +87,13 @@ class _KitPickerState extends State<KitPicker> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           sliver: SliverList.list(
             children: [
-              Segments(const ['Jersey', 'Away', 'Emblem'], {_part.index}, (i) => setState(() => _part = _Part.values[i])),
+              Segments(
+                [
+                  for (final p in _parts) const ['Jersey', 'Away', 'Emblem'][p.index],
+                ],
+                {_parts.indexOf(_part)},
+                (i) => setState(() => _part = _parts[i]),
+              ),
               if (_part == _Part.backup)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),

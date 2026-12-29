@@ -19,16 +19,19 @@ import 'package:cricket/frame.dart';
 import 'package:cricket/front.dart';
 import 'package:cricket/ground.dart';
 import 'package:cricket/gullyverse.dart';
+import 'package:cricket/immortal.dart';
 import 'package:cricket/inbox.dart';
 import 'package:cricket/legacy.dart';
 import 'package:cricket/licences.dart';
 import 'package:cricket/match.dart';
 import 'package:cricket/match3d.dart';
+import 'package:cricket/market.dart';
 import 'package:cricket/menu.dart';
 import 'package:cricket/models.dart';
 import 'package:cricket/motion.dart';
 import 'package:cricket/organise.dart';
 import 'package:cricket/people.dart';
+import 'package:cricket/contest.dart';
 import 'package:cricket/room.dart';
 import 'package:cricket/scene.dart';
 import 'package:cricket/session.dart';
@@ -81,8 +84,6 @@ final _career = Career({
   'you': <String, dynamic>{},
 });
 
-final Verse _verse = (world: _world, career: _career, act: (_, _, [_]) async => _career, open: (_) {});
-
 final _sheet = TeamSheetPage(
   rival: 'The Extraordinarily Long Wanderers',
   players: [...pool.keys],
@@ -108,14 +109,16 @@ final _pages = <String, Widget Function(Room)>{
   'CupPage': (_) => const CupPage(CupLink(1)),
   'CupStatistics': CupStatistics.new,
   'DatesPage': DatesPage.new,
+  'EntryPage': (_) => EntryPage(_career.franchise!, title: 'The Amberfell Crown', submit: 'Begin with draft', save: (_) async => null),
   'FixturePage': (r) => FixturePage(r, 2),
   'FranchisePage': (_) => FranchisePage(_world, (_) async {}),
   'FriendlyPage': (_) => Place.friendly.page,
+  'GlorySquadPage': (_) => GlorySquadPage(_career),
   'GroundPage': (r) => GroundPage(r, 1),
   'GullyversePage': (_) => const GullyversePage(part: 1),
   'HallOfFamePage': (_) => HallOfFamePage(_world),
+  'ImmortalPage': (_) => const ImmortalPage(Contest.conquest),
   'InboxPage': (_) => const InboxPage(),
-  'KeepPage': (_) => KeepPage(_verse),
   'LicencesPage': (_) => const LicencesPage(),
   'MatchPage': (_) => const MatchPage(2),
   'NewsPage': (_) => const NewsPage(),
@@ -125,7 +128,7 @@ final _pages = <String, Widget Function(Room)>{
   'PlanPage': (_) => const PlanPage(title: 'Tactics', parts: {'Fields': SizedBox()}, buttons: []),
   'QuickPage': (_) => Place.quick.page,
   'RecordsPage': (_) => RecordsPage(_world),
-  'RegionPage': (_) => RegionPage(_verse, _world.regions.first),
+  'RegionPage': (_) => const RegionPage(Contest.conquest, 'amberfell'),
   'RivalsPage': (_) => const RivalsPage(),
   'SeasonStatistics': (_) => const SeasonStatistics({'id': 9, 'number': 3, 'status': 'running', 'champion': null}),
   'SettingsPage': (_) => const SettingsPage(),
@@ -138,7 +141,7 @@ final _pages = <String, Widget Function(Room)>{
 /// Those that are only places, those that are a part of another page, and the one before there is a team.
 const _others = {
   'FrontPage', 'MatchesPage', 'StatisticsPage', 'GuidePage', 'BugPage', //
-  'AuctionPage', 'ChatPage', 'HomePage', 'PlayersPage', 'SquadsPage', 'TablePage', 'TradesPage', //
+  'AuctionPage', 'ChatPage', 'HomePage', 'PlayersPage', 'SquadsPage', 'TablePage', 'TradesPage', 'RecruitmentPage', //
   'FirstPage', 'ScenePage',
 };
 

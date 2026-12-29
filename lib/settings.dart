@@ -12,6 +12,8 @@ import 'scene.dart';
 import 'sea.dart';
 import 'session.dart';
 import 'sounds.dart';
+import 'stumps.dart';
+import 'theme.dart';
 import 'update.dart';
 import 'widgets.dart';
 import 'world.dart';
@@ -99,8 +101,12 @@ class SettingsPage extends StatelessWidget {
         (
           session.user?.name ?? '',
           SandCard([
-            SandRow('Your account', about: 'What you have won, and your details', onTap: () => open<void>(context, const AccountPage())),
-            SandRow('Licences', onTap: () => open<void>(context, const LicencesPage()), last: true),
+            SandRow(
+              'Your account',
+              about: 'What you have won, and your details',
+              onTap: () => open<void>(context, const AccountPage()),
+              last: true,
+            ),
             const SizedBox(height: 8),
             Go('Sign out', () async {
               Navigator.popUntil(context, (route) => route.isFirst);
@@ -135,9 +141,40 @@ class SettingsPage extends StatelessWidget {
         const CommentaryAuditions(),
         const Notices(),
         if (Updates.on && !updates) const UpdatesPanel(),
+        const SandHead('About'),
+        const _About(),
       ]),
     );
   }
+}
+
+/// Whose game this is, its version, and whose work is in it.
+class _About extends StatefulWidget {
+  const _About();
+
+  @override
+  State<_About> createState() => _AboutState();
+}
+
+class _AboutState extends State<_About> {
+  String? _version;
+
+  @override
+  void initState() {
+    super.initState();
+    context.session.about().then((about) {
+      if (mounted) setState(() => _version = about?.app);
+    }, onError: (_) {}).ignore();
+  }
+
+  @override
+  Widget build(BuildContext context) => SandCard([
+    SandRow(edition == Edition.dev ? '$appName Dev' : appName, about: 'A product of Superboar'),
+    SandRow('Version', end: Text(_version ?? '', style: sandText)),
+    SandRow('Licences', about: 'The work of others in the game', onTap: () => open<void>(context, const LicencesPage()), last: true),
+    const SizedBox(height: 8),
+    Text('© ${DateTime.now().year} Superboar Pvt Ltd. All rights reserved.', textAlign: TextAlign.center, style: sandText),
+  ]);
 }
 
 /// The sea of the home page in small. It moves and rests as that one does.

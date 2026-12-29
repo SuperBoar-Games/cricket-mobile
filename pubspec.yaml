@@ -29,7 +29,6 @@ flutter:
     - licences/Match3d-LICENSE.txt
     - licences/Moves-LICENSE.txt
   assets:
-    - assets/
     - assets/shirts/
     - assets/emblems/
     - assets/icons/

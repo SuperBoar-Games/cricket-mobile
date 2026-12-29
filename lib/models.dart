@@ -63,6 +63,7 @@ extension type const Team(Json j) implements Object {
 
   /// How a computer team plays, where it has a character.
   Json? get character => j['character'];
+  bool get legend => character?['legend'] ?? false;
   int get left => j['left'];
   int get players => j['players'];
   bool get doneBuying => j['doneBuying'];
@@ -118,6 +119,9 @@ extension type const Lot(Json j) implements Object {
   int get breakMs => j['breakMs'];
   List<String> get coming => _list(j['coming']);
   List<String> get unsold => _list(j['unsold']);
+
+  /// Nobody can change how long the breaks are.
+  bool get fixedBreak => j['fixedBreak'] ?? false;
 }
 
 extension type const Cup(Json j) implements Object {
@@ -155,7 +159,18 @@ extension type const Cup(Json j) implements Object {
   bool get skillTraining => j['skillTraining'] ?? false;
 
   /// Part of the Gullyverse.
-  bool get gullyverse => j['competition'] == 'glory' || j['competition'] == 'immortal';
+  bool get gullyverse => glory || immortal;
+  bool get glory => j['competition'] == 'glory';
+  bool get immortal => j['competition'] == 'immortal';
+
+  /// Nobody but its owner sees it.
+  bool get ownerOnly => j['ownerOnly'] ?? false;
+
+  /// How the squads of a regional contest are found. Null in every other cup.
+  Recruitment? get recruitment => j['recruitment'];
+
+  /// The auction starts when its owner wants, and can be played out at once.
+  bool get onDemand => j['onDemandAuction'] ?? false;
 
   Team? team(int? id) {
     for (final t in teams) {
@@ -163,6 +178,28 @@ extension type const Cup(Json j) implements Object {
     }
     return null;
   }
+}
+
+/// An auction or a draft of a regional contest, or the choice between them.
+extension type const Recruitment(Json j) implements Object {
+  String get method => j['method'];
+  bool get draft => method == 'draft';
+
+  /// What the campaign was begun with, where the other is not possible any more.
+  String? get selected => j['selected'];
+
+  /// Whose foundation picks come first, where one manager drafts against computer teams.
+  int? get challenger => j['challenger'];
+
+  /// Whose turn it is in a draft that several managers share.
+  int? get nextTeam => j['nextTeam'];
+  bool get shared => nextTeam != null;
+  List<int> get order => _list(j['order']);
+  List<String> get shortlist => _list(j['shortlist']);
+  DateTime? get deadline => _time(j['deadline']);
+
+  /// The first one first.
+  List<({int team, String player})> get picks => [for (final p in _list<Json>(j['picks'])) (team: p['team'], player: p['player'])];
 }
 
 /// What the server says about the person looking at a cup, and what they may do in it.
@@ -174,10 +211,19 @@ extension type const You(Json j) implements Object {
   List<String> get invited => _list(j['invited']);
   bool can(String action) => _can(j, action);
   String? why(String action) => _why(j, action);
+
+  /// The short name of the reason why not.
+  String? codeOf(String action) => j['actions'][action]?['code'];
   List<Offer> get trades => _list(j['trades']);
 
   /// What an organiser may do about a team.
   Managed managed(int team) => Managed(j['teams']?['$team'] ?? const <String, dynamic>{});
+
+  /// Who the draft takes for them when their time is up, the first one first. Null where the cup itself has the list.
+  List<String>? get draftShortlist => (j['draftShortlist'] as List?)?.cast();
+
+  /// The server buys for them.
+  bool get autoRecruit => j['auction']?['autoRecruit'] ?? false;
   int? get autoBidLimit => j['auction']?['autoBidLimit'];
   int get extraTimesLeft => j['auction']?['extraTimesLeft'] ?? 0;
   List<String>? get nominated => (j['auction']?['nominated'] as List?)?.cast();
@@ -260,11 +306,38 @@ extension type const Fixture(Json j) implements Object {
   Score? get result => j['result'];
   bool has(int? team) => team != null && (home == team || away == team);
 
-  String? playLabel(Cup cup, int? team, DateTime now) {
+  /// Its place in the seven days of a regional contest.
+  Calendar? get calendar => j['calendar'];
+
+  /// Whether the team has to be signed off before [label], what [playLabel] says, can be done.
+  bool waitsForTeam(String? label, Preparation p) =>
+      !p.signedOff && (label == 'Send invitation' || label == 'Play this match' && calendar != null && !calendar!.signed);
+
+  String? playLabel(Cup cup, int? team) {
+    if ((calendar?.locked ?? false) || cup.j['status'] == 'signing') return null;
     if (invitedBy case final sender?) return sender == team ? 'Invitation sent' : 'Play this match';
     if (cup.team(team == home ? away : home)?.manager != null) return 'Send invitation';
-    return cup.j['competition'] == null && startsAt?.isAfter(now) == true ? null : 'Play this match';
+    return 'Play this match';
   }
+}
+
+/// When and on what a match of a regional contest is played.
+extension type const Calendar(Json j) implements Object {
+  String get region => j['region'];
+  int get day => j['day'];
+
+  /// The one in which the windows are fixed.
+  String get timezone => j['timezone'];
+  String get venueTimezone => j['venueTimezone'] ?? '';
+  DateTime? get from => _time(j['windowFrom']);
+  DateTime? get to => _time(j['windowTo']);
+
+  /// It waits for the match before it.
+  bool get locked => j['locked'] ?? false;
+  bool get signed => j['signed'] ?? false;
+  String? get soil => j['soil'];
+  bool get reassigned => j['reassigned'] ?? false;
+  bool get neutral => j['neutralVenue'] ?? false;
 }
 
 /// "163/7 (20)", and "163 (18.3)" for a side that is all out.
@@ -349,6 +422,14 @@ const skillNames = {
   'variations': 'Variations',
   'catching': 'Catching',
   'ground': 'Ground fielding',
+  'defence': 'Defence',
+  'pace': 'Facing pace',
+  'spin': 'Facing spin',
+  'rotation': 'Strike rotation',
+  'keeping': 'Wicketkeeping',
+  'composure': 'Composure',
+  'leadership': 'Leadership',
+  'threat': 'Wicket threat',
 };
 
 extension type const Ground(Json j) implements Object {
@@ -364,6 +445,9 @@ extension type const Ground(Json j) implements Object {
   List<String> get attributeNames => _list(j['attributeNames']);
   bool get curatorChooses => j['curatorChooses'];
   Json? get record => j['record'];
+
+  /// A stadium with a past, in a regional contest.
+  Json? get historic => j['historic'];
 }
 
 extension type const Strip(Json j) implements Object {
@@ -411,9 +495,11 @@ extension type const Competition(Json j) implements Object {
   int? get division => j['division'];
   String? get divisionName => j['divisionName'];
   int? get cycle => j['cycle'];
+  String? get region => j['region'];
   String? get regionName => j['regionName'];
   String? get level => j['difficulty'];
   int? get attempt => j['attempt'];
+  String? get name => j['name'];
 
   /// What each place of the table leads to, the first one first.
   List<String> get places => _list(j['places']);
@@ -437,6 +523,12 @@ extension type const Region(Json j) implements Object {
   String get culture => j['culture'];
   String get history => j['history'];
   List<String> get contenders => _list(j['contenders']);
+
+  /// The champion's best players first, and all the clubs of the region. An older server sends neither.
+  List<({String name, String role})> get legends => [for (final p in _list<Json>(j['legendSquad'])) (name: p['name'], role: p['role'])];
+  List<({String name, String manager, String ground})> get clubs => [
+    for (final c in _list<Json>(j['clubs'])) (name: c['name'], manager: c['manager'], ground: c['ground']),
+  ];
 }
 
 /// Somebody's franchise with everything it has done.
@@ -449,8 +541,26 @@ extension type const Career(Json j) implements Object {
   Tournament? get immortal => _now('immortal');
   List<String> get crowns => _list(j['crowns']);
 
+  /// Those of the weekly championships, which count apart from those of campaigns.
+  List<String> crownsOf(Contest mode) => mode == .dominion ? _list(j['dominionCrowns']) : crowns;
+
+  /// Those of the franchise that are under way: the one of Glory, and all contests of Immortal.
+  List<Tournament> get running => [?glory, ...tournaments.where((t) => t.immortal && !t.practice && !t.over)];
+
+  /// The latest first.
+  List<Tournament> of(Contest mode) => [...tournaments.where((t) => t.immortal && t.contest == mode)];
+
   /// Whether the last tournament, against all legendary franchises, was won.
-  bool get wonLast => tournaments.any((t) => t.kind == 'immortality' && t.champion);
+  bool wonLast(Contest mode) => of(mode).any((t) => t.kind == 'immortality' && t.champion);
+  List<({String name, String earnedFor})> get honours => [
+    for (final h in _list<Json>(j['honours'])) (name: h['name'], earnedFor: h['earnedFor']),
+  ];
+
+  /// What was done in the campaigns against a region, or in the last tournament without one.
+  Json? record(String? region) => j['campaignRecords']?[region ?? 'immortality'];
+
+  /// The next shared last tournament.
+  Finale? get finale => j['waiting']['immortality'];
 
   /// Franchises waiting for a group of the same division, and since when this one does.
   int get waiting => j['waiting']['division'];
@@ -479,6 +589,25 @@ extension type const Franchise(Json j) implements Object {
   int get season => j['season'];
   String get title => j['title'];
   List<Signed> get squad => _list(j['squad']);
+
+  /// The money of a franchise that keeps its players for good and buys more during the season. Null from an older server.
+  Finances? get finances => j['finances'];
+}
+
+extension type const Finances(Json j) implements Object {
+  int get reserved => j['reserved'];
+  int get free => (j['balance'] as int) - reserved;
+  List<OnSale> get market => _list(j['market']);
+}
+
+extension type const OnSale(Json j) implements Object {
+  Player get player => j['player'];
+  int get price => j['price'];
+
+  /// What the next bid costs.
+  int get next => j['next'];
+  bool get leading => j['leading'];
+  DateTime get closes => _time(j['closes'])!;
 }
 
 /// A player of a franchise between two seasons.
@@ -506,6 +635,87 @@ extension type const Tournament(Json j) implements Object {
   bool get champion => j['champion'];
   int? get nextDivision => j['nextDivision'];
   String? get best => j['bestPlayer']?['name'];
+  int get lost => j['lost'] ?? 0;
+  int get points => j['points'] ?? 0;
+  int get team => j['team'];
+  int get legendsBeaten => j['legendsBeaten'] ?? 0;
+  bool get immortal => j['mode'] == 'immortal';
+  bool get glory => j['mode'] == 'glory';
+  bool get over => status == 'finished' || status == 'closed';
+
+  /// Which of the two sides of Immortal it belongs to, and how: a practice cup or a qualifier wins no crown.
+  Contest get contest => const {'official', 'qualification', 'dominion_final'}.contains(_stage) ? .dominion : .conquest;
+  String? get _stage => j['regionalStage'];
+  bool get practice => _stage == 'practice';
+  bool get crowning => !practice && _stage != 'qualification';
+
+  /// The room of a finished campaign can still be visited.
+  bool get visitable => status == 'finished' && j['canViewCampaign'] == true;
+
+  /// 'auction' or 'draft', where the manager had the choice.
+  String? get recruitment => j['recruitment'];
+}
+
+/// The two sides of Immortal: campaigns of one's own, and the weekly championships that managers share.
+enum Contest {
+  conquest('Conquest', 'Immortality'),
+  dominion('Dominion', 'Grand Immortality');
+
+  const Contest(this.label, this.last);
+  final String label;
+
+  /// Its tournament for those with every crown.
+  final String last;
+}
+
+/// The name, the manager and the colours somebody enters one contest with.
+extension type const Entrant(Json j) implements Object {
+  String get team => j['teamName'];
+  String get manager => j['managerName'];
+  String get jersey => j['jersey'];
+  String get emblem => j['emblem'];
+  String get slogan => j['slogan'] ?? '';
+}
+
+/// The next shared last tournament, and whether this person is in it.
+extension type const Finale(Json j) implements Object {
+  DateTime get startsAt => _time(j['startsAt'])!;
+  DateTime get deadline => _time(j['deadline'])!;
+  Entrant? get identity => j['identity'];
+  bool get registered => j['registered'];
+  bool? get qualified => j['qualified'];
+  int? get cup => j['cup'];
+}
+
+/// The next weekly championship of a region.
+extension type const Weekly(Json j) implements Object {
+  DateTime get defaultAt => _time(j['defaultAt'])!;
+  DateTime get deadline => _time(j['deadline'])!;
+  DateTime get startsAt => _time(j['auctionAt'])!;
+  bool get agreed => startsAt != defaultAt;
+  bool get draft => j['method'] == 'draft';
+  Entrant? get identity => j['identity'];
+  bool get registered => j['registered'];
+  bool get open => j['open'];
+  int get entries => j['entries'];
+  int? get cup => j['cup'];
+  int? get qualifier => j['qualifier'];
+  bool? get qualified => j['qualified'];
+
+  /// For the reigning champion, who may keep some of the players.
+  bool get canDefend => j['canDefend'] ?? false;
+  List<String> get retained => _list(j['retained']);
+  List<({String id, String name})> get eligible => [for (final p in _list<Json>(j['eligibleRetentions'])) (id: p['id'], name: p['name'])];
+
+  /// Other times to start, and how many more this person can suggest.
+  List<({DateTime at, int approvals, bool accepted, bool mine})> get proposals => [
+    if (j['proposals'] case final List all)
+      for (final Json p in all) (at: _time(p['at'])!, approvals: p['approvals'], accepted: p['accepted'], mine: p['mine'])
+    else if (_time(j['proposal']) case final at?)
+      (at: at, approvals: j['approvals'], accepted: j['agreed'], mine: false),
+  ];
+  int get proposalsLeft => j['proposalsRemaining'] ?? 2;
+  Json? get legacy => j['legacy'];
 }
 
 extension type const Message(Json j) implements Object {

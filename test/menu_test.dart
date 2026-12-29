@@ -108,6 +108,8 @@ void main() {
           for (final name in ['Glory. ', 'Immortal. ', 'Friendly. '])
             tester.getSize(inside(find.byWidgetPredicate((w) => w is Press && (w.label?.startsWith(name) ?? false)))),
         ];
+        // The tests are built like the development app.
+        expect(inside(find.text('Dev')), findsOneWidget);
         expect(cards.toSet(), hasLength(1));
         expect(cards.first.height, greaterThan(84));
         await tester.pumpWidget(const SizedBox());
@@ -117,12 +119,14 @@ void main() {
 
   testWidgets('the menu says what the map says, and asks nobody for a franchise', (tester) async {
     for (final (franchise, words) in [
-      (true, ['Division 8,\nregistered for the Champions League', '2 of 8 crowns won', 'Start or join a Gully Cup']),
+      (true, ['Division 8\nRegistered for the Champions League', '2 of 8 crowns won', 'Start or join a Gully Cup']),
       (false, ['Climb ten divisions', 'Eight crowns to win', 'Start or join a Gully Cup']),
     ]) {
       await show(tester, const Size(411.4, 914.3), franchise: franchise);
       for (final text in words) {
-        expect(find.descendant(of: find.byType(WorldMap), matching: find.text(text)), findsOneWidget);
+        for (final line in text.split('\n')) {
+          expect(find.descendant(of: find.byType(WorldMap), matching: find.text(line)), findsOneWidget);
+        }
         expect(inside(find.text(text)), findsOneWidget);
       }
       expect(inside(find.textContaining('franchise')), findsNothing);

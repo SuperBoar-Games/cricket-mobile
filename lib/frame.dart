@@ -4,11 +4,14 @@ library;
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'account.dart';
+import 'auction_follow.dart';
+import 'cup.dart';
 import 'cups.dart';
 import 'friendly.dart';
 import 'front.dart';
@@ -116,13 +119,38 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
   /// The one that the bar leads back to: not while its page is there, and not on the home page, which tells of it itself.
   final _left = ValueNotifier<MatchPage?>(null);
 
+  /// The auctions of regional contests this person bids in, and those of them whose page is not there.
+  final _followed = <CupLink>[];
+  final _away = ValueNotifier<List<CupLink>>(const []);
+
+  void follow(CupLink link) {
+    if (_followed.any((l) => l.id == link.id)) return;
+    _followed.add(link);
+    _turned();
+  }
+
+  void _unfollow(CupLink link) {
+    _followed.removeWhere((l) => l.id == link.id);
+    _turned();
+  }
+
   void _turned() {
     final open = _routes.all.map((r) => r.settings.arguments).whereType<MatchPage>().lastOrNull;
     // Someone with a watch link has no frame of their own to come back from.
     if (open != null) _match = open.link == null && open.code == null ? open : null;
     // The routes also change while the pages are built.
     scheduleMicrotask(() {
-      if (mounted) _left.value = open != null || _place == Place.home && _routes.over.isEmpty ? null : _match;
+      if (!mounted) return;
+      final cups = {
+        for (final r in _routes.all)
+          if (r.settings.arguments case final CupPage page) page.link.id,
+      };
+      final away = [
+        for (final l in _followed)
+          if (!cups.contains(l.id)) l,
+      ];
+      if (!listEquals(away, _away.value)) _away.value = away;
+      _left.value = open != null || _place == Place.home && _routes.over.isEmpty ? null : _match;
     });
   }
 
@@ -163,6 +191,7 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
     _shirts.dispose();
     _moved.dispose();
     _left.dispose();
+    _away.dispose();
     _full.dispose();
     _grown.dispose();
     mine.dispose();
@@ -358,7 +387,17 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
                               ),
                               builder: (_, left, pages) => MatchBar(
                                 left?.match,
-                                pages: pages!,
+                                pages: ValueListenableBuilder(
+                                  valueListenable: _away,
+                                  child: pages,
+                                  builder: (_, away, pages) => FollowedAuctions(
+                                    away,
+                                    pages: pages!,
+                                    within: () => _way.currentContext,
+                                    back: (link) => lay(CupPage(link)),
+                                    close: _unfollow,
+                                  ),
+                                ),
                                 back: () => lay(left!),
                                 close: () {
                                   _match = null;
@@ -505,7 +544,9 @@ class MenuButton extends StatelessWidget {
     return IconButton(
       constraints: const BoxConstraints.tightFor(width: 48, height: 48),
       padding: EdgeInsets.zero,
-      style: IconButton.styleFrom(backgroundColor: Shade.dark),
+      style: IconButton.styleFrom(backgroundColor: edition.ground).copyWith(
+        backgroundBuilder: (_, _, child) => CustomPaint(painter: const MenuGround(), child: child),
+      ),
       tooltip: 'Open the menu',
       onPressed: frame.toggle,
       icon: RepaintBoundary(
