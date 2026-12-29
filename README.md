@@ -1,6 +1,6 @@
 # GullySquare for phones
 
-The app of [GullySquare](https://cricket.superboar.com), in Flutter. Buy a squad at a live auction, play the league, and watch the matches in 3D.
+The app of [GullySquare](https://gullysquare.com), in Flutter. Buy a squad at a live auction, play the league, and watch the matches in 3D.
 
 **Android:** download the newest version from [Releases](https://github.com/SuperBoar-Games/cricket-mobile/releases/latest). It updates itself after that.
 

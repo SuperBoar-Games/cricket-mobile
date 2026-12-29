@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- The game has an address of its own, gullysquare.com. Links from there open in the app on Android.
+
 ## 0.0.13 (2026-12-29)
 
 - The boards around the ground in 3D say GullySquare.
