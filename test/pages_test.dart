@@ -391,7 +391,10 @@ void main() {
           'squads': [
             for (final id in ['a', 'b'])
               {
-                'id': id, 'name': 'Squad $id', 'jersey': 'mantas', 'players': <String>[], //
+                'id': id,
+                'name': 'Squad $id',
+                'jersey': 'mantas',
+                'players': <String>[], //
                 'sheet': {'xi': <String>[], 'leaders': <String, dynamic>{}},
               },
           ],
@@ -453,12 +456,18 @@ void main() {
     expect(find.text('No season yet').hitTestable(), findsOneWidget);
   });
 
-  testWidgets('How to play tells a rule once its row is tapped', (tester) async {
+  testWidgets('How to play closes the previous rule when another opens', (tester) async {
     await show(tester, session(FakeApi()), const GuidePage());
     expect(find.textContaining('₹100 crore'), findsNothing);
     await tester.tap(find.text('Auction'));
     await tester.pumpAndSettle();
     expect(find.textContaining('₹100 crore'), findsOneWidget);
+    await tester.ensureVisible(find.text('Register'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Register'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('₹100 crore'), findsNothing);
+    expect(find.textContaining('Choose a name, a home ground'), findsOneWidget);
   });
 
   testWidgets('a refused sign-in shows the sentence of the server', (tester) async {

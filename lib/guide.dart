@@ -190,8 +190,39 @@ const _guide = <(String, List<(String, List<String>)>)>[
   ),
 ];
 
-class GuidePage extends StatelessWidget {
+class GuidePage extends StatefulWidget {
   const GuidePage({super.key});
+
+  @override
+  State<GuidePage> createState() => _GuidePageState();
+}
+
+class _GuidePageState extends State<GuidePage> {
+  final _folds = <String, ExpansibleController>{};
+  ExpansibleController? _expanded;
+
+  @override
+  void dispose() {
+    for (final fold in _folds.values) {
+      fold.dispose();
+    }
+    super.dispose();
+  }
+
+  void _opened(String name, bool expanded) {
+    final fold = _folds[name]!;
+    if (expanded) {
+      final previous = _expanded;
+      _expanded = fold;
+      if (previous != null && previous != fold) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _expanded != previous) previous.collapse();
+        });
+      }
+    } else if (_expanded == fold) {
+      _expanded = null;
+    }
+  }
 
   static const _pictures = <String, Widget>{
     'Register': Icon(Icons.how_to_reg),
@@ -251,6 +282,8 @@ class GuidePage extends StatelessWidget {
                   child: Disc(_pictures[name]!),
                 ),
                 last: true,
+                controller: _folds.putIfAbsent(name, ExpansibleController.new),
+                onExpansionChanged: (expanded) => _opened(name, expanded),
               ),
             ),
         ]),
@@ -339,15 +372,33 @@ class _Peak extends CustomPainter {
 
   static final _rock = Path()
     ..addPolygon(const [
-      Offset(20, 252), Offset(96, 148), Offset(128, 168), Offset(206, 8), Offset(262, 92), Offset(286, 76), Offset(384, 250), //
+      Offset(20, 252),
+      Offset(96, 148),
+      Offset(128, 168),
+      Offset(206, 8),
+      Offset(262, 92),
+      Offset(286, 76),
+      Offset(384, 250), //
     ], true);
   static final _shade = Path()
     ..addPolygon(const [
-      Offset(206, 8), Offset(262, 92), Offset(286, 76), Offset(384, 250), Offset(236, 252), Offset(214, 166), Offset(232, 116), //
+      Offset(206, 8),
+      Offset(262, 92),
+      Offset(286, 76),
+      Offset(384, 250),
+      Offset(236, 252),
+      Offset(214, 166),
+      Offset(232, 116), //
     ], true);
   static final _snow = Path()
     ..addPolygon(const [
-      Offset(206, 8), Offset(238, 56), Offset(222, 66), Offset(212, 52), Offset(200, 68), Offset(188, 50), Offset(184, 53), //
+      Offset(206, 8),
+      Offset(238, 56),
+      Offset(222, 66),
+      Offset(212, 52),
+      Offset(200, 68),
+      Offset(188, 50),
+      Offset(184, 53), //
     ], true);
 
   @override
