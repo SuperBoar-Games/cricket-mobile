@@ -4,10 +4,10 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+## 0.0.16 (2026-12-30)
+
 - Improve form contrast and give Immortal its own page outside Glory.
-
 - Make Conquest and Dominion easier to compare and enter from the Immortal page.
-
 - Keep one How to play topic open at a time.
 
 ## 0.0.15 (2026-12-29)
