@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- Make Conquest and Dominion easier to compare and enter from the Immortal page.
+
 - Keep one How to play topic open at a time.
 
 ## 0.0.15 (2026-12-29)
