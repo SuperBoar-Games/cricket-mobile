@@ -1521,7 +1521,18 @@ class Disc extends StatelessWidget {
 
 /// A row that opens what there is to say about its [title].
 class SandMore extends StatefulWidget {
-  const SandMore(this.title, this.children, {super.key, this.about, this.name, this.lead, this.end, this.last = false});
+  const SandMore(
+    this.title,
+    this.children, {
+    super.key,
+    this.about,
+    this.name,
+    this.lead,
+    this.end,
+    this.last = false,
+    this.controller,
+    this.onExpansionChanged,
+  });
   final String title;
   final String? about;
 
@@ -1533,17 +1544,20 @@ class SandMore extends StatefulWidget {
   /// Beside the arrow, and used without opening the row.
   final Widget? end;
   final bool last;
+  final ExpansibleController? controller;
+  final ValueChanged<bool>? onExpansionChanged;
 
   @override
   State<SandMore> createState() => _SandMoreState();
 }
 
 class _SandMoreState extends State<SandMore> {
-  final _fold = ExpansibleController();
+  final _ownFold = ExpansibleController();
+  ExpansibleController get _fold => widget.controller ?? _ownFold;
 
   @override
   void dispose() {
-    _fold.dispose();
+    _ownFold.dispose();
     super.dispose();
   }
 
@@ -1555,6 +1569,7 @@ class _SandMoreState extends State<SandMore> {
       child: ExpansionTile(
         key: PageStorageKey('more ${widget.name ?? widget.title}'),
         controller: _fold,
+        onExpansionChanged: widget.onExpansionChanged,
         shape: const Border(),
         minTileHeight: 48,
         tilePadding: EdgeInsets.zero,
