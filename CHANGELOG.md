@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- Make Conquest and Dominion easier to compare and enter from the Immortal page.
+
 ## 0.0.15 (2026-12-29)
 
 - The file to install is called gullysquare now. Install this version once by hand if you have 0.0.13 or 0.0.14: they do not find it themselves.

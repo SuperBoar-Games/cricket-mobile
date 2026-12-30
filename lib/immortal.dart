@@ -23,23 +23,51 @@ import 'widgets.dart';
 class ImmortalChoice extends StatelessWidget {
   const ImmortalChoice({super.key});
 
-  static const _about = {
-    Contest.conquest:
-        'Challenge seven legendary AI franchises at your own pace. Win eight personal crowns to unlock the Immortality Tournament.',
-    Contest.dominion: 'Compete in weekly regional championships. Claim official crowns and return to defend your reign.',
-  };
+  static const _modes = [
+    (
+      Contest.conquest,
+      Icons.flag,
+      'Play at your own pace against seven AI franchises.',
+      'Win eight crowns to unlock the Immortality Tournament.',
+    ),
+    (
+      Contest.dominion,
+      Icons.emoji_events,
+      'Face other managers in weekly regional championships.',
+      'Win official crowns and return to defend them.',
+    ),
+  ];
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      for (final MapEntry(key: mode, value: about) in _about.entries)
-        SandPart(mode.label, [
-          Text(about, style: sandText.copyWith(fontSize: 15)),
-          const SizedBox(height: 12),
-          Give(FilledButton(onPressed: () => open<void>(context, ImmortalPage(mode)).ignore(), child: Text('Explore ${mode.label}'))),
-        ]),
-    ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, size) {
+      const gap = 12.0;
+      final wide = size.maxWidth >= 560 && !largeText(context);
+      return Wrap(
+        spacing: gap,
+        runSpacing: gap,
+        children: [
+          for (final (mode, icon, about, goal) in _modes)
+            SizedBox(
+              width: wide ? (size.maxWidth - gap) / 2 : size.maxWidth,
+              child: SandCard([
+                Row(
+                  spacing: gap,
+                  children: [
+                    Disc(Icon(icon)),
+                    Expanded(child: Text(mode.label, style: big(23))),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(about, style: bold.copyWith(fontSize: 15)),
+                Text(goal, style: sandText.copyWith(fontSize: 15)),
+                const SizedBox(height: gap),
+                Give(FilledButton(onPressed: () => open<void>(context, ImmortalPage(mode)).ignore(), child: Text('Explore ${mode.label}'))),
+              ]),
+            ),
+        ],
+      );
+    },
   );
 }
 
