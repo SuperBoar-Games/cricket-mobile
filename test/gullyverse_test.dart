@@ -414,6 +414,7 @@ void main() {
     await show(tester, _api(_nobody), const GullyversePage(part: 1));
     expect(find.byType(ImmortalChoice), findsOneWidget);
     expect(find.byType(Beginning), findsNothing);
+    expect(find.text('Explore Dominion'), findsOneWidget);
     await tap(tester, find.text('Explore Conquest'));
     expect(find.byType(SeaChart), findsOneWidget);
     await scroll(tester, 'Create franchise');

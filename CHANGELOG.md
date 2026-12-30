@@ -6,6 +6,10 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 - Improve form contrast and give Immortal its own page outside Glory.
 
+- Make Conquest and Dominion easier to compare and enter from the Immortal page.
+
+- Keep one How to play topic open at a time.
+
 ## 0.0.15 (2026-12-29)
 
 - The file to install is called gullysquare now. Install this version once by hand if you have 0.0.13 or 0.0.14: they do not find it themselves.
