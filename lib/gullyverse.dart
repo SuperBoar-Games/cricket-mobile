@@ -52,6 +52,9 @@ class _GullyversePageState extends State<GullyversePage> with Asks, Verses {
   Widget build(BuildContext context) {
     final world = this.world, career = this.career;
     final chosen = Frame.of(context)?.chosen;
+    final part = chosen?.part ?? widget.part;
+    if (part == 1) return ScenePage(title: 'Immortal', body: _immortal(ask));
+    final first = part == 2 ? 1 : 0;
     if (world == null || career == null) {
       if (error case final error?) {
         return ScenePage(
@@ -60,7 +63,7 @@ class _GullyversePageState extends State<GullyversePage> with Asks, Verses {
         );
       }
       final large = largeText(context);
-      return ScenePage.parts(key: ValueKey(chosen), first: chosen?.part ?? widget.part, {
+      return ScenePage.parts(key: ValueKey(chosen), first: first, {
         // The mountain and the islands need no answer.
         'Glory': Coast(
           'gullyverse Glory',
@@ -79,20 +82,15 @@ class _GullyversePageState extends State<GullyversePage> with Asks, Verses {
             SizedBox(height: 120, child: Loading.part(large ? '' : _says, const [Pale.cards])),
           ],
         ),
-        'Immortal': _immortal(null),
         'Legacy': const Beach(afloat: true, child: Loading(_says, [Pale.list], scene: 26)),
       });
     }
     if (career.franchise == null) {
-      return ScenePage.parts(key: ValueKey(('none', chosen)), first: min(chosen?.part ?? widget.part, 1), {
-        'Glory': Beginning(world, found, ask),
-        'Immortal': _immortal(ask),
-      });
+      return ScenePage(title: 'Glory', body: Beginning(world, found, ask));
     }
     // Chosen again, it begins at that part once more.
-    return ScenePage.parts(key: ValueKey(chosen), first: chosen?.part ?? widget.part, {
+    return ScenePage.parts(key: ValueKey(chosen), first: first, {
       'Glory': _glory(verse),
-      'Immortal': _immortal(ask),
       'Legacy': Coast(
         'gullyverse Legacy',
         refresh: ask,

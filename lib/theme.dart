@@ -152,6 +152,10 @@ ThemeData dressed(ThemeData theme, {required Color on, required Color onInk, req
     textSelectionTheme: TextSelectionThemeData(cursorColor: on, selectionHandleColor: on, selectionColor: on.withValues(alpha: 0.3)),
     inputDecorationTheme: theme.inputDecorationTheme.copyWith(
       fillColor: menu,
+      enabledBorder: OutlineInputBorder(
+        borderRadius: fieldCorners,
+        borderSide: BorderSide(color: Color.lerp(menu, ink, 0.56)!),
+      ),
       focusedBorder: OutlineInputBorder(
         borderRadius: fieldCorners,
         borderSide: BorderSide(color: on, width: 2),

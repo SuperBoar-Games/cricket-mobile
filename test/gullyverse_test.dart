@@ -365,7 +365,8 @@ void main() {
       testWidgets('$name, text x$text', (tester) async {
         await show(tester, _api(career), const GullyversePage(), text: text);
         if (career['franchise'] == null) return scroll(tester, 'Create franchise');
-        for (final part in ['Glory', 'Immortal', 'Legacy']) {
+        expect(find.widgetWithText(Tab, 'Immortal'), findsNothing);
+        for (final part in ['Glory', 'Legacy']) {
           await tap(tester, find.widgetWithText(Tab, part));
           await tester.drag(find.byType(TabBarView), const Offset(0, -3000));
           await tester.pumpAndSettle();
@@ -419,7 +420,9 @@ void main() {
     await scroll(tester, 'Create franchise');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    await tap(tester, find.widgetWithText(Tab, 'Glory'));
+    expect(find.byType(ImmortalChoice), findsOneWidget);
+    expect(find.widgetWithText(Tab, 'Glory'), findsNothing);
+    await show(tester, _api(_nobody), const GullyversePage());
     expect(find.byType(Beginning), findsOneWidget);
     expect(find.widgetWithText(Tab, 'Legacy'), findsNothing);
   });
@@ -686,11 +689,13 @@ void main() {
       await tester.tap(words);
     }
 
-    for (final (what, tab) in [('Glory', 0), ('Immortal', 1)]) {
-      await open(what);
-      await tester.pumpAndSettle();
-      expect(DefaultTabController.of(tester.element(find.byType(TabBarView))).index, tab);
-    }
+    await open('Glory');
+    await tester.pumpAndSettle();
+    expect(DefaultTabController.of(tester.element(find.byType(TabBarView))).index, 0);
+    await open('Immortal');
+    await tester.pumpAndSettle();
+    expect(find.byType(TabBarView), findsNothing);
+    expect(find.byType(ImmortalChoice), findsOneWidget);
     // From the menu, over the page of Immortal, your franchise leads to Glory.
     await tester.tap(find.byTooltip('Open the menu').hitTestable());
     await tester.pumpAndSettle();
@@ -702,7 +707,7 @@ void main() {
     expect(find.byType(FriendlyPage), findsOneWidget);
     await open('Mosswick');
     await tester.pumpAndSettle();
-    expect(DefaultTabController.of(tester.element(find.byType(TabBarView))).index, 1);
+    expect(find.byType(TabBarView), findsNothing);
     expect(find.byType(ImmortalChoice), findsOneWidget);
   });
 
