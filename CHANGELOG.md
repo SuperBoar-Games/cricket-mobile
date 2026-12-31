@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+## 0.0.17 (2026-12-31)
+
 - Show the Hall of Fame on the Immortal page, align recent form on match cards, and make saved shot directions, phase ratings and bowling analysis clearer.
 - Keep each Gully player’s individual 3D batting and bowling motion consistent across matches.
 
