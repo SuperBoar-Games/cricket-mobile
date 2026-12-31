@@ -585,6 +585,7 @@ class _ShotsTabState extends State<ShotsTab> {
       for (final e in widget.room.events)
         if (e.innings == innings && (batter.isEmpty || e.ball?.batter == batter)) ?e.ball,
     ];
+    final tracked = balls.where(wasFilmed).toList();
     int runs(bool Function(Ball) which) => balls.where(which).fold(0, (sum, b) => sum + b.bat);
     final faced = balls.where((b) => b.wides == 0).length, many = <Color, int>{};
     for (final b in balls) {
@@ -606,9 +607,12 @@ class _ShotsTabState extends State<ShotsTab> {
           ),
           const SizedBox(height: 14),
           SandCard([
-            Center(
-              child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: ShotMap(_oval, balls)),
-            ),
+            if (balls.isNotEmpty && tracked.isEmpty)
+              const Text('Shot directions were not recorded for these deliveries.', style: sandText)
+            else
+              Center(
+                child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: ShotMap(_oval, tracked)),
+              ),
             const SizedBox(height: 8),
             for (final (colour, name) in _kinds) _count(name, colour, many[colour] ?? 0, most),
             const SizedBox(height: 14),
@@ -616,8 +620,10 @@ class _ShotsTabState extends State<ShotsTab> {
               ('Off the bat', '${runs((_) => true)}'),
               ('Balls', '$faced'),
               ('Strike rate', faced == 0 ? '0' : '${(runs((_) => true) * 100 / faced).round()}'),
-              ('Off side', '${runs((b) => b.end.dx > 0)}'),
-              ('Leg side', '${runs((b) => b.end.dx <= 0)}'),
+              if (tracked.length == balls.length) ...[
+                ('Off side', '${runs((b) => b.end.dx > 0)}'),
+                ('Leg side', '${runs((b) => b.end.dx <= 0)}'),
+              ],
               ('In boundaries', '${runs((b) => b.boundary > 0)}'),
             ]),
             const SizedBox(height: 10),

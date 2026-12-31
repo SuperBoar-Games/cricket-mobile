@@ -152,15 +152,10 @@ class _Words {
             : '${batting[plan]} in ${_during[phase!]} made ${_figure(line)}, ${_one(line['rate'])} an over against ${_one(line['average'])} '
                   'for both teams. ${batting[instead]} might have brought more runs.';
       case 'fielder':
-        final gap = innings
-            .where((i) => i['batting'] != side)
-            .expand((i) => _rows(i['gaps']))
-            .where((g) => g['place'] == b['place'] && g['phase'] == phase)
-            .firstOrNull;
         final place = places[b['place']]?.$1.toLowerCase();
-        if (gap == null || place == null) return null;
-        return '${gap['boundaries']} boundaries (${gap['runs']} runs) went towards $place in ${_during[phase!]}, with nobody out there. '
-            'A fielder at $place might have stopped some.';
+        final runs = b['runs'];
+        if (place == null || phase == null || runs is! num || runs.round() < 1) return null;
+        return 'Posting a fielder at $place in ${_during[phase]} could have saved about ${_count(runs.round(), 'run')}.';
     }
     return null;
   }
@@ -546,9 +541,14 @@ class Analysis extends StatelessWidget {
               for (final p in phases) _Phase(p),
               if (one['afterSix'] case final Json six) Fact('${six['runs']}/${six['wickets']}', 'after 6 overs'),
               const SizedBox(height: 10),
-              Text('Both is the rate of both teams. Bowling is that of ${game.name(1 - (one['batting'] as int))}.', style: _note),
+              Text(
+                'Bowling is by ${game.name(1 - (one['batting'] as int))}. Avg is both teams’ runs per over in that phase. '
+                'Ratings weigh runs and wickets. Batting also accounts for the chase target.',
+                style: _note,
+              ),
               const SizedBox(height: 8),
             ]),
+          if (i < 2) _BowlingField(game.name(1 - (one['batting'] as int)), one),
         ],
         if (found['better'] case final List better) _Better(words, better),
         _MatchUps(innings),
@@ -557,11 +557,45 @@ class Analysis extends StatelessWidget {
   }
 }
 
+class _BowlingField extends StatelessWidget {
+  const _BowlingField(this.team, this.innings);
+  final String team;
+  final Json innings;
+
+  @override
+  Widget build(BuildContext context) {
+    final death = _rows(innings['phases']).where((p) => p['phase'] == 2).expand((p) => _rows(p['bowlers']));
+    final best = innings['bestBowler'], gaps = _rows(innings['gaps']);
+    if (death.isEmpty && best == null && gaps.isEmpty) return const SizedBox.shrink();
+    Widget spell(Json row) {
+      final s = Bowled(row);
+      return SandRow(
+        context.who(s.player),
+        about: [countOvers(s.balls), if (s.balls > 0) '${_one(s.runs * 6 / s.balls)} runs per over'].join(' · '),
+        end: Text('${s.wickets}/${s.runs}', style: bold),
+      );
+    }
+
+    return _Part('$team bowlers and field', [
+      if (death.isNotEmpty) ...[Text('Death overs', style: bold), ...death.map(spell)],
+      if (best is Json) ...[Text('Best bowler', style: bold), spell(best)],
+      if (gaps.isNotEmpty) ...[
+        Text('Field gaps', style: bold),
+        for (final g in gaps)
+          SandRow(
+            '${_phases[g['phase']]} · ${places[g['place']]?.$1.toLowerCase() ?? g['place']}',
+            about: "${g['boundaries']} ${g['boundaries'] == 1 ? 'boundary' : 'boundaries'} for ${_count(g['runs'], 'run')}",
+          ),
+      ],
+    ]);
+  }
+}
+
 class _Phase extends StatelessWidget {
   const _Phase(this.phase);
   final Json phase;
 
-  static const Columns columns = [('Score', 62), ('Rate', 46), ('Both', 46)];
+  static const Columns columns = [('Score', 62), ('Rate', 46), ('Avg', 46)];
 
   /// Overs count from 0, and a Power Surge leaves holes: "1 to 4, 7 to 8".
   static String _overs(List<int> overs) {
@@ -579,9 +613,9 @@ class _Phase extends StatelessWidget {
   }
 
   static Widget? _verdict(String side, Object? verdict) => switch (verdict) {
-    'worked' => Judged('$side worked', good: true),
-    'cost runs' => Judged('$side cost runs', good: false),
-    'neutral' => Judged('$side neutral'),
+    'worked' => Judged('$side · Strong', good: true),
+    'cost runs' => Judged('$side · Weak', good: false),
+    'neutral' => Judged('$side · Even'),
     _ => null,
   };
 

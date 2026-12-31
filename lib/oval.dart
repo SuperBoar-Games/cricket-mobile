@@ -50,6 +50,7 @@ abstract final class Turf {
 /// The ground as the batter at one end sees it.
 class Oval {
   Oval(List<num> edge, bool far) {
+    if (edge.isEmpty) edge = List.filled(40, 68);
     for (final (i, r) in edge.indexed) {
       final a = 2 * pi * i / edge.length, x = r * sin(a), y = r * cos(a);
       rope.add(far ? Offset(-x, _crease - y) : Offset(x, y + _crease));

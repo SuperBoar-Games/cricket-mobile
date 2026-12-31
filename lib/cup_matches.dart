@@ -483,11 +483,7 @@ class NextMatch extends StatelessWidget {
       [for (final k in kits) (k.jersey, k.team.emblem)],
       !f.day,
       [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 12,
-          children: [for (final k in kits) Expanded(child: _side(context, k.team))],
-        ),
+        _sides(context, kits),
         const SizedBox(height: 12),
         _When(f),
         const SizedBox(height: 4),
@@ -520,24 +516,37 @@ class NextMatch extends StatelessWidget {
     );
   }
 
-  Widget _side(BuildContext context, Team team) {
-    final s = room.cup.table.where((s) => s.team == team.id).firstOrNull, place = placeOf(room.cup, team.id);
+  Widget _sides(BuildContext context, List<Shirts> kits) {
+    final teams = [for (final k in kits) k.team];
+    final standings = [for (final team in teams) room.cup.table.where((s) => s.team == team.id).firstOrNull];
+    Widget pair(List<Widget> sides) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 12,
+      children: [for (final side in sides) Expanded(child: side)],
+    );
+    String standing(int i) {
+      final place = placeOf(room.cup, teams[i].id);
+      return place == null ? 'Not played yet' : '$place, ${count(standings[i]!.points, 'point').replaceFirst(' ', '\u00a0')}';
+    }
+
     return Column(
       spacing: 4,
       children: [
-        // Half a card has no room for a longer word in larger letters.
-        Text(
-          team.name,
-          textAlign: TextAlign.center,
-          textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
-          style: big(21, color: Shade.cream),
-        ),
-        Text(
-          place == null ? 'Not played yet' : '$place, ${count(s!.points, 'point').replaceFirst(' ', '\u00a0')}',
-          textAlign: TextAlign.center,
-          style: seaText,
-        ),
-        if (s != null && s.form.isNotEmpty) IntrinsicWidth(child: LastResults(s.form)),
+        pair([
+          for (final team in teams)
+            Text(
+              team.name,
+              textAlign: TextAlign.center,
+              textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
+              style: big(21, color: Shade.cream),
+            ),
+        ]),
+        pair([for (var i = 0; i < teams.length; i++) Text(standing(i), textAlign: TextAlign.center, style: seaText)]),
+        if (standings.any((s) => s != null && s.form.isNotEmpty))
+          pair([
+            for (final s in standings)
+              if (s != null && s.form.isNotEmpty) LastResults(s.form, labelInk: Shade.cream) else const SizedBox.shrink(),
+          ]),
       ],
     );
   }

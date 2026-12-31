@@ -23,7 +23,7 @@ extension type const Game(Json j) implements Object {
   String? get stage => j['stage'];
   List<Side> get teams => _list(j['teams']);
   Json? get day => j['day'];
-  List<num> get edge => _list(day!['ground']['edge']);
+  List<num> get edge => _list(day?['ground']?['edge']);
   int? get tossWinner => j['toss']?['winner'];
   String? get tossChoice => j['toss']?['choice'];
   List<bool> get ready => _list(j['ready']);
@@ -352,6 +352,9 @@ extension type const Ball(Json j) implements Object {
   }
 }
 
+/// Whether there is a ball to show. Of matches from the old game only the result of each ball is known.
+bool wasFilmed(Ball ball) => ball.track('speed') > 0;
+
 const _hit = {
   'defend': 'Defended',
   'work': 'Worked',
@@ -364,6 +367,7 @@ const _hit = {
 
 /// What the ball did, in one sentence; [name] gives a player's name.
 String ballText(Ball b, Oval oval, String Function(String? id) name) {
+  if (!wasFilmed(b)) return '';
   final said = <String>[];
   if (b.contact == 'bat') {
     final near = b.end.distance < 8 ? 'close to the bat' : 'towards ${places[oval.nearest(b.end)]!.$1.toLowerCase()}';

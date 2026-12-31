@@ -16,7 +16,10 @@ import 'fixtures.dart';
 
 Json _phase(int phase, int runs, int wickets, double rate) => {
   'phase': phase, 'overs': [phase], 'surge': false, 'runs': runs, 'wickets': wickets, 'balls': 36, 'boundaries': 5, 'rate': rate, //
-  'average': 8.25, 'needed': null, 'batting': 'neutral', 'bowling': 'neutral', 'bowlers': <Json>[], //
+  'average': 8.25, 'needed': null, 'batting': 'neutral', 'bowling': 'neutral',
+  'bowlers': [
+    if (phase == 2) {'player': 'p1', 'runs': 7, 'balls': 6, 'wickets': 1},
+  ],
   'plans': {
     'bat': {
       'used': [2, 1],
@@ -38,7 +41,7 @@ Json _innings(int side, List<Json> phases) => {
   ],
   'phases': phases, 'stands': <Json>[], 'falls': <Json>[], 'matchUps': <Json>[], 'kinds': <Json>[], 'bestBowler': null, 'afterSix': null, //
   'gaps': [
-    {'place': 'longOff', 'phase': 0, 'boundaries': 6, 'runs': 26},
+    if (side == 1) {'place': 'longOff', 'phase': 0, 'boundaries': 6, 'runs': 26},
   ],
 };
 
@@ -232,7 +235,7 @@ void main() {
     ),
     (
       {'kind': 'fielder', 'runs': 11, 'phase': 0, 'place': 'longOff'},
-      '6 boundaries (26 runs) went towards long-off in the powerplay, with nobody out there. A fielder at long-off might have stopped some.',
+      'Posting a fielder at long-off in the powerplay could have saved about 11 runs.',
     ),
   ];
 
@@ -259,6 +262,18 @@ void main() {
     );
     expect(find.textContaining('might have'), findsNothing);
     expect(find.textContaining('13'), findsNothing);
+  });
+
+  testWidgets('the bowling team owns the field gaps in the other innings', (tester) async {
+    await show(tester);
+    await says(tester, 'Granite Badgers bowlers and field');
+    await says(tester, 'Wanderers bowlers and field');
+    expect(
+      tester.getTopLeft(find.text('Powerplay · long-off')).dy,
+      greaterThan(tester.getTopLeft(find.text('Granite Badgers bowlers and field')).dy),
+    );
+    expect(find.text('6 boundaries for 26 runs'), findsOneWidget);
+    expect(find.text('1 over · 7.0 runs per over'), findsNWidgets(2));
   });
 
   testWidgets('plans in their phase, and everything at very large text', (tester) async {

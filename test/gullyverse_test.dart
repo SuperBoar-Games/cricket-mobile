@@ -281,6 +281,7 @@ FakeApi _api(Json career, [Map<String, dynamic Function(Json?)> more = const {}]
   'GET /v1/gullyverse/world': (_) => _world,
   'GET /v1/climates': (_) => _climates,
   'GET /v1/gullyverse/franchises': (_) => _hall,
+  'GET /v1/gullyverse/immortals': (_) => {'champions': []},
   'GET /v1/gullyverse/chronicle': (_) => {
     'events': [_event(9), _event(8)],
     'more': true,
@@ -415,6 +416,8 @@ void main() {
     expect(find.byType(ImmortalChoice), findsOneWidget);
     expect(find.byType(Beginning), findsNothing);
     expect(find.text('Explore Dominion'), findsOneWidget);
+    await scroll(tester, 'Hall of Fame');
+    expect(find.text('The first franchise to win the Immortality Tournament will appear here.'), findsOneWidget);
     await tap(tester, find.text('Explore Conquest'));
     expect(find.byType(SeaChart), findsOneWidget);
     await scroll(tester, 'Create franchise');

@@ -1,4 +1,3 @@
-import 'package:cricket/as_it_was.dart';
 import 'package:cricket/game.dart';
 import 'package:cricket/highlights.dart';
 import 'package:flutter_test/flutter_test.dart';
