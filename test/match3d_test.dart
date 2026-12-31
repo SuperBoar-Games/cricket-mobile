@@ -129,17 +129,22 @@ void main() {
       final film = Film(Event((x['event'] as Map).cast()));
       final n = numbersOf(film, Game((x['game'] as Map).cast()), all), field = film.event.ball!.field.length;
       final from = 116 + n[48].round() + 3 * field;
-      expect(n.length, x['numbers'].length);
+      final int oldLength = x['numbers'].length;
+      expect(n.length, oldLength > from ? oldLength + field + 2 : oldLength);
       expect(n[43], closeTo(x['numbers'][43], 0.001));
       expect(n[12] == 0, n[107] == 1, reason: 'the covers lie only where no ball is bowled');
       for (var i = 74; i < 116; i++) {
         expect(n[i], closeTo(x['numbers'][i], 0.001), reason: 'number $i');
       }
-      for (var i = from; i < n.length; i++) {
+      for (var i = from; i < oldLength; i++) {
         expect(n[i], closeTo(x['numbers'][i], 0.001), reason: 'number $i');
       }
       if (n.length == from) continue;
-      expect(n.length, from + 2 + 24 * (field + 2));
+      final ball = film.event.ball!;
+      final ids = [ball.batter, ball.nonStriker, for (final f in ball.field) f['player']];
+      final roster = RegExp(r'^r[1-9][0-9]{0,6}$');
+      expect(oldLength, from + 2 + 24 * (field + 2));
+      expect(n.skip(oldLength).toList(), [for (final id in ids) roster.hasMatch('$id') ? double.parse('$id'.substring(1)) : 0]);
       told++;
     }
     expect(told, 1);

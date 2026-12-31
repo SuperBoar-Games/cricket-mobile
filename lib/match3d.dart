@@ -888,6 +888,8 @@ const _beards = ['none', 'stubble', 'moustache', 'goatee', 'short', 'full', 'lon
 const _complexions = ['young', 'grown', 'lined', 'freckled'];
 const _kinds = ['fast', 'fast-medium', 'off spin', 'leg spin', 'orthodox', 'wrist spin'];
 
+final _rosterId = RegExp(r'^r[1-9][0-9]{0,6}$');
+
 /// Who the players are, in the order of match3d/scene/app/who.hpp. Nothing when the server told nothing of either team: the
 /// library then has people of its own.
 List<double> _who(Ball b, Game game, Session session) {
@@ -932,10 +934,15 @@ List<double> _who(Ball b, Game game, Session session) {
   }
 
   double emblem(Side side) => emblems.keys.toList().indexOf(side.emblem ?? '').toDouble();
+  double rosterNumber(String? id) => id != null && _rosterId.hasMatch(id) ? double.parse(id.substring(1)) : 0;
   return [
     emblem(bats),
     emblem(fields),
     for (final id in [b.batter, b.nonStriker]) ...man(bats, id),
     for (final p in b.field) ...man(fields, p['player']),
+    // A separate tail keeps the legacy 24-number rows in place.
+    rosterNumber(b.batter),
+    rosterNumber(b.nonStriker),
+    for (final p in b.field) rosterNumber(p['player']),
   ];
 }
