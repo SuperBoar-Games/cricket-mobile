@@ -237,6 +237,32 @@ void main() {
     }
   }
 
+  testWidgets('wrapped next-match names keep standings and recent results aligned', (tester) async {
+    final m = _cup(teams: 2, played: 0);
+    final state = m['state'] as Json;
+    state['teams'][0]['name'] = 'Foxes';
+    final table = (state['table'] as List).cast<Json>();
+    table[0].addAll(<String, Object>{
+      'played': 6,
+      'points': 10,
+      'form': ['T', 'W', 'N', 'L', 'W', 'W'],
+    });
+    table[1].addAll(<String, Object>{
+      'played': 2,
+      'points': 2,
+      'form': ['W', 'L'],
+    });
+    await show(tester, m, size: const Size(390, 844));
+    final card = find.byType(NextMatch);
+    Finder within(Finder child) => find.descendant(of: card, matching: child);
+    expect(tester.getSize(within(find.text(_names[1]))).height, greaterThan(tester.getSize(within(find.text('Foxes'))).height));
+    expect(tester.getTopLeft(within(find.textContaining('1st, 10'))).dy, tester.getTopLeft(within(find.textContaining('2nd, 2'))).dy);
+    expect(tester.getTopLeft(within(find.text('Last 5'))).dy, tester.getTopLeft(within(find.text('Last 2'))).dy);
+    expect(within(find.text('T')), findsNothing);
+    expect(within(find.text('N')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('what can be tapped is large enough for a finger', (tester) async {
     final handle = tester.ensureSemantics();
     for (final m in [_cup(), _asked(), _cup(played: 0, dated: false)]) {

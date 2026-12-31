@@ -1281,8 +1281,8 @@ void main() {
       await to(find.textContaining('after 6 overs'));
       await to(find.text('Powerplay and Power Surge'));
       await to(find.text('Overs 1 to 2, 4'));
-      await to(find.text('Batting cost runs'));
-      await to(find.text('Bowling worked'));
+      await to(find.text('Batting · Weak'));
+      await to(find.text('Bowling · Strong'));
       await to(find.text('Over 1, 9.5 an over needed'));
       await to(find.text('Super Over, ${room.game.name(1)} by over'));
       await to(find.text('Batter against bowler'));

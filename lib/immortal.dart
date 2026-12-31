@@ -65,6 +65,7 @@ class ImmortalChoice extends StatelessWidget {
                 Give(FilledButton(onPressed: () => open<void>(context, ImmortalPage(mode)).ignore(), child: Text('Explore ${mode.label}'))),
               ]),
             ),
+          SizedBox(width: size.maxWidth, child: const _Hall()),
         ],
       );
     },
@@ -149,10 +150,10 @@ class _Hall extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Fetch(
     '/v1/gullyverse/immortals',
-    instead: (_, error) => SandPart('Hall of Immortals', [Text(error ?? 'Loading championship records…', style: sandText)]),
+    instead: (_, error) => SandPart('Hall of Fame', [Text(error ?? 'Loading championship records…', style: sandText)]),
     (context, answer, _) {
       final champions = (answer['champions'] as List).cast<Json>();
-      return SandPart('Hall of Immortals', [
+      return SandPart('Hall of Fame', [
         if (champions.isEmpty)
           const Text('The first franchise to win the Immortality Tournament will appear here.', style: sandText)
         else

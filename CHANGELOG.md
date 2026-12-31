@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- Show the Hall of Fame on the Immortal page, align recent form on match cards, and make saved shot directions, phase ratings and bowling analysis clearer.
+
 ## 0.0.16 (2026-12-30)
 
 - Improve form contrast and give Immortal its own page outside Glory.

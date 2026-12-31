@@ -161,7 +161,7 @@ class PlaceRow extends StatelessWidget {
       onTap: leads ? () => showSquad(context, room, s.team) : null,
       lead: Ranked(place, Shirt(team.jersey, null, size: 36), ink: own ? Shade.cream : ink ?? Shade.dark),
       mark: word == null ? null : Tag(word, color: own ? Shade.gold : Shade.dark2, ink: own ? Shade.dark : Shade.cream),
-      beside: whole && s.form.isNotEmpty ? LastResults(s.form.length > 5 ? s.form.sublist(s.form.length - 5) : s.form) : null,
+      beside: whole && s.form.isNotEmpty ? LastResults(s.form, labelInk: own ? Shade.cream : Shade.onSand) : null,
       about: whole ? '' : null,
     );
   }
@@ -205,20 +205,22 @@ class _MovesState extends State<_Moves> with SingleTickerProviderStateMixin {
 
 /// The last results, a letter each.
 class LastResults extends StatelessWidget {
-  const LastResults(this.form, {super.key});
+  const LastResults(this.form, {super.key, this.labelInk});
   final List<String> form;
+
+  /// The cup table and match preview label the most recent five results.
+  final Color? labelInk;
 
   static const _words = {'W': 'won', 'L': 'lost', 'T': 'tied', 'N': 'no result'};
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'Last matches: ${form.map((r) => _words[r]).join(', ')}',
-    excludeSemantics: true,
-    child: Row(
+  Widget build(BuildContext context) {
+    final recent = labelInk != null && form.length > 5 ? form.sublist(form.length - 5) : form;
+    final dots = Row(
       spacing: 3,
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final r in form)
+        for (final r in recent)
           DecoratedBox(
             decoration: BoxDecoration(
               color: switch (r) {
@@ -240,6 +242,19 @@ class LastResults extends StatelessWidget {
             ),
           ),
       ],
-    ),
-  );
+    );
+    return Semantics(
+      label: 'Last ${recent.length}: ${recent.map((r) => _words[r] ?? r).join(', ')}',
+      excludeSemantics: true,
+      child: labelInk == null
+          ? dots
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Last ${recent.length}', style: TextStyle(fontSize: 13, color: labelInk)),
+                dots,
+              ],
+            ),
+    );
+  }
 }
