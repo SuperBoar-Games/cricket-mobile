@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+## 0.0.18 (2026-12-31)
+
 - Follow Friendly auctions from other pages, spot computer bidders and review earlier bids, player attributes and T20 records in order, filter purchases, shortlist up to ten players with lot reminders, delegate bidding, and return to Friendly after cancelling a cup.
 
 ## 0.0.17 (2026-12-31)
