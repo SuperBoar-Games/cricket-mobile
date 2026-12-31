@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+## 0.0.19 (2026-12-31)
+
 - Hear short auction reactions to live bids, bidding wars, sales and breaks alongside the existing auctioneer.
 - Start auction commentary automatically when auction sound is allowed, with a mute control available throughout.
 
