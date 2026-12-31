@@ -37,6 +37,14 @@ import UniformTypeIdentifiers
             self?.auctionSay(text, after: call["after"] as? Bool == true)
           }
         case "stopAuctionSpeech": self?.auctionSpeech.stopSpeaking(at: .immediate)
+        case "auctionVoiceBusy": result(self?.auctionSpeech.isSpeaking ?? false); return
+        case "auctionReaction":
+          guard let self = self, !self.auctionSpeech.isSpeaking,
+                let args = call.arguments as? [String: Any], let text = args["text"] as? String,
+                !text.isEmpty, (AVSpeechSynthesisVoice(language: "en-IN") ?? AVSpeechSynthesisVoice(language: "en-US")) != nil
+          else { result(false); return }
+          self.auctionSay(text, after: true)
+          result(true); return
         case "load": (call.arguments as! [String]).forEach { self?.load($0, registrar) }
         case "sea": self?.moveSea(call.arguments as! Bool, registrar)
         case "awake": UIApplication.shared.isIdleTimerDisabled = call.arguments as! Bool
@@ -67,7 +75,7 @@ import UniformTypeIdentifiers
 
   private func playCommentary(_ name: String) -> Int? {
     stopCommentary()
-    guard name.range(of: #"^([a-z]+-[a-zA-Z]+-[a-f0-9]{16}\.m4a|Gullyverse_[A-Za-z0-9_]+\.mp3)$"#, options: .regularExpression) != nil,
+    guard name.range(of: #"^([a-z]+-[a-zA-Z]+-[a-f0-9]{16}\.m4a|Gullyverse_[A-Za-z0-9_]+\.mp3|A(?:00[1-9]|0[1-9][0-9]|100)\.wav)$"#, options: .regularExpression) != nil,
           let directory = voiceDirectory(),
           let player = try? AVAudioPlayer(contentsOf: directory.appendingPathComponent(name)) else { return nil }
     try? AVAudioSession.sharedInstance().setCategory(.ambient)

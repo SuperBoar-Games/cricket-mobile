@@ -85,6 +85,17 @@ class MainActivity : FlutterActivity() {
                 }
                 "auctionSpeech" -> auctionSay(call.argument<String>("text").orEmpty(), call.argument<Boolean>("after") == true)
                 "stopAuctionSpeech" -> stopAuctionSpeech()
+                "auctionVoiceBusy" -> {
+                    result.success(pendingAuctionCall != null || auctionSpeech?.isSpeaking == true)
+                    return@setMethodCallHandler
+                }
+                "auctionReaction" -> {
+                    val text = call.argument<String>("text").orEmpty()
+                    val free = auctionVoiceReady && pendingAuctionCall == null && auctionSpeech?.isSpeaking == false
+                    result.success(free && text.isNotBlank() &&
+                        auctionSpeech?.speak(text, TextToSpeech.QUEUE_ADD, null, "auction-reaction") == TextToSpeech.SUCCESS)
+                    return@setMethodCallHandler
+                }
                 "load" -> (call.arguments as List<*>).forEach { load(it as String) }
                 "sea" -> {
                     seaWanted = call.arguments as Boolean
@@ -126,7 +137,7 @@ class MainActivity : FlutterActivity() {
 
     private fun playCommentary(name: String): Int? {
         stopCommentary()
-        if (!name.matches(Regex("([a-z]+-[a-zA-Z]+-[a-f0-9]{16}\\.m4a|Gullyverse_[A-Za-z0-9_]+\\.mp3)"))) return null
+        if (!name.matches(Regex("([a-z]+-[a-zA-Z]+-[a-f0-9]{16}\\.m4a|Gullyverse_[A-Za-z0-9_]+\\.mp3|A(?:00[1-9]|0[1-9][0-9]|100)\\.wav)"))) return null
         val file = File(voiceDirectory, name)
         if (!file.isFile) return null
         val player = MediaPlayer()

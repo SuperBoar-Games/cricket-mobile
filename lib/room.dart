@@ -46,7 +46,7 @@ class Room extends ChangeNotifier implements Watcher, Rests {
     Json without(Json? j, Set<String> names) => {...?j}..removeWhere((name, _) => names.contains(name));
     final Json you = message['you'];
     return jsonEncode([
-      without(message['auction'], const {'price', 'leader', 'nextBid', 'endsAt', 'bids', 'passed'}),
+      without(message['auction'], const {'price', 'leader', 'nextBid', 'endsAt', 'bids', 'passed', 'commentaryIds'}),
       message['purses'],
       without(you, const {'actions', 'auction'}),
       without(you['actions'], const {'bid', 'pass', 'autoBid', 'extraTime'}),
