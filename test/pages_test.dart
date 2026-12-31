@@ -662,7 +662,7 @@ void main() {
 
     final send = find.descendant(of: find.byType(AuctionBar), matching: find.text('Nominate'));
     await tester.tap(send);
-    expect(api.asked.where((r) => r.$1 != 'GET /v1/cups/1/shortlist'), isEmpty);
+    expect(api.asked.where((r) => r.$1 != 'GET /v1/cups/1/shortlist' && r.$1 != 'GET /v1/auction-commentary'), isEmpty);
     await tester.tap(find.byType(Tick).hitTestable().first);
     await tester.pump(const Duration(milliseconds: 300));
     await part('Players');
@@ -700,7 +700,7 @@ void main() {
     await tester.pump();
     await tester.tap(button.last);
     await tester.pump();
-    final end = api.asked.where((r) => r.$1 != 'GET /v1/cups/1/shortlist').single;
+    final end = api.asked.where((r) => r.$1 != 'GET /v1/cups/1/shortlist' && r.$1 != 'GET /v1/auction-commentary').single;
     expect(end.$1, 'POST /v1/cups/1/auction/end');
     expect(end.$2, {'problemSeen': 5});
     room.receive(paused(7));

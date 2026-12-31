@@ -93,6 +93,29 @@ class VoiceCache {
     }
   }
 
+  static final _auctionFile = RegExp(r'^A(?:00[1-9]|0[1-9][0-9]|100)\.wav$');
+  final _auctionDownloads = <String, Future<void>>{};
+  Future<void> prepareAuction(String file) {
+    if (!_auctionFile.hasMatch(file)) return Future.error(const FormatException('Unknown auction recording'));
+    return _auctionDownloads.putIfAbsent(
+      file,
+      () => _ensure(file, '/v1/auction-commentary/audio/$file', hashed: false).whenComplete(() {
+        _auctionDownloads.remove(file);
+      }),
+    );
+  }
+
+  /// Check freshness after downloading, before any audio can start. A bid,
+  /// pause, new lot, countdown or navigation can invalidate an in-flight call.
+  Future<int?> playAuction(String file, bool Function() current) async {
+    if (!_auctionFile.hasMatch(file)) return null;
+    await prepareAuction(file);
+    if (!current()) return null;
+    final busy = await _phone.invokeMethod<bool>('auctionVoiceBusy');
+    if (busy == true || !current()) return null;
+    return _phone.invokeMethod<int>('playCommentary', file);
+  }
+
   void stop() {
     _generation++;
     _phone.invokeMethod<void>('stopCommentary').ignore();

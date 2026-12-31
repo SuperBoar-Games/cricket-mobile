@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'auction.dart';
+import 'auction_audio.dart';
 import 'auction_follow.dart' show canFollowAuction;
 import 'bid_bar.dart';
 import 'chat.dart';
@@ -242,7 +243,9 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => Told(_news, () => (_room.turn, _session.link.offline), (context) {
+  Widget build(BuildContext context) => AuctionAudio(_room, child: _contents());
+
+  Widget _contents() => Told(_news, () => (_room.turn, _session.link.offline), (context) {
     final room = _room;
     if (!room.loaded || !SessionScope.of(context).knows(room.cup)) {
       return ScenePage(

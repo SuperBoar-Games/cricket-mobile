@@ -101,7 +101,7 @@ class AuctionPage extends StatelessWidget {
       late: true,
       scene: (context, size) => _Evening(room, lot, small: size.height < 420),
       sand: [
-        AuctionAudio(room),
+        AuctionAudioButton(room),
         for (final (text, warn) in [
           if (lot.paused) ('The auction is paused. Nobody can bid.', true),
           if (lot.problem case final problem?) (problem, true),
