@@ -44,8 +44,10 @@ List<Task> tasksOf(BuildContext context, Room room, void Function(Part) go) {
         ),
     if (cup.status == 'trading' && you.can('finishTrading') && !(own?.doneBuying ?? true))
       (
-        title: 'Trade, or say that you have finished',
-        about: cup.tradingEndsAt == null ? null : 'Trading closes ${whenMid(context, cup.tradingEndsAt!)}',
+        title: cup.friendly ? 'Trade players' : 'Trade, or say that you have finished',
+        about: cup.tradingEndsAt == null
+            ? (cup.friendly ? 'Offer a player from your squad for one from another team.' : null)
+            : 'Trading closes ${whenMid(context, cup.tradingEndsAt!)}',
         icon: Icons.handshake_outlined,
         open: () => go(Part.trades),
       ),

@@ -83,6 +83,7 @@ class Session extends ChangeNotifier {
       }
       _phone.invokeMethod<void>('commentaryLevels', audioLevels).ignore();
       seen = j['seen'];
+      _shortlistNotices.addAll((j['shortlistNotices'] as Map?)?.cast<String, String>() ?? {});
       waiting = j['waiting'];
       invite = j['invite'];
       if (j['user'] == null) return;
@@ -132,10 +133,24 @@ class Session extends ChangeNotifier {
       'settings': settings,
       'audioLevels': audioLevels,
       'seen': seen,
+      'shortlistNotices': _shortlistNotices,
       'waiting': waiting,
       'invite': invite,
     }),
   );
+
+  final _shortlistNotices = <String, String>{};
+
+  /// A repeated stream update, reopened cup or app restart must not repeat the current lot's alert.
+  bool markShortlistedLot(int cup, int round, String player) {
+    final manager = user;
+    if (manager == null) return false;
+    final key = '${api.base}|${manager.id}|$cup', lot = '$round/$player';
+    if (_shortlistNotices[key] == lot) return false;
+    _shortlistNotices[key] = lot;
+    _save().ignore();
+    return true;
+  }
 
   /// From a tester's link: the account needs no approval. It is kept until the mail for a new account has been read.
   String? invite;

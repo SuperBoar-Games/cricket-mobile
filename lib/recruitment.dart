@@ -495,26 +495,38 @@ class ContestControls extends StatelessWidget {
   final bool inline;
 
   static bool any(Room room) =>
+      room.cup.friendly && (room.you.can('autoRecruit') || _offersCompletion(room)) ||
       room.cup.immortal &&
-      (room.you.can('autoRecruit') || room.you.can('completeConquest') || room.cup.ownerOnly && room.you.can('cancel'));
+          (room.you.can('autoRecruit') || room.you.can('completeConquest') || room.cup.ownerOnly && room.you.can('cancel'));
+
+  static bool _offersCompletion(Room room) =>
+      room.you.can('completeFriendly') || room.you.organiser && room.you.codeOf('completeFriendly') == 'auto_recruit_required';
 
   Future<void> _complete(BuildContext context) async {
     final sure = await confirm(
       context,
       title: 'Complete this auction?',
-      body:
-          'Keep your purchases and play the remaining lots immediately. Your buyer aims for a balanced squad around the regional '
-          'average, within your remaining purse.',
+      body: room.cup.friendly
+          ? 'Play the remaining lots now with the automatic buyers. Current purchases stand, then trading opens.'
+          : 'Keep your purchases and play the remaining lots immediately. Your buyer aims for a balanced squad around the regional '
+                'average, within your remaining purse.',
       yes: 'Complete auction',
       no: 'Keep bidding',
     );
-    if (sure) await room.act('endAuction', 'POST', 'auction/end', {'completeConquest': true});
+    if (sure) {
+      final action = room.cup.friendly ? 'completeFriendly' : 'completeConquest';
+      await room.act('endAuction', 'POST', 'auction/end', {action: true});
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     if (!any(room)) return const SizedBox();
-    final you = room.you, auto = you.can('autoRecruit'), complete = you.can('completeConquest'), on = you.autoRecruit;
+    final you = room.you,
+        friendly = room.cup.friendly,
+        auto = you.can('autoRecruit'),
+        complete = friendly ? you.can('completeFriendly') : you.can('completeConquest'),
+        on = you.autoRecruit;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -526,13 +538,18 @@ class ContestControls extends StatelessWidget {
             primary: false,
             inline: inline,
           ),
-        if (auto && !complete)
+        if (auto && (!complete || friendly))
           Text(
-            'Your buyer bids live for a balanced squad around the regional average.',
+            friendly
+                ? 'Your buyer bids for a balanced squad within your remaining budget.'
+                : 'Your buyer bids live for a balanced squad around the regional average.',
             style: sandText.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
-        if (complete) Go('Complete auction', () => _complete(context), primary: false, inline: inline),
-        if (room.cup.ownerOnly && you.can('cancel')) CancelContest(room, inline: inline),
+        if (complete || friendly && _offersCompletion(room))
+          Go('Complete auction', complete ? () => _complete(context) : null, primary: false, inline: inline),
+        if (friendly && !complete && _offersCompletion(room))
+          if (you.why('completeFriendly') case final reason?) Text(reason, style: sandText),
+        if (room.cup.immortal && room.cup.ownerOnly && you.can('cancel')) CancelContest(room, inline: inline),
       ],
     );
   }

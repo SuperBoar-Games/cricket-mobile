@@ -1,5 +1,5 @@
-/// Nothing on the page of the auction moves with a bid, nor with the next player: not the clock, the price, the earlier bids or
-/// the bar, for a manager and for who only watches.
+/// Bids keep the current lot still. Clocks, price and bid controls stay put between players, while bid history
+/// follows each player's applicable rating groups.
 library;
 
 import 'package:cricket/bid_bar.dart';
@@ -83,8 +83,8 @@ void main() {
     for (final watches in [false, true]) {
       testWidgets('nothing moves at $width with text x$text, ${watches ? 'watching' : 'with a team'}', (tester) async {
         tester.view
-          // High enough for all parts to be built.
-          ..physicalSize = Size(width, 2400) * 2
+          // High enough to include history after all player ratings at twice the text size.
+          ..physicalSize = Size(width, 4400) * 2
           ..devicePixelRatio = 2;
         tester.platformDispatcher.textScaleFactorTestValue = text;
         addTearDown(tester.view.reset);
@@ -98,7 +98,8 @@ void main() {
         );
         await tester.pump();
         final room = (s.link as DeadLink).watcher as Room;
-        Map<String, Rect>? first;
+        Map<String, Rect>? first, firstOnPlayer;
+        String? priorPlayer;
         for (final (i, (name, auction, me, results)) in steps.indexed) {
           room.receive(
             cupMessage(
@@ -119,8 +120,11 @@ void main() {
               key: key == title ? tester.getTopLeft(value) & Size(0, tester.getSize(value).height) : tester.getRect(value),
           };
           first ??= places;
+          if (priorPlayer != auction['player']) firstOnPlayer = places;
+          priorPlayer = auction['player'] as String;
           for (final part in parts.keys) {
-            expect(places[part], first[part], reason: '$part, $name');
+            final baseline = part == title || part == 'the earlier bids' ? firstOnPlayer! : first;
+            expect(places[part], baseline[part], reason: '$part, $name');
           }
           expect(find.text(watches ? 'Pass' : 'Watching'), findsNothing);
           if (watches) expect(find.descendant(of: parts['the bar']!, matching: find.byType(FilledButton)), findsNothing);

@@ -8,12 +8,14 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'auction.dart';
+import 'auction_follow.dart' show canFollowAuction;
 import 'bid_bar.dart';
 import 'chat.dart';
 import 'cup_matches.dart';
 import 'cup_teams.dart';
 import 'feel.dart';
 import 'frame.dart' show Frame;
+import 'friendly_shortlist.dart';
 import 'home.dart';
 import 'immortal.dart' show leaveContest;
 import 'inbox.dart';
@@ -106,11 +108,20 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
     _follow();
   }
 
-  /// An auction for a crown goes on in a bar under the other pages.
+  /// Keep a participating manager's auction available after leaving its page.
   void _follow() {
+    if (_room.gone) {
+      Frame.around(context)?.unfollow(widget.link);
+      return;
+    }
     if (!_room.loaded) return;
     _immortal = _room.cup.immortal;
-    if (_immortal && _room.cup.auction != null && _room.you.team != null) Frame.around(context)?.follow(widget.link);
+    final frame = Frame.around(context);
+    if (canFollowAuction(_room)) {
+      frame?.follow(widget.link);
+    } else {
+      frame?.unfollow(widget.link);
+    }
   }
 
   bool _immortal = false;
@@ -246,6 +257,11 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
     _learn();
     final cup = room.cup, you = room.you;
     final tabs = _sections(), parts = _parts;
+    final body = TabBarView(
+      key: ObjectKey(tabs),
+      controller: tabs,
+      children: [for (final p in parts) p == Part.chat ? _page(p) : Kept(key: ValueKey(p), _page(p))],
+    );
     final actions = [
       if (you.can('pause') || you.can('resume')) PauseButton(room),
       if (cup.status == 'open' && (you.code != null || !cup.private))
@@ -273,12 +289,7 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
             if (parts.length > 1) _Tabs(parts, tabs, room.chat, recruits: cup.recruitment != null),
           ],
         ),
-        body: TabBarView(
-          key: ObjectKey(tabs),
-          controller: tabs,
-          // The chat marks as read what it shows, so it goes when it is out of sight. It keeps its draft itself.
-          children: [for (final p in parts) p == Part.chat ? _page(p) : Kept(key: ValueKey(p), _page(p))],
-        ),
+        body: cup.friendly && cup.auction != null && you.team != null ? FriendlyLotReminder(room, () => _go(Part.auction), body) : body,
       ),
     );
   });

@@ -914,10 +914,13 @@ void main() {
     });
   }
 
-  test('keeping is named only for who keeps', () {
-    List<String> names(bool keeps) => [for (final (name, _) in mindRatings(pool['p1']!, keeps: keeps)) name];
-    expect(names(true), contains('Keeping'));
-    expect(names(false), ['Catching', 'Ground', 'Composure', 'Leadership']);
+  test('fielding includes keeping only for keepers, and personality shows composure and leadership', () {
+    expect(fieldingRatings(pool['p1']!).map((r) => r.$1), ['Catching', 'Ground']);
+    expect(fieldingRatings(pool['p2']!).map((r) => r.$1), contains('Keeping'));
+    final secondary = player('part-time', role: 'Batter');
+    secondary['details']['fielding']['keeping'] = 48;
+    expect(fieldingRatings(Player(secondary)), contains(('Keeping', 48)));
+    expect(personalityRatings(pool['p1']!), [('Composure', 80), ('Leadership', 60)]);
   });
 
   test('players are in the order of what they are compared by, and those without it come last', () {

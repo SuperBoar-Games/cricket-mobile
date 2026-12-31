@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'career.dart';
 import 'compare.dart';
+import 'friendly_shortlist.dart';
 import 'game.dart' show lastName;
 import 'models.dart';
 import 'motion.dart';
@@ -40,13 +41,41 @@ List<Rated> bowlRatings(Player p) => [
     (label, p.bowl![key] ?? 0),
 ];
 
-List<Rated> mindRatings(Player p, {required bool keeps}) => [
+List<Rated> fieldingRatings(Player p, {bool? includeKeeping}) => [
   ('Catching', p.details['fielding']['catching']),
   ('Ground', p.details['fielding']['ground']),
-  if (keeps) ('Keeping', p.details['fielding']['keeping']),
-  ('Composure', p.details['composure']),
-  ('Leadership', p.details['leadership']),
+  if (includeKeeping ?? (p.role == 'Keeper' || p.details['fielding']['keeping'] > 0)) ('Keeping', p.details['fielding']['keeping']),
 ];
+
+List<Rated> personalityRatings(Player p) => [('Composure', p.details['composure']), ('Leadership', p.details['leadership'])];
+
+/// Rating groups shared by the live lot and the full player profile.
+List<Widget> playerRatingGroups(Player p, {Player? average, Widget? averageKey}) {
+  final batsFirst = p.role != 'Bowler', fielding = fieldingRatings(p);
+  final batting = Ratings(
+    'Batting ratings',
+    batRatings(p),
+    average: average == null ? null : batRatings(average),
+    aside: batsFirst ? averageKey : null,
+  );
+  final bowling = p.bowl == null
+      ? const Text('No bowling ratings recorded.')
+      : Ratings(
+          p.spins ? 'Spin bowling ratings' : 'Pace bowling ratings',
+          bowlRatings(p),
+          average: average?.bowl == null ? null : bowlRatings(average!),
+          aside: batsFirst ? null : averageKey,
+        );
+  return [
+    if (batsFirst) ...[batting, bowling] else ...[bowling, batting],
+    Ratings(
+      'Fielding ratings',
+      fielding,
+      average: average == null ? null : fieldingRatings(average, includeKeeping: fielding.any((r) => r.$1 == 'Keeping')),
+    ),
+    Ratings('Personality', personalityRatings(p), average: average == null ? null : personalityRatings(average)),
+  ];
+}
 
 /// Ratings from 0 to 100, three in a row, each with its bar and, where it is known, a mark at the average.
 class Ratings extends StatelessWidget {
@@ -271,10 +300,9 @@ class _PlayerSheet extends StatelessWidget {
 
   Widget _sheet(BuildContext context, Json? here) {
     final p = player, career = p.career;
-    final Json? bat = career?['batting'], bowl = career?['bowling'], average = here?['average'];
+    final Json? average = here?['average'];
     final num? india = p.details['conditions']?['indianConditionsAdaptability'];
     String one(Object? n) => (n as num).toStringAsFixed(1);
-    final keeps = p.role == 'Keeper' || p.details['fielding']['keeping'] > 0;
     // An average has the fields of a player's own ratings, but not how such a player bowls.
     final usual = average == null
         ? null
@@ -285,39 +313,6 @@ class _PlayerSheet extends StatelessWidget {
             },
           });
     final key = usual == null ? null : _Key('Average of all ${Player.kinds[p.kind].toLowerCase()}');
-    final batsFirst = p.role != 'Bowler';
-    final batting = [
-      Ratings('Batting ratings', batRatings(p), average: usual == null ? null : batRatings(usual), aside: batsFirst ? key : null),
-    ];
-    final bowling = [
-      if (p.bowl != null)
-        Ratings(
-          p.spins ? 'Spin bowling ratings' : 'Pace bowling ratings',
-          bowlRatings(p),
-          average: usual?.bowl == null ? null : bowlRatings(usual!),
-          aside: batsFirst ? null : key,
-        ),
-    ];
-    final facts = [
-      if (bat != null && bat['innings'] > 0)
-        _Career('T20 batting', [
-          ('Innings', '${bat['innings']}'),
-          ('Runs', '${bat['runs']}'),
-          ('Average', one(bat['average'])),
-          ('Strike rate', one(bat['strikeRate'])),
-          ('Highest', '${bat['best']}'),
-          ('50s / 100s', '${bat['fifties']} / ${bat['hundreds']}'),
-        ]),
-      if (bowl != null && bowl['wickets'] > 0)
-        _Career('T20 bowling', [
-          ('Overs', '${bowl['overs']}'),
-          ('Wickets', '${bowl['wickets']}'),
-          ('Economy', one(bowl['economy'])),
-          ('Average', one(bowl['average'])),
-          ('Strike rate', one(bowl['strikeRate'])),
-          ('Best', '${bowl['best']}'),
-        ]),
-    ];
     final parts = <Widget>[
       _Hero(p, here),
       Facts(
@@ -330,14 +325,8 @@ class _PlayerSheet extends StatelessWidget {
         color: Shade.dark2,
       ),
       _Form(p),
-      if (batsFirst) ...[...batting, ...bowling] else ...[...bowling, ...batting],
-      Ratings(
-        'Fielding and mind',
-        mindRatings(p, keeps: keeps),
-        average: usual == null ? null : mindRatings(usual, keeps: keeps),
-      ),
-      if (batsFirst) ...facts else ...facts.reversed,
-      if (facts.isEmpty) const Text('No T20 record yet.', style: small),
+      ...playerRatingGroups(p, average: usual, averageKey: key),
+      ...playerCareerRecords(p),
       Give(FilledButton(style: second, onPressed: () => open<void>(context, CareerPage(p)), child: const Text('Matches in this game'))),
     ];
     return ListView.separated(
@@ -349,6 +338,40 @@ class _PlayerSheet extends StatelessWidget {
   }
 }
 
+String playerStyle(Player p) => [
+  p.leftHanded ? 'Left-hand bat' : 'Right-hand bat',
+  if (p.plays.isNotEmpty) p.plays.toLowerCase(),
+  if (p.bowl != null) '${p.bowl!['leftArm'] ? 'left' : 'right'}-arm ${p.bowl!['type']}',
+  if (p.phase.isNotEmpty) 'best in the ${p.phase.toLowerCase()}',
+].join(', ');
+
+List<Widget> playerCareerRecords(Player p) {
+  final Json? bat = p.career?['batting'], bowl = p.career?['bowling'];
+  String one(num n) => n.toStringAsFixed(1);
+  final facts = [
+    if (bat != null && bat['innings'] > 0)
+      _Career('T20 batting', [
+        ('Innings', '${bat['innings']}'),
+        ('Runs', '${bat['runs']}'),
+        ('Average', one(bat['average'])),
+        ('Strike rate', one(bat['strikeRate'])),
+        ('Highest', '${bat['best']}'),
+        ('50s / 100s', '${bat['fifties']} / ${bat['hundreds']}'),
+      ]),
+    if (bowl != null && bowl['wickets'] > 0)
+      _Career('T20 bowling', [
+        ('Overs', '${bowl['overs']}'),
+        ('Wickets', '${bowl['wickets']}'),
+        ('Economy', one(bowl['economy'])),
+        ('Average', one(bowl['average'])),
+        ('Strike rate', one(bowl['strikeRate'])),
+        ('Best', '${bowl['best']}'),
+      ]),
+  ];
+  if (facts.isEmpty) return [const Text('No T20 record yet.', style: small)];
+  return p.role == 'Bowler' ? facts.reversed.toList() : facts;
+}
+
 /// The player's shirt from behind, and beside it who wears it.
 class _Hero extends StatelessWidget {
   const _Hero(this.player, this.career);
@@ -358,12 +381,6 @@ class _Hero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = player, large = largeText(context);
-    final plays = [
-      p.leftHanded ? 'Left-hand bat' : 'Right-hand bat',
-      if (p.plays.isNotEmpty) p.plays.toLowerCase(),
-      if (p.bowl != null) '${p.bowl!['leftArm'] ? 'left' : 'right'}-arm ${p.bowl!['type']}',
-      if (p.phase.isNotEmpty) 'best in the ${p.phase.toLowerCase()}',
-    ].join(', ');
     final person = [
       if (p.details['height'] case final num tall) '${tall.round()} cm tall',
       if (p.details['birthday'] case [final int month, final int day])
@@ -375,7 +392,7 @@ class _Hero extends StatelessWidget {
     ];
     final about = [
       Text('${p.capped ? 'Capped' : 'Uncapped'}${p.overseas ? ', overseas' : ''}', style: small.copyWith(color: Shade.cream)),
-      Text(plays, style: small),
+      Text(playerStyle(p), style: small),
       if (person.isNotEmpty) Text(person, style: small),
     ];
     Widget words(List<Widget> lines) => Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: lines);
@@ -473,7 +490,7 @@ class _Career extends StatelessWidget {
     spacing: 8,
     children: [
       Text(title, style: small.copyWith(fontWeight: FontWeight.w600)),
-      Facts(rows, color: Shade.dark2),
+      Facts(rows),
     ],
   );
 }
@@ -527,14 +544,22 @@ class PlayerRow extends StatelessWidget {
     this.last = false,
   });
 
-  PlayerRow.price(this.player, int? price, {super.key, this.about, this.lines = 1, this.tags = const [], this.after = const [], this.onTap})
-    : columns = priced,
-      cells = [price == null ? '' : shortMoney(price)],
-      main = null,
-      lead = null,
-      disc = true,
-      more = null,
-      last = false;
+  PlayerRow.price(
+    this.player,
+    int? price, {
+    super.key,
+    this.about,
+    this.lines = 1,
+    this.tags = const [],
+    this.more,
+    this.after = const [],
+    this.onTap,
+  }) : columns = priced,
+       cells = [price == null ? '' : shortMoney(price)],
+       main = null,
+       lead = null,
+       disc = true,
+       last = false;
 
   final Player player;
   final Columns columns;
@@ -586,6 +611,70 @@ class PlayerRow extends StatelessWidget {
   );
 }
 
+/// Scouting information applies to the manager's chosen home pitch.
+class AuctionScout extends StatelessWidget {
+  const AuctionScout(this.player, this.pitch, {super.key, this.featured = false});
+  final Player player;
+  final String? pitch;
+  final bool featured;
+
+  @override
+  Widget build(BuildContext context) {
+    final form = player.details['form'], ica = player.details['conditions']?['indianConditionsAdaptability'];
+    final metrics = [
+      if (form is num) _ScoutRating('Form', form, featured: featured),
+      if (player.overseas && ica is num)
+        _ScoutRating(featured ? 'India adaptability (ICA)' : 'ICA', ica, featured: featured, explanation: 'Indian Conditions Adaptability'),
+    ];
+    final fits = player.suitsPitch(pitch) ? const Tag('Suits your pitch', color: Color(0xff14532d)) : null;
+    if (!featured) return Wrap(spacing: 12, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [...metrics, ?fits]);
+    return LayoutBuilder(
+      builder: (context, box) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          if (metrics.isNotEmpty)
+            Grid(
+              columns: metrics.length > 1 && box.maxWidth >= MediaQuery.textScalerOf(context).scale(155) + 75 ? 2 : 1,
+              children: metrics,
+            ),
+          ?fits,
+        ],
+      ),
+    );
+  }
+}
+
+class _ScoutRating extends StatelessWidget {
+  const _ScoutRating(this.label, this.value, {required this.featured, this.explanation});
+  final String label;
+  final num value;
+  final bool featured;
+  final String? explanation;
+
+  @override
+  Widget build(BuildContext context) {
+    final score = value.toStringAsFixed(1);
+    final caption = sandText.copyWith(fontSize: featured ? 13 : 12);
+    final points = TextSpan(
+      text: score,
+      style: featured ? big(23, color: Shade.dark) : figures.copyWith(color: Shade.dark),
+    );
+    final metric = Text.rich(
+      TextSpan(
+        style: caption,
+        children: [
+          TextSpan(text: featured ? '$label\n' : '$label '),
+          points,
+          const TextSpan(text: '/10'),
+        ],
+      ),
+      semanticsLabel: '${explanation ?? label}, $score out of 10',
+    );
+    return explanation == null ? metric : Tooltip(message: explanation!, excludeFromSemantics: true, child: metric);
+  }
+}
+
 /// [rows] under their [names], without the empty groups.
 List<(String, List<T>)> groupsOf<T extends Object>(List<T> rows, List<String> names, int Function(T) groupOf) => [
   for (final (i, name) in names.indexed)
@@ -594,8 +683,9 @@ List<(String, List<T>)> groupsOf<T extends Object>(List<T> rows, List<String> na
 
 /// How many of each kind there are, with their icons.
 class RoleCounts extends StatelessWidget {
-  const RoleCounts(this.players, {super.key});
+  const RoleCounts(this.players, {super.key, this.overseasLimit});
   final List<Player> players;
+  final int? overseasLimit;
 
   static const _names = ['Batters', 'Keepers', 'All-round', 'Fast', 'Spin'];
 
@@ -603,9 +693,13 @@ class RoleCounts extends StatelessWidget {
   Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
     maxScaleFactor: 1.6,
     child: Grid(
-      columns: largeText(context) ? 3 : _names.length,
+      columns: largeText(context)
+          ? 2
+          : overseasLimit != null
+          ? 3
+          : _names.length,
       children: [
-        for (final (kind, name) in _names.indexed)
+        for (final (kind, name) in (overseasLimit == null ? _names : ['Batters', 'Keepers', 'All-rounders', 'Bowlers', 'Overseas']).indexed)
           MergeSemantics(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -617,8 +711,16 @@ class RoleCounts extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     spacing: 6,
                     children: [
-                      RoleDisc(kind, size: 36),
-                      Text('${players.where((p) => p.kind == kind).length}', style: big(25)),
+                      if (kind == 4 && overseasLimit != null)
+                        const Icon(Icons.flight, semanticLabel: 'Overseas')
+                      else
+                        RoleDisc(kind, size: 36),
+                      Text(
+                        kind == 4 && overseasLimit != null
+                            ? '${players.where((p) => p.overseas).length}/$overseasLimit'
+                            : '${players.where((p) => kind == 3 && overseasLimit != null ? p.kind >= 3 : p.kind == kind).length}',
+                        style: big(25),
+                      ),
                     ],
                   ),
                   Text(name, softWrap: false, style: sandText.copyWith(fontSize: 13)),
@@ -644,12 +746,21 @@ class PlayersPage extends StatefulWidget {
 }
 
 class _PlayersPageState extends State<PlayersPage> with SingleTickerProviderStateMixin {
-  late final _tabs = TabController(length: _List.values.length, vsync: this)..addListener(() => setState(() {}));
+  late final _tabs = TabController(length: _List.values.length, vsync: this)..addListener(() => setState(() => _savedOnly = false));
   _List get _shown => _List.values[_tabs.index];
   final _finder = Finder('Price');
+  bool _savedOnly = false;
+  void _changed() => setState(() {});
+
+  @override
+  void initState() {
+    super.initState();
+    widget.room.shortlist.addListener(_changed);
+  }
 
   @override
   void dispose() {
+    widget.room.shortlist.removeListener(_changed);
     _tabs.dispose();
     super.dispose();
   }
@@ -662,18 +773,23 @@ class _PlayersPageState extends State<PlayersPage> with SingleTickerProviderStat
         if (r.team != null) r.player: r,
     };
     final counts = {_List.coming: lot?.coming.length ?? 0, _List.sold: results.length, _List.unsold: lot?.unsold.length ?? 0};
-    final ids = switch (_shown) {
-      _List.coming => lot?.coming ?? const <String>[],
-      _List.sold => results.keys,
-      _List.unsold => lot?.unsold ?? const <String>[],
-    };
-    final sold = _shown == _List.sold;
+    final watch = cup.friendly && widget.room.you.team != null && lot != null, saved = widget.room.shortlist.value;
+    final showingSaved = watch && _savedOnly;
+    final allowBookmarks = watch && (showingSaved || _shown == _List.coming || lot.phase == 'nominating');
+    final Iterable<String> ids = showingSaved
+        ? (saved ?? <String>{})
+        : switch (_shown) {
+            _List.coming => lot?.coming ?? const <String>[],
+            _List.sold => results.keys,
+            _List.unsold => lot?.unsold ?? const <String>[],
+          };
+    final sold = !showingSaved && _shown == _List.sold;
     int price(Player p) => results[p.id]?.price ?? p.basePrice;
     final players = [
       for (final id in ids)
         if (session.players[id] case final p? when _finder.fits(p)) p,
     ]..sort((a, b) => sold && _finder.by == 'Price' && price(a) != price(b) ? price(b) - price(a) : _finder.order(a, b));
-    final bySet = _shown == _List.coming && lot?.round == 0;
+    final bySet = !showingSaved && _shown == _List.coming && lot?.round == 0;
     final groups = bySet ? groupsOf(players, session.sets, (p) => p.set) : groupsOf(players, Player.kinds, (p) => p.kind);
     return OpenSky(
       child: Pull(
@@ -708,11 +824,32 @@ class _PlayersPageState extends State<PlayersPage> with SingleTickerProviderStat
                   children: [
                     const SizedBox(height: 14),
                     FinderBar(_finder, () => setState(() {})),
+                    if (watch)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: saved == null
+                              ? TextButton.icon(
+                                  onPressed: () => attempt(context, widget.room.loadShortlist),
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Load shortlist'),
+                                )
+                              : FilterChip(
+                                  selected: _savedOnly,
+                                  avatar: const Icon(Icons.bookmark_outline, size: 18),
+                                  label: Text('Shortlist ${widget.room.activeShortlist.length}/$auctionShortlistLimit'),
+                                  onSelected: (on) => setState(() => _savedOnly = on),
+                                ),
+                        ),
+                      ),
                     Expanded(
                       child: groups.isEmpty
                           ? EmptyList(
                               Nothing(
-                                counts[_shown]! > 0
+                                showingSaved && (saved?.isEmpty ?? true)
+                                    ? 'Your shortlist is empty'
+                                    : showingSaved || counts[_shown]! > 0
                                     ? 'No player fits'
                                     : switch (_shown) {
                                         _List.coming => 'Nobody is left to come',
@@ -735,11 +872,28 @@ class _PlayersPageState extends State<PlayersPage> with SingleTickerProviderStat
                                       about: cup.team(results[group[i].id]!.team)?.name,
                                     ),
                                   )
-                                else if (figuresFor(group.map((p) => p.kind), _finder.by) case final names)
+                                else if (figuresFor(
+                                      group.map((p) => p.kind),
+                                      _finder.by,
+                                    ).where((name) => !cup.friendly || name != 'Form').toList()
+                                    case final names)
                                   (
-                                    FigureHead(name, columnsOf(names), count: group.length, size: 20, above: 12),
+                                    FigureHead(
+                                      name,
+                                      columnsOf(names),
+                                      count: group.length,
+                                      size: 20,
+                                      above: 12,
+                                      after: allowBookmarks ? 48 : 0,
+                                    ),
                                     group.length,
-                                    (i) => compared(group[i], names, _finder.by),
+                                    (i) => compared(
+                                      group[i],
+                                      names,
+                                      _finder.by,
+                                      more: cup.friendly ? AuctionScout(group[i], widget.room.own?.pitch) : null,
+                                      after: [if (allowBookmarks) ShortlistButton(widget.room, group[i])],
+                                    ),
                                   ),
                             ]),
                     ),

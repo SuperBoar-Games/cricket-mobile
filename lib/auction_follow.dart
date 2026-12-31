@@ -1,4 +1,4 @@
-/// The auctions of regional contests that go on while other pages are open: how they stand, and the way back.
+/// The Friendly and regional auctions that a manager can follow while other pages are open.
 library;
 
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +12,13 @@ import 'scene.dart';
 import 'session.dart';
 import 'theme.dart';
 import 'widgets.dart';
+
+bool canFollowAuction(Room room) =>
+    room.loaded &&
+    (room.cup.friendly || room.cup.immortal) &&
+    room.cup.status == 'auction' &&
+    room.cup.auction != null &&
+    room.you.team != null;
 
 class FollowedAuctions extends StatefulWidget {
   const FollowedAuctions(this.links, {super.key, required this.pages, required this.within, required this.back, required this.close});
@@ -33,10 +40,23 @@ class FollowedAuctions extends StatefulWidget {
 class _FollowedAuctionsState extends State<FollowedAuctions> {
   late final Session _session = context.session;
   final _rooms = <int, (CupLink, Room)>{};
+  int? _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncRooms();
+  }
 
   @override
   void didUpdateWidget(FollowedAuctions old) {
     super.didUpdateWidget(old);
+    _syncRooms();
+  }
+
+  void _syncRooms() {
+    final user = _session.user;
+    if (user == null) return;
     final wanted = {for (final link in widget.links) link.id};
     for (final id in [..._rooms.keys]) {
       if (!wanted.contains(id)) _leave(id);
@@ -44,7 +64,7 @@ class _FollowedAuctionsState extends State<FollowedAuctions> {
     for (final link in widget.links) {
       if (_rooms.containsKey(link.id)) continue;
       final CupLink(:id, :code) = link;
-      final room = _session.cups.enter('$id ${code ?? ''}', () => Room(_session.api, _session.link, id, code: code, me: _session.user!.id))
+      final room = _session.cups.enter('$id ${code ?? ''}', () => Room(_session.api, _session.link, id, code: code, me: user.id))
         ..addListener(_look);
       _rooms[id] = (link, room);
     }
@@ -56,13 +76,11 @@ class _FollowedAuctionsState extends State<FollowedAuctions> {
     _session.cups.leave(room);
   }
 
-  static bool _runs(Room room) => room.loaded && room.cup.auction != null && room.you.team != null;
-
   /// The one that is over is not followed any more.
   void _look() {
     if (!mounted) return;
     for (final (link, room) in [..._rooms.values]) {
-      if (room.gone || room.loaded && !_runs(room)) widget.close(link);
+      if (room.gone || room.loaded && !canFollowAuction(room)) widget.close(link);
     }
     setState(() {});
   }
@@ -76,26 +94,24 @@ class _FollowedAuctionsState extends State<FollowedAuctions> {
   @override
   Widget build(BuildContext context) {
     // The keyboard has its place, as with the bar of a match.
-    final shown = MediaQuery.viewInsetsOf(context).bottom > 0
+    final shown = SessionScope.of(context).user == null || MediaQuery.viewInsetsOf(context).bottom > 0
         ? const <(CupLink, Room)>[]
         : [
             for (final entry in _rooms.values)
-              if (_runs(entry.$2)) entry,
+              if (canFollowAuction(entry.$2)) entry,
           ];
+    final current = shown.where((entry) => entry.$1.id == _selected).firstOrNull ?? shown.lastOrNull;
     return Column(
       children: [
         Expanded(
           child: MediaQuery.removePadding(context: context, removeBottom: shown.isNotEmpty, child: widget.pages),
         ),
-        if (shown.isNotEmpty)
+        if (current != null)
           Material(
             color: Shade.dark,
             child: SafeArea(
               top: false,
-              child: MediaQuery.withClampedTextScaling(
-                maxScaleFactor: 1.3,
-                child: Column(mainAxisSize: MainAxisSize.min, children: [for (final (link, room) in shown) _bar(link, room)]),
-              ),
+              child: MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: _bar(current.$1, current.$2, shown)),
             ),
           ),
       ],
@@ -111,13 +127,22 @@ class _FollowedAuctionsState extends State<FollowedAuctions> {
     };
   }
 
-  Widget _bar(CupLink link, Room room) {
+  Widget _bar(CupLink link, Room room, List<(CupLink, Room)> shown) {
     final lot = room.cup.auction!;
+    final narrow = MediaQuery.sizeOf(context).width < (shown.length > 1 ? 460 : 350) || MediaQuery.textScalerOf(context).scale(14) > 17;
     Widget line(String text, TextStyle style) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
       child: Row(
         children: [
+          if (shown.length > 1)
+            PopupMenuButton<int>(
+              tooltip: 'Choose auction',
+              icon: const Icon(Icons.swap_vert, color: Shade.cream),
+              initialValue: link.id,
+              onSelected: (id) => setState(() => _selected = id),
+              itemBuilder: (_) => [for (final (other, tracked) in shown) PopupMenuItem(value: other.id, child: Text(tracked.cup.name))],
+            ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -131,11 +156,19 @@ class _FollowedAuctionsState extends State<FollowedAuctions> {
           const SizedBox(width: 8),
           if (!lot.paused) Countdown.lot(lot, link: room.link, size: 44, face: Face.disc),
           const SizedBox(width: 8),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Shade.gold, foregroundColor: Shade.dark),
-            onPressed: () => widget.back(link),
-            child: const Text('Back to auction'),
-          ),
+          if (narrow)
+            IconButton.filled(
+              tooltip: 'Back to auction',
+              style: IconButton.styleFrom(backgroundColor: Shade.gold, foregroundColor: Shade.dark),
+              onPressed: () => widget.back(link),
+              icon: const Icon(Icons.arrow_forward),
+            )
+          else
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Shade.gold, foregroundColor: Shade.dark),
+              onPressed: () => widget.back(link),
+              child: const Text('Back to auction'),
+            ),
           if (ContestControls.any(room))
             IconButton(
               tooltip: 'Auction controls',

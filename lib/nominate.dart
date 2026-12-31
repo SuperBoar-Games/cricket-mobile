@@ -4,6 +4,7 @@ library;
 import 'package:material_ui/material_ui.dart';
 
 import 'models.dart';
+import 'friendly_shortlist.dart';
 import 'players.dart';
 import 'room.dart';
 import 'scene.dart';
@@ -12,8 +13,9 @@ import 'theme.dart';
 import 'widgets.dart';
 
 class Nominate extends StatelessWidget {
-  const Nominate(this.room, {super.key});
+  const Nominate(this.room, {super.key, this.before = const []});
   final Room room;
+  final List<Widget> before;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(valueListenable: room.nominees, builder: (context, _, _) => _list(context));
@@ -29,7 +31,9 @@ class Nominate extends StatelessWidget {
       return PlayerRow.price(
         p,
         p.basePrice,
+        more: room.cup.friendly ? AuctionScout(p, room.own?.pitch) : null,
         after: [
+          if (room.cup.friendly && room.you.team != null) ShortlistButton(room, p),
           Tick(
             on,
             on || !full ? () => room.nominees.value = (lot.round, on ? chosen.difference({p.id}) : {...chosen, p.id}) : null,
@@ -47,6 +51,7 @@ class Nominate extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 4,
           children: [
+            ...before,
             Text('Nominate unsold players', style: big(27)),
             Text('$least to $most of them, offered again at their starting price.', style: sandText),
             if (lot.problem != null) Notice(lot.problem!, warn: true),
@@ -55,7 +60,11 @@ class Nominate extends StatelessWidget {
       ),
       [
         for (final (name, group) in groupsOf(players, Player.kinds, (p) => p.kind))
-          (FigureHead(name, priced, count: group.length, after: 48), group.length, (i) => row(group[i])),
+          (
+            FigureHead(name, priced, count: group.length, after: room.cup.friendly && room.you.team != null ? 96 : 48),
+            group.length,
+            (i) => row(group[i]),
+          ),
       ],
     );
   }

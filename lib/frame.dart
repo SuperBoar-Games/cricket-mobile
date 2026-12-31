@@ -119,7 +119,7 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
   /// The one that the bar leads back to: not while its page is there, and not on the home page, which tells of it itself.
   final _left = ValueNotifier<MatchPage?>(null);
 
-  /// The auctions of regional contests this person bids in, and those of them whose page is not there.
+  /// This manager's followed auctions and the subset without an open cup page.
   final _followed = <CupLink>[];
   final _away = ValueNotifier<List<CupLink>>(const []);
 
@@ -129,7 +129,8 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
     _turned();
   }
 
-  void _unfollow(CupLink link) {
+  void unfollow(CupLink link) {
+    if (!_followed.any((l) => l.id == link.id)) return;
     _followed.removeWhere((l) => l.id == link.id);
     _turned();
   }
@@ -395,7 +396,7 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
                                     pages: pages!,
                                     within: () => _way.currentContext,
                                     back: (link) => lay(CupPage(link)),
-                                    close: _unfollow,
+                                    close: unfollow,
                                   ),
                                 ),
                                 back: () => lay(left!),
