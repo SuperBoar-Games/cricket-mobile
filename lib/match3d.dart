@@ -729,7 +729,13 @@ Float32List numbersOf(Film film, Game live, Session session, [int ended = 0, int
     ];
   }
 
-  final broke = b.out?['brokenAt'], aim = broke ?? (b.boundary > 0 ? null : fielding['missedRunOutAt']);
+  final broke = b.out?['brokenAt'], kickedAt = fielding['kickedAt'];
+  final kicked =
+      fielding['kicked'] == true &&
+      fielding['kickFollowedByThrow'] != true &&
+      kickedAt?['end'] == 'striker' &&
+      (broke == null || broke['end'] == 'striker');
+  final aim = broke ?? (kicked ? kickedAt : null) ?? (b.boundary > 0 ? null : fielding['missedRunOutAt']);
   final wide = b.j['tracking']?['wide'], runs = number(b.j['bat']) + number(b.j['byes']) + number(b.j['legByes']) + max(0, b.wides - 1);
   final flight = b.flight;
   double t(String key) => switch (flight[key]) {
@@ -774,9 +780,9 @@ Float32List numbersOf(Film film, Game live, Session session, [int ended = 0, int
     field.length.toDouble(),
     ...slip('dropped'),
     ...slip('misfielded'),
-    aim == null ? 0.0 : (aim['end'] == 'striker' ? 1.0 : 2.0) + (broke == null ? 2 : 0),
+    aim == null ? 0.0 : (aim['end'] == 'striker' ? 1.0 : 2.0) + (broke != null || (kicked && fielding['direct'] == true) ? 0 : 2),
     number(aim?['seconds']),
-    flag(fielding['direct'] == true),
+    flag(fielding['direct'] == true) + 2 * flag(kicked),
     out != 'run out'
         ? 0.0
         : b.out?['batter'] == b.batter

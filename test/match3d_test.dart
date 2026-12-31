@@ -111,6 +111,37 @@ void main() {
     expect(balls, greaterThan(100));
   });
 
+  test('the renderer receives only kicks aimed at the striker wicket', () {
+    final d = jsonDecode(utf8.decode(gzip.decode(File('test/match3d.json.gz').readAsBytesSync()))) as Map;
+    final row = (d['balls'] as List).first as Map;
+    final event = (row['event'] as Map).cast<String, dynamic>();
+    final ball = (event['ball'] as Map).cast<String, dynamic>();
+    final game = Game((row['game'] as Map).cast());
+    final all = session(FakeApi());
+    List<double> render(String end, {bool followedByThrow = false}) => numbersOf(
+      Film(
+        Event({
+          ...event,
+          'ball': {
+            ...ball,
+            'dismissal': null,
+            'fielding': {
+              'kicked': true,
+              'kickFollowedByThrow': followedByThrow,
+              'direct': true,
+              'kickedAt': {'end': end, 'seconds': 2},
+            },
+          },
+        }),
+      ),
+      game,
+      all,
+    );
+    expect(render('striker').sublist(60, 63), [1, 2, 3]);
+    expect(render('striker', followedByThrow: true)[62], 1);
+    expect(render('bowler')[62], 1);
+  });
+
   test('a ball says who its players are, as the page does', () {
     // The page's test has the same file, with what the app made of it
     final d = jsonDecode(utf8.decode(gzip.decode(File('test/match3d.json.gz').readAsBytesSync()))) as Map;
