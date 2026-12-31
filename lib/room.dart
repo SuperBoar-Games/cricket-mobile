@@ -69,6 +69,50 @@ class Room extends ChangeNotifier implements Watcher, Rests {
 
   Team? get own => cup.team(you.team);
 
+  /// Private to the signed-in manager. The shortlist API returns no cup version.
+  final shortlist = ValueNotifier<Set<String>?>(null);
+  Set<String> _archivedShortlist = {};
+  Set<String> get activeShortlist {
+    if (!loaded || shortlist.value == null) return {};
+    final sold = {
+      ..._archivedShortlist,
+      for (final team in cup.teams)
+        for (final purchase in team.squad) purchase.player,
+    };
+    return shortlist.value!.difference(sold);
+  }
+
+  final shortlistBusy = ValueNotifier(false);
+  String get _shortlistPath => '/v1/cups/$id/shortlist';
+
+  Future<void> loadShortlist() async {
+    if (shortlistBusy.value || _gone) return;
+    shortlistBusy.value = true;
+    try {
+      final answer = await api.call('GET', _shortlistPath);
+      if (!_gone) {
+        _archivedShortlist = {
+          for (final row in answer['players'])
+            if (row['sold'] == true) row['player'] as String,
+        };
+        shortlist.value = {for (final row in answer['players']) row['player'] as String};
+      }
+    } finally {
+      if (!_gone) shortlistBusy.value = false;
+    }
+  }
+
+  Future<void> changeShortlist(String player, {required bool add}) async {
+    if (_gone || shortlistBusy.value || shortlist.value == null) return;
+    shortlistBusy.value = true;
+    try {
+      await api.call(add ? 'PUT' : 'DELETE', '$_shortlistPath/${Uri.encodeComponent(player)}', body: add ? {} : null);
+      if (!_gone) shortlist.value = add ? {...shortlist.value!, player} : ({...shortlist.value!}..remove(player));
+    } finally {
+      if (!_gone) shortlistBusy.value = false;
+    }
+  }
+
   @override
   Json get request => {
     'type': 'watch',
@@ -209,6 +253,8 @@ class Room extends ChangeNotifier implements Watcher, Rests {
   @override
   void dispose() {
     _gone = true;
+    shortlist.dispose();
+    shortlistBusy.dispose();
     link.unwatch(this);
     chat.dispose();
     news.dispose();

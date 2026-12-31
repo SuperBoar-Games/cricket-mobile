@@ -4,6 +4,7 @@ library;
 import 'package:material_ui/material_ui.dart';
 
 import 'cup.dart';
+import 'frame.dart';
 import 'immortal.dart' show leaveContest;
 import 'models.dart';
 import 'recruitment.dart' show regionOf;
@@ -136,7 +137,8 @@ class OrganisePage extends StatelessWidget {
   ];
 
   Widget _cancel(BuildContext context) => Go('Cancel the cup', () async {
-    final navigator = Navigator.of(context), region = regionOf(context, room.id);
+    final navigator = Navigator.of(context), frame = Frame.around(context), cup = room.cup;
+    final region = cup.immortal ? regionOf(context, room.id) : null;
     final mode = room.cup.ownerOnly ? Contest.conquest : Contest.dominion;
     final sure = await confirm(
       context,
@@ -148,7 +150,9 @@ class OrganisePage extends StatelessWidget {
     );
     if (!sure) return;
     await room.act('cancel', 'POST', 'cancel');
-    if (!room.cup.immortal) return navigator.popUntil((r) => r.isFirst);
+    if (cup.friendly && frame != null && frame.mounted) return frame.go(Place.friendly);
+    if (!navigator.mounted) return;
+    if (!cup.immortal) return navigator.popUntil((r) => r.isFirst);
     leaveContest(navigator, mode, region);
   }, danger: true);
 }

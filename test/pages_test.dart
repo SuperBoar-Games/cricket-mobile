@@ -486,6 +486,7 @@ void main() {
   testWidgets('the bid button sends the price that was on it when the finger came down', (tester) async {
     final api = FakeApi({
       'POST /v1/cups/1/auction/bids': (_) => {'version': 6},
+      'GET /v1/cups/1/shortlist': (_) => {'players': []},
     });
     final room = await cup(
       tester,
@@ -508,7 +509,9 @@ void main() {
     expect(find.bySemanticsLabel('Bid ₹2.2 Cr'), findsOneWidget);
     await finger.up();
     await tester.pump();
-    expect(api.asked.single.$2!['price'], 200);
+    final sent = api.asked.where((request) => !request.$1.startsWith('GET ')).single;
+    expect(sent.$1, 'POST /v1/cups/1/auction/bids');
+    expect(sent.$2!['price'], 200);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -639,6 +642,7 @@ void main() {
 
   testWidgets('who is nominated stays while other parts are shown, and the bar sends it', (tester) async {
     final api = FakeApi({
+      'GET /v1/cups/1/shortlist': (_) => {'players': []},
       'PUT /v1/cups/1/auction/nominations': (_) => {'version': 5},
     });
     await cup(
@@ -658,7 +662,7 @@ void main() {
 
     final send = find.descendant(of: find.byType(AuctionBar), matching: find.text('Nominate'));
     await tester.tap(send);
-    expect(api.asked, isEmpty);
+    expect(api.asked.where((r) => r.$1 != 'GET /v1/cups/1/shortlist'), isEmpty);
     await tester.tap(find.byType(Tick).hitTestable().first);
     await tester.pump(const Duration(milliseconds: 300));
     await part('Players');
@@ -673,6 +677,7 @@ void main() {
 
   testWidgets('short squads are accepted for the state that was seen, not for a newer one', (tester) async {
     final api = FakeApi({
+      'GET /v1/cups/1/shortlist': (_) => {'players': []},
       'POST /v1/cups/1/auction/end': (_) => {'version': 7},
     });
     Json paused(int version) => cupMessage(
@@ -695,7 +700,9 @@ void main() {
     await tester.pump();
     await tester.tap(button.last);
     await tester.pump();
-    expect(api.asked.single.$2, {'problemSeen': 5});
+    final end = api.asked.where((r) => r.$1 != 'GET /v1/cups/1/shortlist').single;
+    expect(end.$1, 'POST /v1/cups/1/auction/end');
+    expect(end.$2, {'problemSeen': 5});
     room.receive(paused(7));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());

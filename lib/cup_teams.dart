@@ -51,7 +51,7 @@ void showSquad(BuildContext context, Room room, int team, {bool flies = false}) 
 ).ignore();
 
 /// The players of [team] that are known, with what each cost.
-List<(Player, int)> _boughtBy(BuildContext context, Team team) {
+List<(Player, int)> boughtBy(BuildContext context, Team team) {
   final pool = context.session.players;
   return [
     for (final bought in team.squad)
@@ -332,7 +332,7 @@ class _Means extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final squad = [for (final (p, _) in _boughtBy(context, team)) p];
+    final squad = [for (final (p, _) in boughtBy(context, team)) p];
     final counts = [for (var k = 0; k < 5; k++) squad.where((p) => p.kind == k).length];
     final free = cup.status == 'auction' ? max(0, cup.minPlayers - team.players) : 0;
     final fill = own ? Shade.gold : Shade.dark, onFill = own ? Shade.dark : Shade.gold;
@@ -484,7 +484,7 @@ class _GlorySquadState extends State<_GlorySquad> {
       };
     }
 
-    final squad = _boughtBy(context, widget.team)..sort((a, b) => first(a).compareTo(first(b)));
+    final squad = boughtBy(context, widget.team)..sort((a, b) => first(a).compareTo(first(b)));
     final groups = <String, List<(Player, int)>>{};
     for (final (kind, rows) in groupsOf(squad, Player.kinds, (r) => r.$1.kind)) {
       for (final row in rows) {
@@ -549,7 +549,7 @@ class _TeamPageState extends State<_TeamPage> {
   @override
   Widget build(BuildContext context) {
     final cup = room.cup, grades = widget.grades;
-    final groups = groupsOf(_boughtBy(context, team), Player.kinds, (r) => r.$1.kind);
+    final groups = groupsOf(boughtBy(context, team), Player.kinds, (r) => r.$1.kind);
     final season = const {'league', 'playoffs', 'finished'}.contains(cup.status);
     final matches = [
       for (final f in cup.fixtures)
@@ -709,7 +709,7 @@ class _TeamPageState extends State<_TeamPage> {
     return Numbers([
       if (needs == null) ...[
         ('Players', '${team.players}'),
-        ('Can bowl', '${_boughtBy(context, team).where((b) => b.$1.bowl != null).length}'),
+        ('Can bowl', '${boughtBy(context, team).where((b) => b.$1.bowl != null).length}'),
       ],
       if (needs != null) ('Still to buy', places ?? 'None'),
       if (needs != null && needs['keepers'] > 0) ('Keepers needed', '${needs['keepers']}'),

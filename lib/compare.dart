@@ -52,8 +52,14 @@ List<String> figuresFor(Iterable<int> kinds, String by) {
 Columns columnsOf(List<String> names) => [for (final n in names) (n, n == 'Price' || n.length > 6 ? 58 : 46)];
 
 /// A player with [names], of which [by] counts most.
-PlayerRow compared(Player p, List<String> names, String by) =>
-    PlayerRow(p, columns: columnsOf(names), cells: [for (final n in names) measured(n, p)], main: names.indexOf(by));
+PlayerRow compared(Player p, List<String> names, String by, {Widget? more, List<Widget> after = const []}) => PlayerRow(
+  p,
+  columns: columnsOf(names),
+  cells: [for (final n in names) measured(n, p)],
+  main: names.indexOf(by),
+  more: more,
+  after: after,
+);
 
 /// What a list of players is narrowed to, and its order.
 class Finder {

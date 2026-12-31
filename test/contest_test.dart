@@ -315,6 +315,39 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a Friendly manager can leave, follow live bids and reopen the auction until it ends', (tester) async {
+    final session = await show(tester, FakeApi(), (_) => const Frame());
+    final frame = tester.state<FrameState>(find.byType(Frame))..lay(const CupPage(CupLink(1)));
+    Future<void> settleNavigation() async {
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await settleNavigation();
+    final room = (session.link as DeadLink).watcher as Room;
+    room.receive(cupMessage(auction: lot(price: 300), me: you()..remove('team')));
+    expect(canFollowAuction(room), isFalse);
+    room.receive(cupMessage(version: 6, auction: lot(price: 300)));
+    await settleNavigation();
+    Navigator.of(tester.element(find.byType(CupPage))).pop();
+    await settleNavigation();
+    expect(find.byType(CupPage), findsNothing);
+    expect(find.text('Tavish Merrow · ₹3 Cr'), findsOneWidget);
+    room.receive(cupMessage(version: 7, auction: lot(price: 400)));
+    await tester.pump();
+    expect(find.text('Tavish Merrow · ₹4 Cr'), findsOneWidget);
+    await tester.tap(find.text('Back to auction'));
+    await settleNavigation();
+    expect(find.byType(CupPage), findsOneWidget);
+    expect(find.text('Back to auction'), findsNothing);
+    frame.go(Place.guide);
+    await settleNavigation();
+    room.receive(cupMessage(version: 8, status: 'trading'));
+    await settleNavigation();
+    expect(find.text('Back to auction'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('an auction for a crown goes on in a bar under the other pages, until it is over', (tester) async {
     Json auctioning({Json? auction, int version = 5}) {
       final m = cupMessage(

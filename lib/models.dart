@@ -24,6 +24,7 @@ extension type const Player(Json j) implements Object {
   String get nation => j['nation'];
   String get role => j['role'];
   bool get overseas => j['overseas'];
+  bool suitsPitch(String? pitch) => pitch != null && _list<String>(j['suitablePitches']).contains(pitch);
   bool get capped => j['capped'];
   int get age => j['age'];
   int get basePrice => j['basePrice'];
@@ -56,7 +57,7 @@ extension type const Team(Json j) implements Object {
   int get id => j['id'];
   String get name => j['name'];
   String? get manager => j['manager'];
-  bool get computer => manager == null;
+  bool get computer => j['computer'] ?? (manager == null);
 
   /// Who runs it: a person, or the computer under the name of a manager of its own.
   String get runner => manager ?? (j['character'] == null ? 'Computer' : '${j['character']['manager']}, computer');
@@ -160,6 +161,7 @@ extension type const Cup(Json j) implements Object {
 
   /// Part of the Gullyverse.
   bool get gullyverse => glory || immortal;
+  bool get friendly => j['competition'] == null || j['competition'] == '';
   bool get glory => j['competition'] == 'glory';
   bool get immortal => j['competition'] == 'immortal';
 

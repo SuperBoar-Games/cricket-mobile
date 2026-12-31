@@ -25,6 +25,10 @@ import 'team_report.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+Widget _auctionTeamBadge(Room room, Team team, double size, {bool emblem = false}) => room.cup.friendly && team.computer
+    ? Robot(size: size)
+    : Shirt(team.jersey, emblem ? team.emblem : null, size: size, computer: emblem && team.computer);
+
 /// Whether you choose players yourself now, on a page without the evening sky.
 bool _nominates(Room room) => room.cup.auction?.phase == 'nominating' && room.you.can('nominate');
 
@@ -52,12 +56,42 @@ class AuctionPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final lot = room.cup.auction;
     if (lot == null) return AuctionPrices(room);
+    final friendly = room.cup.friendly;
+    final own = room.own, pool = context.session.players, player = lot.phase == 'bidding' ? pool[lot.player] : null;
+    final squad = [
+      if (own != null && friendly)
+        AuctionDesk(room, own)
+      else if (own != null) ...[
+        SandHead('Your squad', aside: Text('${own.players} of at least ${room.cup.minPlayers}')),
+        MergeSemantics(
+          child: Semantics(
+            button: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => showSquad(context, room, own.id),
+              child: SandCard([
+                RoleCounts([for (final s in own.squad) ?pool[s.player]]),
+              ]),
+            ),
+          ),
+        ),
+      ],
+    ];
+    final controls = [
+      if (room.you.can('pace')) _Run(room, lot),
+      if (ContestControls.any(room)) ...[const SizedBox(height: 14), ContestControls(room)],
+    ];
     if (_nominates(room)) {
       return Beach(
-        child: OnSand(child: Nominate(room, key: ValueKey(lot.round))),
+        child: OnSand(
+          child: Nominate(
+            room,
+            key: ValueKey(lot.round),
+            before: friendly ? [...controls, if (own != null) AuctionDesk(room, own, compact: true)] : const [],
+          ),
+        ),
       );
     }
-    final own = room.own, pool = context.session.players, player = lot.phase == 'bidding' ? pool[lot.player] : null;
     // The page itself stays as it is while the bids come.
     Widget told(Widget Function() part) =>
         Told(room, () => room.loaded ? (lot.price, lot.leader, lot.bids.length, whyNoBid(room, lot)) : null, (_) => part());
@@ -81,35 +115,39 @@ class AuctionPage extends StatelessWidget {
           told(() => _Highest(room, lot, player)),
           // The second line of the words above is mostly free.
           SizedBox(height: own == null ? 12 : 4),
-          SandCard([Ratings(null, player.role == 'Bowler' ? bowlRatings(player) : batRatings(player))]),
-          told(() => _Bids(room, lot, player)),
-          // Below what has to keep its place from one player to the next.
-          if (player.role == 'All-rounder')
+          if (friendly) ...[
+            told(() => _Bids(room, lot, player)),
+            const SandHead('Player attributes'),
+            SandCard([
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 14,
+                children: [AuctionScout(player, own?.pitch, featured: true), ...playerRatingGroups(player)],
+              ),
+            ]),
+            SandCard([
+              SandMore('Style and T20 records', name: 'auction player records', last: true, [
+                Text(playerStyle(player), style: sandText),
+                ...playerCareerRecords(player),
+              ]),
+            ]),
+          ] else
+            SandCard([Ratings(null, player.role == 'Bowler' ? bowlRatings(player) : batRatings(player))]),
+          if (!friendly) told(() => _Bids(room, lot, player)),
+          if (!friendly && player.role == 'All-rounder')
             Padding(
               padding: const EdgeInsets.only(top: 14),
               child: SandCard([Ratings(player.spins ? 'Spin bowling' : 'Pace bowling', bowlRatings(player))]),
             ),
         ],
+        if (friendly) ...squad,
+        if (friendly) ...controls,
         if (room.you.can('endBreak'))
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Go(opens(room) ? 'Start now' : 'Start next set', () => room.act('endBreak', 'POST', 'auction/end-break')),
           ),
-        if (own != null) ...[
-          SandHead('Your squad', aside: Text('${own.players} of at least ${room.cup.minPlayers}')),
-          MergeSemantics(
-            child: Semantics(
-              button: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => showSquad(context, room, own.id),
-                child: SandCard([
-                  RoleCounts([for (final s in own.squad) ?pool[s.player]]),
-                ]),
-              ),
-            ),
-          ),
-        ],
+        if (!friendly) ...squad,
         if (room.cup.results.isNotEmpty)
           FigureTable('Last sales', room.cup.results.take(5).any((r) => r.team != null) ? priced : const [], [
             for (final r in room.cup.results.take(5))
@@ -125,8 +163,71 @@ class AuctionPage extends StatelessWidget {
                       : room.cup.team(r.team)?.name,
                 ),
           ]),
-        if (ContestControls.any(room)) ...[const SizedBox(height: 14), ContestControls(room)],
-        if (room.you.can('pace')) _Run(room, lot),
+        if (!friendly) ...controls,
+      ],
+    );
+  }
+}
+
+enum _BoughtGroup {
+  all('All players'),
+  batters('Batters'),
+  allrounders('All-rounders'),
+  bowlers('Bowlers'),
+  keepers('Wicketkeepers'),
+  overseas('Overseas');
+
+  const _BoughtGroup(this.label);
+  final String label;
+  bool includes(Player p) => switch (this) {
+    .all => true,
+    .batters => p.role == 'Batter',
+    .allrounders => p.role == 'All-rounder',
+    .bowlers => p.role == 'Bowler',
+    .keepers => p.role == 'Keeper',
+    .overseas => p.overseas,
+  };
+}
+
+/// A manager's own purchases and role counts, kept in the auction while bidding continues.
+class AuctionDesk extends StatefulWidget {
+  const AuctionDesk(this.room, this.team, {super.key, this.compact = false});
+  final Room room;
+  final Team team;
+  final bool compact;
+
+  @override
+  State<AuctionDesk> createState() => _AuctionDeskState();
+}
+
+class _AuctionDeskState extends State<AuctionDesk> {
+  var _group = _BoughtGroup.all;
+
+  @override
+  Widget build(BuildContext context) {
+    final bought = boughtBy(context, widget.team), shown = bought.where((r) => _group.includes(r.$1)).toList();
+    final total = '${widget.team.players} of at least ${widget.room.cup.minPlayers} players';
+    final rows = [
+      RoleCounts([for (final (p, _) in bought) p], overseasLimit: widget.room.cup.maxOverseas),
+      SandMore('Purchased players', name: 'purchases ${widget.room.id}/${widget.team.id}', about: count(widget.team.players, 'player'), [
+        if (bought.isEmpty)
+          const Text('No players bought yet.', style: sandText)
+        else ...[
+          Pick(_group, {for (final g in _BoughtGroup.values) g: g.label}, (g) => setState(() => _group = g), label: 'Filter by role'),
+          const SizedBox(height: 8),
+          if (shown.isEmpty) const Text('No purchases in this group.', style: sandText),
+          if (shown.isNotEmpty) const FigureHead('Player', priced),
+          for (final (p, price) in shown) PlayerRow.price(p, price, about: roleText(p)),
+        ],
+      ]),
+      SandRow('Open squad', onTap: () => showSquad(context, widget.room, widget.team.id), last: true),
+    ];
+    if (widget.compact) return SandCard([SandMore('Auction desk', about: total, last: true, rows)]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SandHead('Auction desk', aside: Text(total)),
+        SandCard(rows),
       ],
     );
   }
@@ -221,7 +322,7 @@ class _LastSale extends StatelessWidget {
           child: Row(
             spacing: 10,
             children: [
-              if (buyer != null) Shirt(buyer.jersey, null, size: 34),
+              if (buyer != null) _auctionTeamBadge(room, buyer, 34),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -337,7 +438,7 @@ class _Block extends StatelessWidget {
     final pool = context.session.players;
     switch (lot.phase) {
       case 'bidding':
-        return _OnSale(pool[lot.player]!);
+        return _OnSale(pool[lot.player]!, friendly: room.cup.friendly);
       case 'break':
         return opens(room) ? _words('The auction begins soon') : _words(lot.set?['name'] ?? 'Nominated players', 'Next up');
       default:
@@ -373,8 +474,9 @@ class _Block extends StatelessWidget {
 /// The player on the block: the shirt from behind in no team's colours yet, and who it is. As high for every player, so that the
 /// sun and the price keep their places.
 class _OnSale extends StatelessWidget {
-  const _OnSale(this.player);
+  const _OnSale(this.player, {required this.friendly});
   final Player player;
+  final bool friendly;
 
   @override
   Widget build(BuildContext context) {
@@ -382,7 +484,8 @@ class _OnSale extends StatelessWidget {
     const kind = TextStyle(fontSize: 15, height: 1.3, fontWeight: FontWeight.w600, color: Shade.cream);
     const about = TextStyle(fontSize: 14, height: 1.3, color: Shade.cream);
     final capped = '${p.capped ? 'Capped' : 'Uncapped'}${p.overseas ? ', overseas' : ''}';
-    final form = 'form ${(p.details['form'] as num).toStringAsFixed(1)}';
+    final score = p.details['form'];
+    final form = score is num ? 'Form ${score.toStringAsFixed(1)}' : null;
     return InkWell(
       onTap: () => showPlayer(context, p),
       child: Row(
@@ -402,10 +505,16 @@ class _OnSale extends StatelessWidget {
                   spacing: 7,
                   children: [
                     RoleDisc(p.kind, size: 22),
+                    if (friendly && p.overseas) const Icon(Icons.flight, color: Shade.cream, size: 16, semanticLabel: 'Overseas'),
                     Expanded(child: OneLine(large ? roleText(p) : '${roleText(p)}, ${p.age}, ${p.nation}', kind)),
                   ],
                 ),
-                for (final line in large ? ['${p.age}, ${p.nation}', capped, 'F${form.substring(1)}'] : ['$capped, $form'])
+                for (final line
+                    in large
+                        ? ['${p.age}, ${p.nation}', capped, if (!friendly) ?form]
+                        : [
+                            [capped, if (!friendly) ?form].join(', '),
+                          ])
                   OneLine(line, about),
               ],
             ),
@@ -457,7 +566,7 @@ class _Highest extends StatelessWidget {
                   duration: Motion.long,
                   curve: Curves.easeOutCubic,
                   builder: (_, at, child) => Transform.translate(offset: Offset(0, -14 * (1 - at)), child: child),
-                  child: Shirt(leader.jersey, leader.emblem, size: high, computer: leader.computer),
+                  child: _auctionTeamBadge(room, leader, high, emblem: true),
                 ),
         ),
         Expanded(
@@ -529,7 +638,7 @@ class _Bids extends StatelessWidget {
                   context,
                   b.team == room.you.team ? 'You' : team.name,
                   b.price == null ? 'More time' : shortMoney(b.price!),
-                  lead: Shirt(team.jersey, null, size: 34),
+                  lead: _auctionTeamBadge(room, team, 34),
                 ),
           ];
     final each = max(48.0, largeText(context) ? scaler.scale(16) * 1.3 + scaler.scale(18) * 1.2 + 14 : 0.0);
@@ -745,7 +854,7 @@ class AuctionPrices extends StatelessWidget {
               1 - t.left / purse,
               shortMoney(purse - t.left),
               about: '${t.id == own?.id ? 'You, ' : ''}${shortMoney(t.left)} left',
-              lead: Shirt(t.jersey, null, size: 34),
+              lead: _auctionTeamBadge(room, t, 34),
               own: t.id == own?.id,
               wide: 72,
               onTap: () => showSquad(context, room, t.id),
