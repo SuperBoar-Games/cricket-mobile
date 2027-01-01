@@ -4,16 +4,13 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+## 0.0.21 (2027-01-01)
+
 - Keep Glory navigation in its own mode and clarify season entry, training and market bids.
-
 - Improve text, compact layouts and Playing XI scrolling, and keep auction nominations selected while the app reconnects.
-
 - Keep rivalry status words readable with larger text.
-
 - Give team sheet and live batting order names the full row width with larger text.
-
 - Give running text, form hints and section headings more breathing room across the app.
-
 - Keep keyboard focus on the visible side of the app menu.
 - Put keyboard focus on the safe choice in destructive confirmations.
 - Keep Quick Match pitch cards readable on small phones and with larger system text.
