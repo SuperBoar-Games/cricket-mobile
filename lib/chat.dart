@@ -52,13 +52,13 @@ class _ChatPageState extends State<ChatPage> {
   ({String id, String body})? _sent;
 
   Future<void> _send() async {
-    final body = _draft.text.trim();
+    final draft = _draft.text, body = draft.trim();
     if (body.isEmpty || _sending) return;
     setState(() => _sending = true);
     // The same words after no answer are the same message, which the server takes once.
     if (_sent?.body != body) _sent = (id: newId(), body: body);
     if (await attempt(context, () => _chat.send(_sent!.id, body)) && mounted) {
-      _draft.clear();
+      if (_draft.text == draft) _draft.clear();
       _sent = null;
     }
     if (mounted) setState(() => _sending = false);

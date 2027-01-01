@@ -1,6 +1,7 @@
 /// The pages after the auction in their states, on the smallest phone and with very large text, and what they send.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cricket/account.dart';
@@ -426,6 +427,30 @@ void main() {
         r.dispose();
       });
     }
+
+    testWidgets('sending a message leaves the next draft intact', (tester) async {
+      final sent = Completer<void>();
+      final api = FakeApi({'POST /v1/cups/1/chat': (_) => sent.future});
+      final s = session(api), r = room(s, _message('league', me: you(can: ['chat'], auction: false)));
+      r.receive({'type': 'chatHistory', 'messages': <Json>[], 'more': false, 'removed': <int>[], 'lastRead': 0});
+      await show(tester, s, OnSand(child: Scaffold(body: ChatPage(r))), 1);
+      final field = find.byType(TextField), send = find.byTooltip('Send');
+      await tester.enterText(field, '  First  ');
+      await tester.tap(send);
+      await tester.pump();
+      expect(api.asked.last.$2!['body'], 'First');
+      await tester.enterText(field, 'Second');
+      sent.complete();
+      await tester.pumpAndSettle();
+      expect(r.chat.draft, 'Second');
+      expect(find.text('Second'), findsOneWidget);
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(api.asked.last.$2!['body'], 'Second');
+      expect(r.chat.draft, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      r.dispose();
+    });
 
     testWidgets('in the chat several by one person are one row, and the organiser can remove each', (tester) async {
       final s = session(FakeApi());

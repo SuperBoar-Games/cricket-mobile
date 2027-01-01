@@ -353,7 +353,10 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
                 top: 0,
                 bottom: 0,
                 width: width,
-                child: Offstage(offstage: !_out, child: Menu(this, beside == null ? _place : null)),
+                child: Offstage(
+                  offstage: !_out,
+                  child: ExcludeFocus(excluding: !_out, child: Menu(this, beside == null ? _place : null)),
+                ),
               ),
               AnimatedBuilder(
                 animation: menu,
@@ -369,41 +372,44 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
                   children: [
                     ExcludeSemantics(
                       excluding: _out,
-                      child: RepaintBoundary(
-                        child: ValueListenableBuilder(
-                          valueListenable: _full,
-                          builder: (_, full, pages) => TickerMode(enabled: !full, child: pages!),
-                          child: NotificationListener<NavigationNotification>(
-                            onNotification: _hear,
-                            child: ValueListenableBuilder(
-                              valueListenable: _left,
-                              child: Navigator(
-                                key: _way,
-                                observers: _observers,
-                                onGenerateInitialRoutes: (_, _) => [
-                                  Turn<void>((_) => _Places(this)),
-                                  if (widget.first case final first?) Turn<void>.of(first),
-                                ],
-                                onGenerateRoute: (_) => null,
-                              ),
-                              builder: (_, left, pages) => MatchBar(
-                                left?.match,
-                                pages: ValueListenableBuilder(
-                                  valueListenable: _away,
-                                  child: pages,
-                                  builder: (_, away, pages) => FollowedAuctions(
-                                    away,
-                                    pages: pages!,
-                                    within: () => _way.currentContext,
-                                    back: (link) => lay(CupPage(link)),
-                                    close: unfollow,
-                                  ),
+                      child: ExcludeFocus(
+                        excluding: _out,
+                        child: RepaintBoundary(
+                          child: ValueListenableBuilder(
+                            valueListenable: _full,
+                            builder: (_, full, pages) => TickerMode(enabled: !full, child: pages!),
+                            child: NotificationListener<NavigationNotification>(
+                              onNotification: _hear,
+                              child: ValueListenableBuilder(
+                                valueListenable: _left,
+                                child: Navigator(
+                                  key: _way,
+                                  observers: _observers,
+                                  onGenerateInitialRoutes: (_, _) => [
+                                    Turn<void>((_) => _Places(this)),
+                                    if (widget.first case final first?) Turn<void>.of(first),
+                                  ],
+                                  onGenerateRoute: (_) => null,
                                 ),
-                                back: () => lay(left!),
-                                close: () {
-                                  _match = null;
-                                  _turned();
-                                },
+                                builder: (_, left, pages) => MatchBar(
+                                  left?.match,
+                                  pages: ValueListenableBuilder(
+                                    valueListenable: _away,
+                                    child: pages,
+                                    builder: (_, away, pages) => FollowedAuctions(
+                                      away,
+                                      pages: pages!,
+                                      within: () => _way.currentContext,
+                                      back: (link) => lay(CupPage(link)),
+                                      close: unfollow,
+                                    ),
+                                  ),
+                                  back: () => lay(left!),
+                                  close: () {
+                                    _match = null;
+                                    _turned();
+                                  },
+                                ),
                               ),
                             ),
                           ),

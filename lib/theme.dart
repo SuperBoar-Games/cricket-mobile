@@ -79,7 +79,7 @@ TextStyle big(double size, {Color? color, double height = 1.1}) => TextStyle(
 );
 
 const small = TextStyle(fontSize: 14, color: Shade.onSea, height: 1.4);
-const tiny = TextStyle(fontSize: 12, color: Shade.onSea, height: 1.3);
+const tiny = TextStyle(fontSize: 13, color: Shade.onSea, height: 1.35, fontWeight: FontWeight.w500);
 const bold = TextStyle(fontWeight: FontWeight.w600);
 const figures = TextStyle(fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()]);
 
