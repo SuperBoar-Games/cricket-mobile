@@ -19,6 +19,7 @@ import 'frame.dart' show Frame;
 import 'friendly_shortlist.dart';
 import 'home.dart';
 import 'immortal.dart' show leaveContest;
+import 'immortal_playbook.dart';
 import 'inbox.dart';
 import 'models.dart';
 import 'motion.dart';
@@ -270,6 +271,7 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
       children: [for (final p in parts) p == Part.chat ? _page(p) : Kept(key: ValueKey(p), _page(p))],
     );
     final actions = [
+      if (cup.status != 'finished') ?playbookAction(immortal: cup.immortal, region: _which?.region, dominion: !cup.ownerOnly),
       if (you.can('pause') || you.can('resume')) PauseButton(room),
       if (cup.status == 'open' && (you.code != null || !cup.private))
         IconButton(

@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'compare.dart';
 import 'field.dart';
+import 'immortal_playbook.dart';
 import 'inbox.dart';
 import 'models.dart';
 import 'movable.dart';
@@ -216,6 +217,7 @@ class PlanPage extends StatelessWidget {
     required this.title,
     this.about,
     this.clock,
+    this.playbook,
     this.footerHint,
     this.initialTab = 0,
     required this.parts,
@@ -226,6 +228,7 @@ class PlanPage extends StatelessWidget {
 
   /// The time left, where there is a limit.
   final Widget? clock;
+  final Widget? playbook;
   final String? footerHint;
   final Map<String, Widget> parts;
   final int initialTab;
@@ -238,7 +241,7 @@ class PlanPage extends StatelessWidget {
     child: ScenePage(
       title: title,
       about: about,
-      actions: clock == null ? const [InboxButton()] : [clock!],
+      actions: [?playbook, if (clock == null && playbook == null) const InboxButton(), ?clock],
       bar: Night(
         floats: true,
         padding: const EdgeInsets.all(12),
@@ -296,6 +299,7 @@ class TeamSheetPage extends StatefulWidget {
     this.surge = false,
     this.bySkill = false,
     this.clock,
+    this.playbook,
     this.initialTab = 0,
   });
 
@@ -319,6 +323,7 @@ class TeamSheetPage extends StatefulWidget {
       impact: cup.impactPlayer,
       surge: cup.powerSurge,
       bySkill: cup.skillTraining,
+      playbook: playbookAction(immortal: cup.immortal, region: f.calendar?.region, dominion: !cup.ownerOnly),
       keep: (sheet) => room.api.call('PUT', '/v1/cups/${room.id}/$path', body: {'draft': true, 'team': sheet}),
       save: (context, sheet) async {
         final sure =
@@ -337,6 +342,7 @@ class TeamSheetPage extends StatefulWidget {
   }
 
   final String rival;
+  final Widget? playbook;
 
   /// Who can play.
   final List<String> players;
@@ -515,6 +521,7 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
       title: 'Your team',
       about: 'Against ${widget.rival}',
       clock: widget.clock,
+      playbook: widget.playbook,
       parts: {
         // Read the scaffold's footer inset here, not above PlanPage's sign-off bar.
         'Eleven': Builder(builder: (context) => _eleven(context, sheet)),
