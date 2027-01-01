@@ -18,6 +18,36 @@ void main() {
     }
   });
 
+  testWidgets('incomplete XI explains sign-off from another tab', (tester) async {
+    final signed = session(FakeApi());
+    await tester.pumpWidget(
+      SessionScope(
+        session: signed,
+        child: MaterialApp(
+          theme: theme,
+          home: TeamSheetPage(
+            initialTab: 1,
+            rival: 'Meadow Falcons',
+            players: const [],
+            edge: List.filled(40, 68.5),
+            from: const {
+              'tactics': {
+                'bat': [2, 2, 2],
+                'bowl': [255, 255, 255],
+              },
+            },
+            keep: (_) async {},
+            save: (_, _) async => false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Pick 11 more players in Eleven to sign off.'), findsOneWidget);
+    final button = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Sign off team'));
+    expect(button.onPressed, isNull);
+  });
+
   for (final size in [const Size(411, 905), const Size(360, 800)]) {
     for (final text in [1.0, 2.0]) {
       testWidgets('last reserve clears the sign-off bar at ${size.width}px and ${text}x text', (tester) async {

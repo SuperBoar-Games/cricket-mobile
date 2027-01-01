@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- Keep Glory navigation in its own mode and clarify season entry, training and market bids.
+
 - Improve text, compact layouts and Playing XI scrolling, and keep auction nominations selected while the app reconnects.
 
 - Keep rivalry status words readable with larger text.

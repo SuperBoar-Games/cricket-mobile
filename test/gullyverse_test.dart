@@ -3,6 +3,7 @@ library;
 
 import 'package:cricket/chronicle.dart';
 import 'package:cricket/cup.dart';
+import 'package:cricket/cup_teams.dart';
 import 'package:cricket/cups.dart';
 import 'package:cricket/franchise.dart';
 import 'package:cricket/frame.dart';
@@ -411,6 +412,21 @@ void main() {
     });
   }
 
+  testWidgets('Glory only offers allowed queue actions and keeps its squad within Glory', (tester) async {
+    final waiting = _career(since: '2026-12-20T10:00:00Z', can: ['leaveSeason'], immortal: 4);
+    await show(tester, _api(waiting), const GullyversePage());
+    final start = find.widgetWithText(FilledButton, 'Start with computer teams');
+    await scroll(tester, 'Start with computer teams');
+    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+    expect(find.textContaining('Finish your tournament first.'), findsWidgets);
+    expect(find.text('Stop waiting'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await show(tester, _api(waiting), GlorySquadPage(Career(waiting)));
+    expect(find.text('Squad of the campaign'), findsNothing);
+    expect(find.textContaining('Join Glory to get fixtures.'), findsOneWidget);
+  });
+
   testWidgets('without a franchise Immortal has a page of its own', (tester) async {
     await show(tester, _api(_nobody), const GullyversePage(part: 1));
     expect(find.byType(ImmortalChoice), findsOneWidget);
@@ -665,7 +681,8 @@ void main() {
     final api = _api(_career(since: '2026-12-20T10:00:00Z', can: ['leaveSeason']), {
       'DELETE /v1/gullyverse/season': (_) => _career(can: ['enterSeason', 'enterChampions']),
       'POST /v1/gullyverse/champions': (_) =>
-          _career()..['waiting'] = {'division': 0, 'since': null, 'champions': 1, 'championsSince': '2026-12-20T10:00:00Z'},
+          _career(can: ['leaveChampions'])
+            ..['waiting'] = {'division': 0, 'since': null, 'champions': 1, 'championsSince': '2026-12-20T10:00:00Z'},
     });
     await show(tester, api, const GullyversePage());
     expect(find.text('Waiting for the draw'), findsOneWidget);
@@ -977,5 +994,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Corvin Ashdale, The Fortress, Bold'), findsOneWidget);
     expect(find.widgetWithText(Tag, 'Legendary franchise'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    final manager = session(api);
+    await tester.pumpWidget(
+      SessionScope(
+        session: manager,
+        child: MaterialApp(theme: theme, home: const CupPage(CupLink(1), ownSquad: true)),
+      ),
+    );
+    await tester.pump();
+    ((manager.link as DeadLink).watcher as Room).receive(message);
+    await tester.pumpAndSettle();
+    expect(find.text('Bremen Badgers'), findsOneWidget);
+    expect(tester.widget<SquadDetails>(find.byType(SquadDetails)).team.id, 1);
+    expect(find.text('Rivals'), findsNothing);
   });
 }
