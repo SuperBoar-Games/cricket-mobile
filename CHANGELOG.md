@@ -4,6 +4,7 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- The download for Android is about half as large.
 - The app shows all that the website shows. New in a cup: one team against each of the others, whom each team meets next, every squad's grade with its parts, all ratings of every player in a squad with filters, prices against players like them, the record of a ground and of its manager, the leaders, the injured, and how your season ended.
 - Also new outside the cups: won, lost and run rate in the Tournament's groups, every rating in the list of players, the last 18 matches of a player, your last quick matches, your crowns and matches on your account, and how a match went on its scorecard.
 - A message in the inbox opens below its row, with all that belongs to it, and leads on from there.
@@ -44,6 +45,10 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 - The stages of a season stand below each other, each with its name and teams beside its island.
 - Immortal shows the eight islands and the crowns already won, under both ways to play it. Conquest and Dominion show your crowns below the map.
 - The rocks of the hall of fame say what puts a franchise first: its division, then its titles and wins.
+
+## 0.0.22 (2027-01-01)
+
+- Add short tactics playbooks for all eight Immortal regions, from scouting and recruitment through match preparation.
 
 ## 0.0.21 (2027-01-01)
 

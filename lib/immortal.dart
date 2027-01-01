@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'contest.dart';
 import 'cup.dart' show pitches;
+import 'immortal_playbook.dart';
 import 'legacy.dart' show Crown, placeText;
 import 'models.dart';
 import 'motion.dart';
@@ -218,6 +219,7 @@ class _ImmortalPageState extends State<ImmortalPage> with Asks, Verses {
         sand: [
           const SizedBox(height: 14),
           _CrownRow(dominion ? 'Official regions won' : 'Your crowns', w.regions, c.crownsOf(mode)),
+          RegionalPlaybooks([for (final r in w.regions) (id: r.id, name: r.name)], dominion: dominion),
           ModeGuide.immortal(w),
           if (active.isNotEmpty) ContestList('Your Immortal contests', active, enter),
           if (!dominion) const _Hall(),
@@ -364,6 +366,7 @@ class _RegionPageState extends State<RegionPage> with Asks, Verses {
           else ...[
             if (_dominion) WeeklyContest(r, c, enter: enter, found: found) else _campaign(c, r),
             _about(w, c, r),
+            RegionPlaybook(r.id, dominion: _dominion),
             _champion(r),
             if (!_dominion && r.clubs.isNotEmpty)
               SandPart('Regional opponents', [
@@ -435,6 +438,7 @@ class _RegionPageState extends State<RegionPage> with Asks, Verses {
           (Tiles.number('${w.lastMatches}'), 'Matches'),
         ]),
       ]),
+      RegionalPlaybooks([for (final r in w.regions) (id: r.id, name: r.name)], dominion: _dominion),
       SandPart('Regional legends', [
         for (final r in w.regions) SandRow(r.champion, about: '${r.manager}, ${r.name}', last: r == w.regions.last),
       ]),

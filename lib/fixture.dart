@@ -8,6 +8,7 @@ import 'calendar.dart';
 import 'cup.dart';
 import 'fixtures.dart';
 import 'ground.dart';
+import 'immortal_playbook.dart';
 import 'match.dart';
 import 'models.dart';
 import 'players.dart';
@@ -106,6 +107,8 @@ class FixturePage extends StatelessWidget {
             ),
           if (f.early(room.cup, room.you.team) case final words? when open) Text(words, textAlign: TextAlign.center, style: sandText),
           if (open) ..._time(context, p),
+          if (f.calendar?.region case final region? when open && own != null && room.cup.immortal)
+            RegionPlaybook(region, dominion: !room.cup.ownerOnly),
           if (open && room.you.organiser && f.startsAt != null && f.startsAt!.isBefore(DateTime.now())) ...[
             const SizedBox(height: 8),
             Go('Play without the managers', () async {
@@ -332,6 +335,7 @@ class _Strips extends StatelessWidget {
           final p = Preparation(answer);
           return SandList('strips', [
             const SizedBox(height: 8),
+            if (p.fixture.calendar?.region case final region? when room.cup.immortal) RegionPlaybook(region, dominion: !room.cup.ownerOnly),
             SandCard([
               Center(child: SizedBox(width: 250, child: Field(p.ground))),
               const SizedBox(height: 10),
