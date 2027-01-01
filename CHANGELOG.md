@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- Give running text, form hints and section headings more breathing room across the app.
+
 - Keep keyboard focus on the visible side of the app menu.
 - Put keyboard focus on the safe choice in destructive confirmations.
 - Keep Quick Match pitch cards readable on small phones and with larger system text.

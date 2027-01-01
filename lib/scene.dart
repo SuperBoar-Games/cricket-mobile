@@ -25,8 +25,8 @@ const nameGround = BoxDecoration(color: Shade.line, borderRadius: BorderRadius.a
 
 /// Running text on sand, and on the sea or a dark card. On the sky it is dark. On sand its strokes are a little thicker:
 /// thinner ones are drawn paler than their colour.
-const sandText = TextStyle(fontSize: 14, height: 1.4, color: Shade.onSand, fontWeight: FontWeight.w500);
-const seaText = TextStyle(fontSize: 14, height: 1.4, color: Shade.onSea);
+const sandText = TextStyle(fontSize: 14, height: 1.45, color: Shade.onSand, fontWeight: FontWeight.w500);
+const seaText = TextStyle(fontSize: 14, height: 1.45, color: Shade.onSea);
 
 // ---------- The two grounds ----------
 
@@ -991,9 +991,9 @@ class SandHead extends StatelessWidget {
     );
     final side = aside == null ? null : DefaultTextStyle.merge(style: sandText, child: aside!);
     return Padding(
-      padding: const EdgeInsets.only(top: 20, bottom: 6),
+      padding: const EdgeInsets.only(top: 20, bottom: 8),
       child: largeText(context)
-          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, ?side])
+          ? Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [name, ?side])
           : Row(
               spacing: 12,
               children: [

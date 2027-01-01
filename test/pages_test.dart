@@ -429,6 +429,9 @@ void main() {
     await tester.pumpAndSettle();
     frame.go(Place.bug);
     await tester.pumpAndSettle();
+    final titleField = tester.widget<TextField>(find.widgetWithText(TextField, 'Title, in a few words'));
+    expect(titleField.decoration!.labelText, 'Title');
+    expect(titleField.decoration!.floatingLabelBehavior, FloatingLabelBehavior.always);
     await tester.enterText(find.widgetWithText(TextField, 'Title, in a few words'), 'The clock');
     await tester.enterText(find.widgetWithText(TextField, 'What you did, what you saw, and what you expected instead'), 'It stops.');
     await tester.pumpAndSettle();

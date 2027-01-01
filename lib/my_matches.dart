@@ -236,7 +236,7 @@ class MyMatch extends StatelessWidget {
               ? 'Was due ${whenMid(context, at)}'
               : when(context, at),
         '${m.cupName}, ${(stages[m.stage] ?? 'Round ${m.round}').toLowerCase()}',
-        if (!m.over && !live && m.waitingFor != 'you') 'Waiting for them',
+        if (!m.over && !live && m.waitingFor != 'you') 'Waiting for your opponent',
       ],
       sign: m.over
           ? _outcome(m.outcome)

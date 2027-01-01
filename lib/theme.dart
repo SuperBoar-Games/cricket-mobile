@@ -317,7 +317,11 @@ final _plain = ThemeData(
   brightness: Brightness.dark,
   fontFamily: 'InstrumentSans',
   fontFamilyFallback: _fallback,
-  textTheme: const TextTheme(bodyLarge: TextStyle(letterSpacing: 0), bodyMedium: TextStyle(letterSpacing: 0)),
+  textTheme: const TextTheme(
+    bodyLarge: TextStyle(letterSpacing: 0, height: 1.45),
+    bodyMedium: TextStyle(letterSpacing: 0, height: 1.45),
+    bodySmall: TextStyle(height: 1.4),
+  ),
   scaffoldBackgroundColor: Shade.dark,
   colorScheme: const ColorScheme.dark(
     primary: Shade.gold,
@@ -358,6 +362,10 @@ final _plain = ThemeData(
   inputDecorationTheme: InputDecorationThemeData(
     filled: true,
     hintStyle: const TextStyle(color: Shade.onSea),
+    helperStyle: const TextStyle(fontSize: 13, height: 1.4),
+    errorStyle: const TextStyle(fontSize: 13, height: 1.4),
+    helperMaxLines: 3,
+    errorMaxLines: 3,
     border: const OutlineInputBorder(borderRadius: fieldCorners, borderSide: BorderSide.none),
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
   ),
