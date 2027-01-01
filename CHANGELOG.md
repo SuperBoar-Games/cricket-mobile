@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+## 0.0.22 (2027-01-01)
+
 - Add short tactics playbooks for all eight Immortal regions, from scouting and recruitment through match preparation.
 
 ## 0.0.21 (2027-01-01)
