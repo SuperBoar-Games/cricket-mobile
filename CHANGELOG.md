@@ -4,6 +4,10 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- Keep rivalry status words readable with larger text.
+
+- Give team sheet and live batting order names the full row width with larger text.
+
 - Give running text, form hints and section headings more breathing room across the app.
 
 - Keep keyboard focus on the visible side of the app menu.
