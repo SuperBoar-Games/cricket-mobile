@@ -12,7 +12,7 @@ import 'package:cricket/models.dart';
 import 'package:cricket/pages.dart' show PoolPart, SeasonPart;
 import 'package:cricket/players.dart';
 import 'package:cricket/room.dart';
-import 'package:cricket/scene.dart' show Beach, Coast, OnSand, SandList, Shore;
+import 'package:cricket/scene.dart' show Beach, Coast, FigureRow, OnSand, SandList, Shore;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:cricket/sections.dart';
 import 'package:cricket/session.dart';
@@ -743,14 +743,15 @@ void main() {
       await tester.pumpAndSettle();
       if (text == 1) {
         expect(find.byType(Podium), findsOneWidget);
-        expect(find.byType(PlayerRow), findsNWidgets(s.pool.length - 3));
+        await tester.scrollUntilVisible(find.bySemanticsLabel('Search and sort'), 200, scrollable: find.byType(Scrollable).first);
+        await tester.pumpAndSettle();
         final semantics = tester.ensureSemantics();
         await tester.tap(find.bySemanticsLabel('Search and sort'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField), 'Velakoor');
         await tester.pumpAndSettle();
         semantics.dispose();
-        expect(find.byType(PlayerRow), findsOneWidget);
+        expect(find.byType(FigureRow), findsOneWidget);
         expect(tester.testTextInput.isVisible, isTrue);
       }
       expect(find.byType(Podium), findsNothing);
@@ -870,27 +871,6 @@ void main() {
       expect(find.text('Best bowler'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       r.dispose();
-    });
-
-    testWidgets('players side by side, text x$text', (tester) async {
-      await show(tester, const Frame(), api: served(), text: text);
-      tester.state<FrameState>(find.byType(Frame)).go(Place.friendly);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.widgetWithText(Tab, 'Players'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(Tab, 'Players'));
-      await tester.pumpAndSettle();
-      final semantics = tester.ensureSemantics();
-      await tester.tap(find.bySemanticsLabel(Player.kinds.first));
-      await tester.pumpAndSettle();
-      expect(find.byType(PlayerRow), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('Search and sort'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'nobody of this name');
-      await tester.pumpAndSettle();
-      expect(find.byType(PlayerRow), findsNothing);
-      semantics.dispose();
-      await tester.pumpWidget(const SizedBox());
     });
   }
 

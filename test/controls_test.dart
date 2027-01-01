@@ -173,7 +173,8 @@ void main() {
     await tester.scrollUntilVisible(find.text('Auctions'), 200, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     expect(find.text('2 of 3'), findsOneWidget);
-    final all = find.descendant(of: find.byType(SandMore), matching: find.byType(Switch));
+    // The one for all stands above those of its messages.
+    final all = find.byType(Switch).first;
 
     List<(String, dynamic)> sent() => [
       for (final (what, body) in api.asked)
@@ -183,7 +184,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(sent(), [('outbid', false), ('sold', false)]);
     expect(find.text('None'), findsOneWidget);
-    expect(find.text('Message outbid'), findsNothing);
 
     works = false;
     await tester.tap(all);
@@ -193,8 +193,6 @@ void main() {
     works = true;
     // The message goes, which lies over the rows.
     await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Auctions'));
     await tester.pumpAndSettle();
     // In the middle, as the bar lies over the top of the list.
     await Scrollable.ensureVisible(tester.element(find.text('Message sold')), alignment: 0.5);

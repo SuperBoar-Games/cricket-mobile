@@ -210,6 +210,8 @@ void main() {
         await keep(tester, 'app-watcher-$status-x${text.round()}');
       }
       await tester.pumpWidget(const SizedBox());
+      // It asks again after a while for what is not worked out yet.
+      await tester.pump(const Duration(seconds: 2));
     });
   }
 }

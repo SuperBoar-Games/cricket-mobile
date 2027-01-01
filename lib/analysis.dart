@@ -162,11 +162,14 @@ class _Words {
 /// How a finished match was won, on its page in the cup: both totals with the turning point, what was said of it, and the
 /// phases. The rest of the analysis is with the scorecard.
 class HowWon extends StatelessWidget {
-  const HowWon(this.game, this.found, {super.key});
+  const HowWon(this.game, this.found, {super.key, this.named});
   final Game game;
   final Json found;
 
-  static const title = 'How it was won';
+  /// Where the page says elsewhere how it was won.
+  final String? named;
+
+  static const title = 'How it was won', went = 'How it went';
 
   @override
   Widget build(BuildContext context) {
@@ -177,9 +180,9 @@ class HowWon extends StatelessWidget {
     ];
     if (innings.isEmpty) return const SizedBox.shrink();
     final Json? story = found['story'];
-    final said = story == null ? null : words.turning(story) ?? words.decider(story);
+    final said = story == null ? const <String>[] : [?words.decider(story), ?words.turning(story)];
     final turned = story?['turning'] != null;
-    return SandPart(story?['result']?['winner'] == null ? 'How it went' : title, [
+    return SandPart(named ?? (story?['result']?['winner'] == null ? went : title), [
       _WormChart(innings, turning: story?['turning'], height: 160),
       const SizedBox(height: 6),
       Wrap(
@@ -190,7 +193,7 @@ class HowWon extends StatelessWidget {
           if (turned) const Swatch(Shade.gold, 'Turning point'),
         ],
       ),
-      if (said != null) ...[const SizedBox(height: 10), Text(said, style: sandText)],
+      for (final text in said) ...[const SizedBox(height: 10), Text(text, style: sandText)],
       const SizedBox(height: 14),
       PhaseBars(game, innings, Analysis._colours),
     ]);

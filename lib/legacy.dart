@@ -52,7 +52,7 @@ List<Widget> legacy(BuildContext context, Verse v) {
       SandRow(title, lead: Disc(Icon(sign)), onTap: () => open<void>(context, page), last: last);
   return [
     const SizedBox(height: 14),
-    _Shelf(v),
+    Shelf(v.world, v.career),
     if (v.career.honours case final honours when honours.isNotEmpty)
       SandPart('Manager honours', [for (final h in honours) SandRow(h.name, about: h.earnedFor, last: h == honours.last)]),
     if (placed.isNotEmpty) _Places(placed, v.open),
@@ -78,15 +78,16 @@ List<Widget> legacy(BuildContext context, Verse v) {
 }
 
 /// The crowns of the regions, those to come in outline, and the cups of the titles in Glory.
-class _Shelf extends StatelessWidget {
-  const _Shelf(this.verse);
-  final Verse verse;
+class Shelf extends StatelessWidget {
+  const Shelf(this.world, this.career, {super.key});
+  final World world;
+  final Career career;
 
   @override
   Widget build(BuildContext context) {
-    final regions = verse.world.regions, crowns = verse.career.crowns, large = largeText(context);
+    final regions = world.regions, crowns = career.crowns, large = largeText(context);
     final cups = [
-      ...verse.career.tournaments.where((t) => t.champion && const {'division', 'champions'}.contains(t.kind)),
+      ...career.tournaments.where((t) => t.champion && const {'division', 'champions'}.contains(t.kind)),
     ];
     Widget board(String title, String? aside, List<Widget> prizes) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -149,7 +150,7 @@ class _Shelf extends StatelessWidget {
                   cup(true),
                   t.kind == 'champions' ? 'Champions League' : 'Division ${t.division}',
                   'Season ${t.cycle}',
-                  onTap: () => verse.open(t.cup),
+                  onTap: () => open<void>(context, CupPage(CupLink(t.cup))).ignore(),
                 ),
             ]),
           ],
@@ -324,10 +325,22 @@ class _Line extends CustomPainter {
 
 /// A list the server gives in pages, the latest first. [list] names the entries, and the older ones are asked for at the end.
 class Paged extends StatelessWidget {
-  const Paged(this.path, this.list, this.parts, {super.key, required this.loading, this.sand = false, this.more = 'Show older'});
+  const Paged(
+    this.path,
+    this.list,
+    this.parts, {
+    super.key,
+    required this.loading,
+    this.sand = false,
+    this.more = 'Show older',
+    this.foot = const [],
+  });
   final String path, list, more;
   final Loading loading;
   final List<Widget> Function(BuildContext context, List<Json> pages) parts;
+
+  /// After the way to the older ones.
+  final List<Widget> foot;
 
   /// Its rows lie on the sand, or else its cards on the ground of the page.
   final bool sand;
@@ -369,6 +382,7 @@ class _PagesState extends State<_Pages> {
     final parts = [
       ...widget.of.parts(context, pages),
       if (pages.last['more']) ...[if (widget.of.sand) const SizedBox(height: 16), Go(widget.of.more, _ask, primary: false)],
+      ...widget.of.foot,
     ];
     if (widget.of.sand) return SandList(widget.of.path, parts, refresh: widget.again);
     final padding = listed(context).copyWith(top: 16);

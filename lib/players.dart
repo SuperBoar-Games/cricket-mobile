@@ -167,8 +167,11 @@ class AverageMark extends CustomPainter {
 
 /// How something went from one time to the next: a column for each with its figure on top, the latest at the right.
 class Course extends StatelessWidget {
-  const Course(this.about, this.times, {super.key, required this.full});
+  const Course(this.about, this.times, {super.key, required this.full, this.latest = true});
   final String about;
+
+  /// Whether the last column is the newest of all.
+  final bool latest;
   final List<({num value, String text, Widget? foot})> times;
 
   /// The least that fills the height.
@@ -180,7 +183,7 @@ class Course extends StatelessWidget {
   Widget build(BuildContext context) {
     final colours = Theme.of(context).colorScheme, most = times.fold(full, (n, t) => max(n, t.value));
     return Semantics(
-      label: '$about, the latest last: ${times.map((t) => t.text).join(', ')}',
+      label: '$about, ${latest ? 'the latest' : 'the newest of them'} last: ${times.map((t) => t.text).join(', ')}',
       excludeSemantics: true,
       child: Column(
         spacing: 4,
@@ -217,7 +220,7 @@ class Course extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(child: Text(about)),
-                const Text('Latest'),
+                if (latest) const Text('Latest'),
               ],
             ),
           ),
@@ -613,6 +616,59 @@ class PlayerRow extends StatelessWidget {
     last: last,
     onTap: onTap ?? () => showPlayer(context, player),
   );
+}
+
+/// Every rating of a player, each under its name.
+class AllRatings extends StatelessWidget {
+  const AllRatings(this.player, {super.key});
+  final Player player;
+
+  static const _names = {
+    'Form': 'Form',
+    'Timing': 'Timing',
+    'Power': 'Power',
+    'v pace': 'v pace',
+    'v spin': 'v spin',
+    'Rotation': 'Rotation',
+    'Defence': 'Defence',
+    'Threat': 'Threat',
+    'Control': 'Control',
+    'Variety': 'Variations',
+    'Keeping': 'Keeping',
+    'Catching': 'Catching',
+    'Ground': 'Ground',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final ica = !player.overseas ? null : player.details['conditions']?['indianConditionsAdaptability'];
+    final cells = [
+      for (final MapEntry(key: name, value: said) in _names.entries)
+        if (measured(name, player) case final text when text.isNotEmpty) (said, text, said),
+      if (ica is num && ica > 0) ('ICA', ica.toStringAsFixed(1), 'Indian Conditions Adaptability out of 10'),
+    ];
+    return Grid(
+      columns: largeText(context) ? 3 : 5,
+      gap: 6,
+      children: [
+        for (final (name, text, said) in cells)
+          Semantics(
+            label: '$said $text',
+            excludeSemantics: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(name, style: sandText.copyWith(fontSize: 12.5, height: 1.25)),
+                ),
+                Text(text, style: figures.copyWith(fontSize: 15, height: 1.3, color: Shade.ink)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 /// Scouting information applies to the manager's chosen home pitch.

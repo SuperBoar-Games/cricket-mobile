@@ -27,7 +27,9 @@ typedef Feat = ({String player, String figure, String about, bool star});
 /// The best of both sides in their shirts, a card for each side.
 class BestOfBoth extends StatelessWidget {
   const BestOfBoth(this.title, this.sides, this.feats, {super.key});
-  final String title;
+
+  /// None where another heading stands above them.
+  final String? title;
   final List<Shirts> sides;
 
   /// Of each side, or null while nobody knows.
@@ -51,7 +53,10 @@ class BestOfBoth extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         // As high as those beside them.
-                        for (final f in feats![i]) large ? _Feat(f, side.jersey) : Expanded(child: _Feat(f, side.jersey)),
+                        for (final f in feats![i])
+                          large
+                              ? _Feat(f, side.jersey, narrow: title == null)
+                              : Expanded(child: _Feat(f, side.jersey, narrow: title == null)),
                       ],
                     ),
             ),
@@ -61,7 +66,7 @@ class BestOfBoth extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SandHead(title),
+        if (title != null) SandHead(title!),
         if (large)
           ...cards.expand((c) => [c, if (c != cards.last) const SizedBox(height: 10)])
         else
@@ -78,13 +83,20 @@ class BestOfBoth extends StatelessWidget {
 }
 
 class _Feat extends StatelessWidget {
-  const _Feat(this.feat, this.jersey);
+  const _Feat(this.feat, this.jersey, {required this.narrow});
   final Feat feat;
   final String jersey;
+
+  /// Too little room for a name beside the shirt.
+  final bool narrow;
 
   @override
   Widget build(BuildContext context) {
     final player = context.session.players[feat.player], name = player?.name ?? '';
+    final named = Text(
+      name,
+      style: TextStyle(fontSize: 14.5, height: 1.2, fontWeight: FontWeight.w600, color: Shade.ink),
+    );
     return MergeSemantics(
       child: Semantics(
         button: player != null,
@@ -103,7 +115,7 @@ class _Feat extends StatelessWidget {
                     spacing: 8,
                     children: [
                       ExcludeSemantics(
-                        child: ShirtBack(jersey, size: 62, name: lastName(name), number: player?.shirt),
+                        child: ShirtBack(jersey, size: narrow ? 50 : 62, name: lastName(name), number: player?.shirt),
                       ),
                       Expanded(
                         child: Column(
@@ -119,15 +131,13 @@ class _Feat extends StatelessWidget {
                                 style: big(25, color: Shade.ink),
                               ),
                             ),
-                            Text(
-                              name,
-                              style: TextStyle(fontSize: 14.5, height: 1.2, fontWeight: FontWeight.w600, color: Shade.ink),
-                            ),
+                            if (!narrow) named,
                           ],
                         ),
                       ),
                     ],
                   ),
+                  if (narrow) named,
                   if (feat.star) const FittedBox(fit: BoxFit.scaleDown, child: Sign('Player of the match', gold: true)),
                 ],
               ),
@@ -397,7 +407,7 @@ class Played extends StatelessWidget {
     Widget best(Json? answer) {
       final star = answer?['awards']?['playerOfTheMatch'], side = teamOf(game, answer?['awards']?['teams']?['playerOfTheMatch']);
       return BestOfBoth(_best, sides, [
-        for (final i in [0, 1]) bestOf(cards, i, side == null || side.id == sides[i].team.id ? star : null),
+        for (final i in [0, 1]) bestOf(cards, i, star: side == null || side.id == sides[i].team.id ? star : null),
       ]);
     }
 
@@ -405,8 +415,8 @@ class Played extends StatelessWidget {
     return Fetch('/v1/cups/${room.id}/fixtures/${fixture.id}/statistics', instead: (_, _) => best(null), (_, answer, _) => best(answer));
   }
 
-  /// The most runs, and the most wickets with the lower rate.
-  static List<Feat> bestOf(Iterable<Innings> cards, int side, [Object? star]) {
+  /// The [most] with the most runs, and as many with the most wickets and the lower rate.
+  static List<Feat> bestOf(Iterable<Innings> cards, int side, {Object? star, int most = 2}) {
     final bat = [
       for (final c in cards)
         if (c.batting == side) ...c.bat.where((b) => b.balls > 0),
@@ -416,14 +426,14 @@ class Played extends StatelessWidget {
         if (c.batting != side) ...c.bowl.where((b) => b.balls > 0),
     ]..sort((a, b) => a.wickets != b.wickets ? b.wickets - a.wickets : (a.runs / a.balls).compareTo(b.runs / b.balls));
     return [
-      if (bat.firstOrNull case final b?)
+      for (final b in bat.take(most))
         (player: b.player, figure: '${b.runs}${b.how == null ? '*' : ''}', about: 'off ${b.balls}', star: b.player == star),
-      if (bowl.firstOrNull case final b?)
+      for (final b in bowl.take(most))
         (
           player: b.player,
           figure: '${b.wickets}/${b.runs}',
           about: 'in ${oversText(b.balls)}',
-          star: b.player == star && b.player != bat.firstOrNull?.player,
+          star: b.player == star && !bat.take(most).any((a) => a.player == star),
         ),
     ];
   }

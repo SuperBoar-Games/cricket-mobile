@@ -94,7 +94,12 @@ class _CupMatchesState extends State<CupMatches> with SingleTickerProviderStateM
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 14,
                   children: [
-                    if (champion != null) _Won(cup, champion) else if (next != null) NextMatch(room, next),
+                    if (champion != null) ...[
+                      _Won(cup, champion),
+                      if (cup.fixtures.where((f) => f.stage == 'final' && f.result != null).firstOrNull case final f?)
+                        RoundCard(room, 'The final', [f]),
+                    ] else if (next != null)
+                      NextMatch(room, next),
                     if (followed != null) SeasonWay(room, followed),
                     // Without a date the next match has this as its button.
                     if (you.can('times') && cup.rounds.any((r) => r.open) && (next?.startsAt != null || next?.startedAt != null))
@@ -815,6 +820,11 @@ class _SeasonWayState extends State<SeasonWay> {
     final cup = widget.room.cup, team = widget.team, stops = _stopsOf(context, cup, team);
     if (stops.length < 2) return const SizedBox.shrink();
     final played = stops.where((s) => _marks.containsKey(s.state)).length;
+    final own = [
+      for (final f in cup.fixtures)
+        if (f.has(team.id)) f,
+    ]..sort((a, b) => a.round == b.round ? byTime(a, b) : a.round - b.round);
+    final out = _outOf(cup, team, own);
     final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5), large = scaler.scale(1);
     final (ys, base) = _levels(stops);
     final high = stops.indexed.fold(0.0, (most, stop) {
@@ -832,7 +842,7 @@ class _SeasonWayState extends State<SeasonWay> {
             children: [
               SandPart(
                 team.id == widget.room.you.team ? 'Your season' : 'Season of ${team.name}',
-                aside: Text('$played of ${stops.length - 1} played'),
+                aside: Text(out ?? '$played of ${stops.where((s) => s.fixture != null).length} played'),
                 [
                   SizedBox(
                     height: high,
@@ -1180,6 +1190,17 @@ class _Over extends SingleChildLayoutDelegate {
   bool shouldRelayout(_Over old) => old.x != x || old.up != up;
 }
 
+/// How it ended for a team that can no longer win, or nothing while it can.
+String? _outOf(Cup cup, Team team, List<Fixture> own) {
+  final last = own.lastOrNull;
+  if (last == null || cup.champion == team.id || own.any((f) => f.result == null)) return null;
+  if (last.stage == 'league') {
+    return cup.fixtures.any((f) => f.stage != 'league') ? 'Finished ${placeOf(cup, team.id)}, out' : null;
+  }
+  if (last.stage == 'q1' || last.result!.winner == team.id) return null;
+  return last.stage == 'final' ? 'Lost the final' : 'Out in ${stageText(last).toLowerCase()}';
+}
+
 List<_Stop> _stopsOf(BuildContext context, Cup cup, Team team) {
   final own = [
     for (final f in cup.fixtures)
@@ -1190,7 +1211,7 @@ List<_Stop> _stopsOf(BuildContext context, Cup cup, Team team) {
       champion == null && cup.status == 'league' && own.every((f) => f.stage == 'league') && cup.rounds.any((r) => r.stage != 'league');
   return [
     for (final f in own) _stopOf(context, cup, team, f, f == next),
-    if (own.isNotEmpty)
+    if (own.isNotEmpty && _outOf(cup, team, own) == null)
       (
         state: champion?.id == team.id ? _State.reached : _State.ahead,
         kit: null,

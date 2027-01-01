@@ -19,6 +19,7 @@ import 'players.dart';
 import 'scene.dart';
 import 'scoreboard.dart';
 import 'seen.dart';
+import 'sections.dart';
 import 'session.dart';
 import 'statistics.dart';
 import 'theme.dart';
@@ -53,6 +54,36 @@ class _Day extends StatelessWidget {
     child: Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Text(name, style: big(22, color: Shade.cream)),
+    ),
+  );
+}
+
+/// The way to a quick match.
+class _QuickCard extends StatelessWidget {
+  const _QuickCard();
+
+  @override
+  Widget build(BuildContext context) => Press(
+    onTap: () => Frame.of(context)?.go(Place.quick),
+    radius: 18,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        spacing: 12,
+        children: [
+          const Icon(Icons.sports_cricket, size: 30, color: Shade.gold),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Play a quick match', style: big(20, color: Shade.cream)),
+                const Text('Against the computer or a friend', style: seaText),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right, color: Shade.cream),
+        ],
+      ),
     ),
   );
 }
@@ -142,6 +173,20 @@ class _MatchesPageState extends State<MatchesPage> with Asks {
     ];
   }
 
+  /// The way to a match at once, over both parts.
+  static const _start = _QuickCard();
+
+  /// A few more stops below the others, each with its day.
+  List<Widget> _besides(String title, List<Json> some) => [
+    if (some.isNotEmpty) _Day(title),
+    for (final (i, m) in some.indexed)
+      if ((stop: i, from: i > 0, on: i < some.length - 1) case final leg)
+        m.containsKey('against')
+            ? MyMatch(m as MyFixture, leg, dated: false, now: _mine.scores[m['match']])
+            : QuickMatch(m, leg, dated: false, now: _mine.scores[m['id']]),
+  ];
+  static const _few = 5;
+
   /// First what is on, then the invitations, yours to answer before those you sent, then the matches of the cups by day.
   Widget _coming(List<Json> friendly) {
     final all = _mine.toPlay, open = friendly.where((m) => m['result'] == null).toList();
@@ -168,8 +213,11 @@ class _MatchesPageState extends State<MatchesPage> with Asks {
     // Not one that waits for somebody else to accept, when there is another.
     final main = stops.where((m) => !asked.contains(m)).firstOrNull ?? stops.firstOrNull;
     final now = context.session.link.now;
+    final over = friendly.where((m) => m['result'] != null).take(_few).toList();
+    final nothing = all != null && stops.isEmpty;
     final firsts = {for (final c in cups) all!.firstWhere((f) => f.cup == c.id).id};
     return _part([
+      if (!nothing || over.isNotEmpty) _start,
       if (_mine.error != null) Notice(_mine.error!, warn: true),
       if (cups.length + (open.isEmpty ? 0 : 1) > 1) _pick(choices, only),
       if (all == null) const Notice('The matches of your cups could not be loaded. Pull down to try again.', warn: true),
@@ -178,8 +226,8 @@ class _MatchesPageState extends State<MatchesPage> with Asks {
         main: main,
         late: (f) => firsts.contains(f.id) && f.waitingFor == 'you' && (f.startsAt?.millisecondsSinceEpoch ?? now) < now,
       ),
-      if (all != null && stops.isEmpty)
-        Nothing('Nothing to play', null, button: 'See the ways to play', go: () => Frame.of(context)?.go(Place.home)),
+      if (nothing) Nothing('Nothing to play', null, button: 'See the ways to play', go: () => Frame.of(context)?.go(Place.home)),
+      ..._besides('Last quick matches', over),
     ]);
   }
 
@@ -188,7 +236,8 @@ class _MatchesPageState extends State<MatchesPage> with Asks {
     final over = [...friendly.where((m) => m['result'] != null)], cups = _mine.playedIn;
     final (choices, only) = _choice(cups, over.isNotEmpty);
     final pick = cups.length + (over.isEmpty ? 0 : 1) > 1 ? _pick(choices, only) : null;
-    if (only == _quick) return _part([?pick, ..._days(over)]);
+    final next = _besides('Next in your cups', [for (final f in (_mine.toPlay ?? const <MyFixture>[]).take(_few)) f.j]);
+    if (only == _quick) return _part([_start, ?pick, ..._days(over), ...next]);
     final path =
         '/v1/me/results${only.isEmpty
             ? ''
@@ -196,24 +245,34 @@ class _MatchesPageState extends State<MatchesPage> with Asks {
             ? '?competition=$only'
             : '?cup=$only'}';
     DateTime timeOf(Json m) => m.containsKey('against') ? (m as MyFixture).startsAt ?? DateTime(9999) : _made(m);
-    return Paged(path, key: ValueKey(path), 'results', more: 'Show more', loading: const Loading('Loading the results', [Pale.cards]), (
-      context,
-      pages,
-    ) {
-      final played = [for (final p in pages) ...(p['results'] as List).cast<Json>()];
-      // Older than the last one of these, a quick match waits for the next page.
-      final last = pages.last['more'] && played.isNotEmpty ? timeOf(played.last) : DateTime(0);
-      final results = [...played, if (only.isEmpty) ...over.where((m) => !timeOf(m).isBefore(last))];
-      // In their order where the times are the same.
-      final order = {for (final (i, m) in results.indexed) m: i};
-      results.sort(
-        (a, b) => switch (timeOf(b).compareTo(timeOf(a))) {
-          0 => order[a]! - order[b]!,
-          final by => by,
-        },
-      );
-      return [?pick, ..._days(results), if (results.isEmpty) const Nothing('No results yet', null)];
-    });
+    return Paged(
+      path,
+      key: ValueKey(path),
+      'results',
+      more: 'Show more',
+      foot: next,
+      loading: const Loading('Loading the results', [Pale.cards]),
+      (context, pages) {
+        final played = [for (final p in pages) ...(p['results'] as List).cast<Json>()];
+        // Older than the last one of these, a quick match waits for the next page.
+        final last = pages.last['more'] && played.isNotEmpty ? timeOf(played.last) : DateTime(0);
+        final results = [...played, if (only.isEmpty) ...over.where((m) => !timeOf(m).isBefore(last))];
+        // In their order where the times are the same.
+        final order = {for (final (i, m) in results.indexed) m: i};
+        results.sort(
+          (a, b) => switch (timeOf(b).compareTo(timeOf(a))) {
+            0 => order[a]! - order[b]!,
+            final by => by,
+          },
+        );
+        return [
+          if (results.isNotEmpty || next.isNotEmpty) _start,
+          ?pick,
+          ..._days(results),
+          if (results.isEmpty) const Nothing('No results yet', null),
+        ];
+      },
+    );
   }
 
   @override
@@ -418,7 +477,7 @@ class _Standings extends StatelessWidget {
   final Json group;
   final int on;
 
-  static const Columns _columns = [('Played', 52), ('Points', 50)];
+  static const Columns _columns = [('Played', 50), ('Won', 40), ('Lost', 40), ('NRR', 56), ('Points', 50)];
 
   @override
   Widget build(BuildContext context) {
@@ -432,22 +491,16 @@ class _Standings extends StatelessWidget {
       return FigureRow(
         team['name'],
         _columns,
-        ['${s['played'] ?? 0}', '${s['points'] ?? 0}'],
-        main: 1,
+        [
+          for (final key in const ['played', 'won', 'lost']) '${s[key] ?? 0}',
+          if (rate == null) '' else '${rate > 0 ? '+' : ''}${rate.toStringAsFixed(2)}',
+          '${s['points'] ?? 0}',
+        ],
+        main: 4,
         own: own,
         onTap: () => open<void>(context, CupPage(CupLink(group['id']), part: Part.squads)),
         lead: Ranked(i + 1, Shirt(team['jersey'], team['emblem'], size: 32), ink: own ? Shade.cream : Shade.ink, through: i < on, own: own),
-        about: [
-          team['manager'] ?? 'No manager',
-          if (team['through'] == true) 'through',
-          if (team['removed'] == true) 'removed',
-          if (rate != null)
-            'NRR ${rate > 0
-                ? '+'
-                : rate < 0
-                ? '−'
-                : ''}${rate.abs().toStringAsFixed(2)}',
-        ].join(', '),
+        about: [team['manager'] ?? 'No manager', if (team['through'] == true) 'through', if (team['removed'] == true) 'removed'].join(', '),
         lines: 2,
       );
     }
@@ -983,7 +1036,30 @@ class PoolPart extends StatefulWidget {
 }
 
 class _PoolPartState extends State<PoolPart> {
-  final _finder = Finder('Form');
+  static const _parts = {
+    'Batting': ['Timing', 'Power', 'v pace', 'v spin', 'Rotation', 'Defence'],
+    'Bowling': ['Threat', 'Control', 'Variety', 'Pace', 'Swing', 'Seam', 'Turn', 'Flight', 'Drift'],
+    'Fielding': ['Catching', 'Ground', 'Keeping', 'Composure', 'Leadership'],
+  };
+
+  /// The columns of each part: what only pace or only spin has shares one.
+  static const _columns = {
+    'Bowling': [
+      ['Threat'],
+      ['Control'],
+      ['Variety'],
+      ['Pace', 'Turn'],
+      ['Swing', 'Flight'],
+      ['Seam', 'Drift'],
+    ],
+  };
+
+  /// What is shown first for each of the kinds.
+  static const _ofKind = ['Batting', 'Fielding', 'Batting', 'Bowling', 'Bowling'];
+
+  final _finder = Finder('Form', only: ['Form', 'Age', 'Price', for (final part in _parts.values) ...part]);
+  String _part = 'Batting';
+  int? _kind;
   final _scroll = ScrollController();
 
   /// So many stand on the rocks, and the list goes on after them.
@@ -995,7 +1071,29 @@ class _PoolPartState extends State<PoolPart> {
     'v pace': 'Best against pace',
     'v spin': 'Best against spin',
     'Threat': 'Best wicket threat',
+    'Ground': 'Best ground fielding',
+    'Age': 'Youngest',
   };
+  static String _bestAt(String by) => _best[by] ?? 'Best ${by.toLowerCase()}';
+
+  /// What the best are shown for: what the list is sorted by, then what counts for the kind.
+  List<String> _counts() => {
+    _finder.by,
+    ...switch (_finder.kind) {
+      1 => const ['Keeping', 'Timing', 'Form'],
+      0 => const ['Form', 'Timing', 'Power'],
+      3 || 4 => const ['Form', 'Threat', 'Control'],
+      _ => const ['Form', 'Timing', 'Threat'],
+    },
+  }.take(3).toList();
+
+  List<Player> _bestIn(Iterable<Player> players, String by) =>
+      ([...players.where((p) => measures[by]!(p) != null)]..sort(Finder(by).order)).take(_onRocks).toList();
+
+  void _show(String part) {
+    _part = part;
+    if (!_parts[part]!.contains(_finder.by)) _finder.by = _parts[part]!.first;
+  }
 
   @override
   void dispose() {
@@ -1007,6 +1105,12 @@ class _PoolPartState extends State<PoolPart> {
   void _changed() {
     final foot = _finder.find.trim().isEmpty && !largeText(context) ? 12 + Podium.high(context) : 0.0;
     if (_scroll.offset > foot) _scroll.jumpTo(foot);
+    if (_kind != _finder.kind) {
+      _kind = _finder.kind;
+      if (_kind != null) _show(_ofKind[_kind!]);
+    }
+    // What the list is sorted by has a column.
+    _part = _parts.entries.where((e) => e.value.contains(_finder.by)).firstOrNull?.key ?? _part;
     setState(() {});
   }
 
@@ -1014,7 +1118,11 @@ class _PoolPartState extends State<PoolPart> {
   Widget build(BuildContext context) {
     final session = SessionScope.of(context), by = _finder.by;
     final players = [...session.pool.where(_finder.fits)]..sort(_finder.order);
-    final names = figuresFor(players.map((p) => p.kind), by);
+    final shared =
+        _columns[_part] ??
+        [
+          for (final name in _parts[_part]!) [name],
+        ];
     // Who looks for somebody sees the list at once.
     final free = _finder.find.trim().isEmpty && !largeText(context), rocks = free && players.length >= _onRocks;
     final listed = rocks ? players.sublist(_onRocks) : players;
@@ -1036,7 +1144,7 @@ class _PoolPartState extends State<PoolPart> {
                     if (rocks)
                       Padding(
                         padding: const EdgeInsets.only(top: 12),
-                        child: Podium('pool $by ${_finder.kind}', title: _best[by] ?? 'Best ${by.toLowerCase()}', [
+                        child: Podium('pool $by ${_finder.kind}', title: _bestAt(by), [
                           for (final (i, p) in players.take(_onRocks).indexed)
                             Best(
                               rank: i + 1,
@@ -1060,6 +1168,13 @@ class _PoolPartState extends State<PoolPart> {
                 decoration: BoxDecoration(color: Shade.sand),
                 sliver: SliverMainAxisGroup(
                   slivers: [
+                    if (rocks)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                          child: _Besides([for (final name in _counts().skip(1)) (_bestAt(name), name, _bestIn(players, name))]),
+                        ),
+                      ),
                     PinnedHeaderSliver(
                       child: ColoredBox(
                         color: Shade.sand,
@@ -1067,10 +1182,16 @@ class _PoolPartState extends State<PoolPart> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             FinderBar(_finder, _changed),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                              child: Segments(_parts.keys.toList(), {
+                                _parts.keys.toList().indexOf(_part),
+                              }, (i) => setState(() => _show(_parts.keys.elementAt(i)))),
+                            ),
                             if (listed.isNotEmpty)
                               Padding(
                                 padding: side,
-                                child: FigureHead('Players', columnsOf(names), count: players.length, size: 20, above: 8),
+                                child: FigureHead('Players', _wide(shared, box.maxWidth), count: players.length, size: 20, above: 8),
                               ),
                           ],
                         ),
@@ -1085,7 +1206,7 @@ class _PoolPartState extends State<PoolPart> {
                             padding: RowCard.inside,
                             sliver: SliverList.builder(
                               itemCount: listed.length,
-                              itemBuilder: (_, i) => LastRow(i == listed.length - 1, child: compared(listed[i], names, by)),
+                              itemBuilder: (_, i) => LastRow(i == listed.length - 1, child: _row(listed[i], shared, box.maxWidth)),
                             ),
                           ),
                         ),
@@ -1111,4 +1232,57 @@ class _PoolPartState extends State<PoolPart> {
       ),
     );
   }
+
+  /// As wide as the card together, so that no name of a column is made small.
+  static Columns _wide(List<List<String>> shared, double wide) => [
+    for (final names in shared) (names.join(' /\n'), min(64, (wide - 56) / shared.length)),
+  ];
+
+  /// All figures of the part, and below the name what the other lists have as columns.
+  Widget _row(Player p, List<List<String>> shared, double wide) => PlayerRow(
+    p,
+    columns: _wide(shared, wide),
+    cells: [for (final names in shared) names.map((n) => measured(n, p)).where((t) => t.isNotEmpty).firstOrNull ?? '–'],
+    main: shared.indexWhere((names) => names.contains(_finder.by)),
+    about: '${p.nation}, ${p.age}, ${measured('Price', p)}, form ${measured('Form', p)}',
+  );
+}
+
+/// The best three of two more figures, in cards beside each other.
+class _Besides extends StatelessWidget {
+  const _Besides(this.all);
+  final List<(String title, String by, List<Player> best)> all;
+
+  @override
+  Widget build(BuildContext context) => IntrinsicHeight(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        for (final (title, by, best) in all)
+          Expanded(
+            child: SandCard([
+              Semantics(
+                header: true,
+                child: Text(title, style: bold.copyWith(fontSize: 15, color: Shade.ink)),
+              ),
+              for (final p in best)
+                SandLine(
+                  last: p == best.last,
+                  onTap: () => showPlayer(context, p),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      Expanded(
+                        child: Text(p.name, style: sandText.copyWith(color: Shade.ink)),
+                      ),
+                      Text(measured(by, p), style: big(18, color: Shade.ink)),
+                    ],
+                  ),
+                ),
+            ]),
+          ),
+      ],
+    ),
+  );
 }

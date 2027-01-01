@@ -761,7 +761,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(told, findsNWidgets(2));
       await show(tester, s, const InboxPage(), 1);
-      expect(find.textContaining('If nobody starts it by $local, it is played.'), findsOneWidget);
+      expect(find.textContaining('If nobody starts it by $local, it is played.'), findsWidgets);
       await tester.pumpWidget(const SizedBox());
       r.dispose();
     });

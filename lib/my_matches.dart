@@ -15,6 +15,7 @@ import 'models.dart';
 import 'motion.dart';
 import 'room.dart';
 import 'scene.dart';
+import 'scoreboard.dart' show LiveChip;
 import 'session.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -227,9 +228,12 @@ Result? _standing(Stand? now, int own) => now?.batting == null ? null : (now!.si
 }
 
 class MyMatch extends StatelessWidget {
-  const MyMatch(this.match, this.leg, {super.key, this.main = false, this.late = false, this.now});
+  const MyMatch(this.match, this.leg, {super.key, this.main = false, this.late = false, this.now, this.dated = true});
   final MyFixture match;
   final Leg leg;
+
+  /// Whether its day stands above it.
+  final bool dated;
 
   /// The next one, with its button.
   final bool main;
@@ -271,13 +275,23 @@ class MyMatch extends StatelessWidget {
       },
       lines: [
         ?text,
-        // The day stands above it.
         if (!m.over && !live && at != null)
-          at.millisecondsSinceEpoch < context.session.link.now ? 'Was due ${timeText(context, at)}' : timeText(context, at),
+          at.millisecondsSinceEpoch < context.session.link.now
+              ? 'Was due ${dated ? timeText(context, at) : whenMid(context, at)}'
+              : dated
+              ? timeText(context, at)
+              : when(context, at),
+        if (!m.over && !live && at == null && !dated) 'No date yet',
         '${m.cupName}, ${(stages[m.stage] ?? 'Round ${m.round}').toLowerCase()}',
         if (!m.over && !live && m.waitingFor != 'you') 'Waiting for your opponent',
       ],
-      sign: sign ?? (late && !live && !m.over ? const Sign('Waiting for you', gold: true) : null),
+      sign:
+          sign ??
+          (live && !dated
+              ? const LiveChip()
+              : late && !live && !m.over
+              ? const Sign('Waiting for you', gold: true)
+              : null),
       button: !main
           ? null
           : live
@@ -304,9 +318,12 @@ class MyMatch extends StatelessWidget {
 
 /// A quick match, with how it stands or how it ended for you.
 class QuickMatch extends StatelessWidget {
-  const QuickMatch(this.match, this.leg, {super.key, this.main = false, this.now});
+  const QuickMatch(this.match, this.leg, {super.key, this.main = false, this.now, this.dated = true});
   final Json match;
   final Leg leg;
+
+  /// Whether its day stands above it.
+  final bool dated;
 
   /// How it stands while it is played.
   final Stand? now;
@@ -344,7 +361,7 @@ class QuickMatch extends StatelessWidget {
       lines: [
         ?text,
         if (invited && side == 0) 'Not accepted yet',
-        'Quick match, ${result == null ? whenMid(context, at) : timeText(context, at)}',
+        'Quick match, ${result == null || !dated ? whenMid(context, at) : timeText(context, at)}',
       ],
       sign: sign ?? (invited && side == 1 ? const Sign('You are invited', gold: true) : null),
       button: main

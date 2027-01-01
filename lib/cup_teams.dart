@@ -449,11 +449,11 @@ class _Means extends StatelessWidget {
   }
 }
 
-// ---------- A squad in Glory ----------
+// ---------- A squad ----------
 
-/// The players of a franchise by what each does in a side, in an order to choose.
-class _GlorySquad extends StatefulWidget {
-  const _GlorySquad(this.room, this.team, {required this.season});
+/// The players of a team in an order to choose, each with all ratings. Those of a franchise stand by what each does in a side.
+class _Squad extends StatefulWidget {
+  const _Squad(this.room, this.team, {required this.season});
   final Room room;
   final Team team;
 
@@ -461,10 +461,22 @@ class _GlorySquad extends StatefulWidget {
   final bool season;
 
   @override
-  State<_GlorySquad> createState() => _GlorySquadState();
+  State<_Squad> createState() => _SquadState();
 }
 
-class _GlorySquadState extends State<_GlorySquad> {
+class _SquadState extends State<_Squad> {
+  final _only = <String>{};
+  bool get _glory => widget.room.cup.glory;
+
+  /// No player is both, so choosing one drops the other.
+  static const _opposite = {
+    'Indian': 'Overseas',
+    'Overseas': 'Indian',
+    'Capped': 'Uncapped',
+    'Uncapped': 'Capped',
+    'Available': 'Injured',
+    'Injured': 'Available',
+  };
   String _by = 'price';
 
   static const _orders = {'price': 'Priciest first', 'age': 'Youngest first', 'form': 'Best form first'};
@@ -488,7 +500,7 @@ class _GlorySquadState extends State<_GlorySquad> {
       : _list(context, const {});
 
   Widget _list(BuildContext context, Map<String, Fitness> states) {
-    final orders = {..._orders, if (states.isNotEmpty) ..._rated}, by = orders.containsKey(_by) ? _by : 'price';
+    final orders = {..._orders, if (states.isNotEmpty && _glory) ..._rated}, by = orders.containsKey(_by) ? _by : 'price';
     num first((Player, int) row) {
       final (p, price) = row;
       return switch (by) {
@@ -500,18 +512,52 @@ class _GlorySquadState extends State<_GlorySquad> {
       };
     }
 
-    final squad = boughtBy(context, widget.team)..sort((a, b) => first(a).compareTo(first(b)));
+    bool fits(Player p, String only) => switch (only) {
+      'Indian' => !p.overseas,
+      'Overseas' => p.overseas,
+      'Capped' => p.capped,
+      'Uncapped' => !p.capped,
+      'Injured' => states[p.id]?.injury != null,
+      _ => states[p.id]?.injury == null,
+    };
+    final whole = boughtBy(context, widget.team), auction = widget.room.cup.status == 'auction';
+    final filters = [..._opposite.keys.take(states.isEmpty ? 4 : 6)], only = _only.where(filters.contains);
+    final squad = [...whole.where((r) => only.every((o) => fits(r.$1, o)))]..sort((a, b) => first(a).compareTo(first(b)));
     final groups = <String, List<(Player, int)>>{};
     for (final (kind, rows) in groupsOf(squad, Player.kinds, (r) => r.$1.kind)) {
       for (final row in rows) {
-        (groups[_partOf(row.$1, states[row.$1.id], kind)] ??= []).add(row);
+        (groups[_glory ? _partOf(row.$1, states[row.$1.id], kind) : kind] ??= []).add(row);
       }
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 16),
-        Pick<String>(by, orders, (o) => setState(() => _by = o), label: 'Order'),
+        if (!auction) ...[
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final name in filters)
+                ChoiceChip(
+                  label: Text('$name ${whole.where((r) => fits(r.$1, name)).length}'),
+                  selected: _only.contains(name),
+                  showCheckmark: false,
+                  onSelected: (on) => setState(() {
+                    _only.remove(_opposite[name]);
+                    on ? _only.add(name) : _only.remove(name);
+                  }),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Pick<String>(by, orders, (o) => setState(() => _by = o), label: 'Order'),
+        ],
+        if (squad.isEmpty && whole.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: Nothing('Nobody fits every filter', null, button: 'Show everyone', go: () => setState(_only.clear)),
+          ),
         for (final MapEntry(key: name, value: group) in groups.entries)
           FigureTable(name, priced, count: group.length, [
             for (final (p, price) in group)
@@ -521,10 +567,11 @@ class _GlorySquadState extends State<_GlorySquad> {
                   price,
                   lines: 2,
                   about: [
-                    '${p.nation}, ${p.age} · Form ${p.details['form'] ?? '—'}',
+                    '${p.nation}, ${p.age}',
                     if (state != null) state.injury ?? '${state.band.toLowerCase()} ${state.fitness.floor()}%',
                   ].join(', '),
                   tags: [if (state?.injury != null) const Tag('Hurt', color: Tone.dangerFill)],
+                  strip: AllRatings(p),
                 ),
           ]),
       ],
@@ -558,6 +605,13 @@ class _TeamPageState extends State<_TeamPage> {
   static const _sky = 104.0;
 
   var _chosen = _Part.squad;
+
+  static const _icons = {
+    _Part.squad: Icons.groups_outlined,
+    _Part.matches: Icons.event_outlined,
+    _Part.ratings: Icons.leaderboard_outlined,
+    _Part.fitness: Icons.favorite_outline,
+  };
 
   Room get room => widget.room;
   Team get team => widget.team;
@@ -615,6 +669,7 @@ class _TeamPageState extends State<_TeamPage> {
             [for (final p in parts) p.name[0].toUpperCase() + p.name.substring(1)],
             {parts.indexOf(part)},
             (i) => setState(() => _chosen = parts[i]),
+            signs: [for (final p in parts) Icon(_icons[p])],
           ),
         ],
         if (part == _Part.squad && groups.isEmpty)
@@ -623,11 +678,7 @@ class _TeamPageState extends State<_TeamPage> {
           ]),
       ],
       rest: switch (part) {
-        _Part.squad when cup.glory && groups.isNotEmpty => [_GlorySquad(room, team, season: season)],
-        _Part.squad => [
-          for (final (name, group) in groups)
-            FigureTable(name, priced, count: group.length, [for (final (player, price) in group) PlayerRow.price(player, price)]),
-        ],
+        _Part.squad => [if (groups.isNotEmpty) _Squad(room, team, season: season)],
         _Part.matches => [
           for (final (title, list) in [
             ('Latest matches', [...matches.reversed.where((f) => f.result != null)]),

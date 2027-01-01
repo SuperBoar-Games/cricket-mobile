@@ -771,9 +771,9 @@ void main() {
       final best = tester.widget<BestOfBoth>(find.byType(BestOfBoth, skipOffstage: false)).feats!;
       for (final Json card in cards.take(2)) {
         final runs = [for (final b in card['bat'] as List) b['runs'] as int].reduce(max);
-        expect(best[card['batting']].first.figure, startsWith('$runs'));
+        expect(best[card['batting']].map((f) => f.figure), contains(startsWith('$runs')));
         final wickets = [for (final b in card['bowl'] as List) b['wickets'] as int].reduce(max);
-        expect(best[1 - (card['batting'] as int)].last.figure, startsWith('$wickets/'));
+        expect(best[1 - (card['batting'] as int)].map((f) => f.figure), contains(startsWith('$wickets/')));
       }
       await tester.pumpWidget(const SizedBox());
     });

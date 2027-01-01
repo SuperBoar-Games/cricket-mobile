@@ -206,6 +206,43 @@ class Verdict extends StatelessWidget {
   }
 }
 
+/// How both innings went, on the first page of a finished match.
+class HowItWent extends StatefulWidget {
+  const HowItWent(this.room, {super.key});
+  final MatchRoom room;
+
+  @override
+  State<HowItWent> createState() => _HowItWentState();
+}
+
+class _HowItWentState extends State<HowItWent> {
+  late Json? _found = widget.room.had('analysis');
+  bool _asks = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _ask(() async => await widget.room.read('analysis'), () => mounted).then((got) {
+      if (mounted) {
+        setState(() {
+          _found = got ?? _found;
+          _asks = false;
+        });
+      }
+    }).ignore();
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (_found) {
+    final found? => Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: HowWon(widget.room.game, found, named: HowWon.went),
+    ),
+    _ when _asks => const SandPart(HowWon.went, [SizedBox(height: 240, child: Loading.rows('Loading how it went'))]),
+    _ => const SizedBox.shrink(),
+  };
+}
+
 class ReportTab extends StatefulWidget {
   const ReportTab(this.room, this.awards, {super.key});
   final MatchRoom room;

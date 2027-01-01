@@ -6,6 +6,8 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'live.dart';
+
 import 'models.dart';
 import 'players.dart';
 import 'room.dart';
@@ -144,6 +146,28 @@ class SquadReport extends StatelessWidget {
   final Room room;
   final int team;
 
+  static const Columns _paid = [('Paid', 76), ('Usual', 76)];
+
+  static List<Widget> _facts(List<(String, String)> rows) => [
+    for (final (name, value) in rows)
+      SandLine(
+        last: name == rows.last.$1,
+        child: Row(
+          spacing: 12,
+          children: [
+            Flexible(flex: 0, child: Text(name, style: sandText)),
+            Expanded(
+              child: Text(
+                value,
+                textAlign: TextAlign.right,
+                style: bold.copyWith(color: Shade.ink),
+              ),
+            ),
+          ],
+        ),
+      ),
+  ];
+
   @override
   Widget build(BuildContext context) => Fetch(
     '/v1/cups/${room.id}/teams/$team/squad-report',
@@ -153,6 +177,15 @@ class SquadReport extends StatelessWidget {
       final areas = (report['areas'] as List).cast<Json>(), spending = (report['spending'] as List).cast<Json>();
       final gaps = (report['gaps'] as List).cast<String>();
       final most = spending.fold<num>(1, (n, s) => max(n, s['spent'] as num));
+      final Json? analysis = report['analysis'];
+      final pool = context.session.players;
+      final captains = [
+        for (final id in (analysis?['captains'] as List? ?? const [])) context.session.players[id]?.name ?? context.who(id),
+      ];
+      final deals = <(String, Json)>[
+        if (analysis?['value'] case final Json deal) ('Best value', deal),
+        if (analysis?['premium'] case final Json deal) ('Costly', deal),
+      ];
       String whole(Object? n) => '${(n as num).round()}';
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -165,8 +198,29 @@ class SquadReport extends StatelessWidget {
                 whole(a['rating']),
                 against: (share: a['average'] / 100, value: whole(a['average']), words: 'all teams'),
                 wide: 28,
-                last: a == areas.last && gaps.isEmpty,
+                last: a == areas.last,
               ),
+          ]),
+          if (analysis != null)
+            SandPart(analysis['style'], [
+              Text(analysis['description'], style: sandText),
+              const SizedBox(height: 8),
+              ..._facts([
+                if (analysis['homeFit'] case final Object n) ('At home, of 100', '$n'),
+                if (analysis['awayFit'] case final Object n) ('Away, of 100', '$n'),
+                if (analysis['adaptability'] case final Object n) ('Overseas players settle, of 10', '$n'),
+                if (analysis['form'] case final Object n) ('Form, of 10', '$n'),
+                ('Could be captain', captains.isEmpty ? 'Nobody' : captains.join(', ')),
+              ]),
+            ]),
+          SandPart('The squad', [
+            ..._facts([
+              for (final (name, key) in const [('Players', 'players'), ('Overseas', 'overseas'), ('Capped', 'capped')])
+                if (report[key] case final Object n) (name, '$n'),
+              if (report['averageAge'] case final num age) ('Average age', age.toStringAsFixed(1)),
+              for (final c in (analysis?['composition'] as List? ?? const [])) ('${c['name']}', '${c['count']}'),
+              for (final c in (analysis?['phases'] as List? ?? const [])) ('${c['name']} options', '${c['count']}'),
+            ]),
             if (gaps.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 10, bottom: 2),
@@ -177,6 +231,21 @@ class SquadReport extends StatelessWidget {
             for (final s in spending)
               BarRow('${s['name']},\u00a0${s['count']}', s['spent'] / most, shortMoney(s['spent']), wide: 72, last: s == spending.last),
           ]),
+          if (deals.isNotEmpty)
+            FigureTable('Prices against players like them', _paid, [
+              for (final (label, deal) in deals)
+                FigureRow(
+                  context.session.players[deal['player']]?.name ?? context.who(deal['player']),
+                  _paid,
+                  [shortMoney(deal['price']), shortMoney((deal['peerMedian'] as num).round())],
+                  main: 0,
+                  about: label,
+                  onTap: switch (pool[deal['player']]) {
+                    final p? => () => showPlayer(context, p),
+                    _ => null,
+                  },
+                ),
+            ]),
         ],
       );
     },
@@ -250,7 +319,12 @@ class TeamCondition extends StatelessWidget {
                 pool[c.player]!.name,
                 c.fitness / 100,
                 '${c.fitness.floor()}',
-                about: inWords([c.injury ?? c.band, c.form]),
+                about: inWords([
+                  c.injury ?? c.band,
+                  c.form,
+                  for (final e in (c.j['events'] as List? ?? const []).cast<Json>())
+                    '${e['name']}${_signed(e['change'] ?? 0) == '0' ? '' : ' (${_signed(e['change'])})'}',
+                ]),
                 low: c.injury != null,
                 wide: 32,
                 onTap: () => showPlayer(context, pool[c.player]!),

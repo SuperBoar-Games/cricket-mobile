@@ -108,6 +108,7 @@ void main() {
   for (final text in [1.0, 2.0]) {
     testWidgets('matches to play say when they are late, and results come from all cups or one, text x$text', (tester) async {
       await show(tester, FakeApi(_answers), text: text);
+      Finder page() => find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable().last;
       frame(tester).go(Place.matches);
       await tester.pumpAndSettle();
       expect(find.text('Was due 1:10\u00a0PM'), findsOneWidget);
@@ -115,15 +116,17 @@ void main() {
       await tester.tap(find.text('Results').hitTestable());
       await tester.pumpAndSettle();
       expect(find.text('Spiti Yetis'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Show more'), 100, scrollable: find.byType(Scrollable).last);
+      await tester.scrollUntilVisible(find.text('Show more'), 100, scrollable: page());
       await tester.ensureVisible(find.text('Show more'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Show more'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Harbour Herons'), 100, scrollable: find.byType(Scrollable).last);
+      await tester.scrollUntilVisible(find.text('Harbour Herons'), 100, scrollable: page());
       expect(find.text('Show more'), findsNothing);
 
-      await tester.scrollUntilVisible(find.text('All matches'), -100, scrollable: find.byType(Scrollable).last);
+      await tester.scrollUntilVisible(find.text('All matches'), -100, scrollable: page());
+      await Scrollable.ensureVisible(tester.element(find.text('All matches')), alignment: 0.5);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('All matches'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Monday Cup').last);

@@ -5,7 +5,10 @@ library;
 import 'package:material_ui/material_ui.dart';
 
 import 'gullyverse.dart';
-import 'legacy.dart' show Crown;
+import 'career.dart' show ShareBar;
+import 'cup_matches.dart' show StageCard;
+import 'ground.dart' show Numbers;
+import 'legacy.dart';
 import 'models.dart';
 import 'motion.dart';
 import 'scene.dart';
@@ -32,9 +35,9 @@ class AccountPage extends StatelessWidget {
         final since = DateTime.tryParse(me['createdAt'] ?? '')?.toLocal();
         return ScenePage(
           title: _title,
-          about: since == null ? null : 'Playing since ${MaterialLocalizations.of(context).formatShortDate(since)}',
           actions: const [],
           body: SandList('account', [
+            _Hung(name, since),
             const _Won(),
             SandPart('Your details', [
               SandRow('Username', about: name),
@@ -106,72 +109,127 @@ class _Won extends StatelessWidget {
         )
       : _missing('What you have won', 'what you have won', error);
 
-  Widget _board(BuildContext context, World world, Career career) {
-    final f = career.franchise, titles = career.tournaments.where((t) => t.champion && t.j['mode'] == 'glory').length;
-    void go() => open<void>(context, GullyversePage(part: f == null ? 0 : 2)).ignore();
-    Widget fact(Widget sign, String text) => Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 6,
-      children: [
-        sign,
-        Flexible(
-          child: Text(text, style: big(17, color: Shade.cream)),
-        ),
-      ],
-    );
-    final crowns = LayoutBuilder(
-      builder: (_, box) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [for (final r in world.regions) Crown(career.crowns.contains(r.id), size: box.maxWidth / world.regions.length - 4)],
-          ),
-          const DecoratedBox(
-            decoration: BoxDecoration(color: Color(0xffb96f35), borderRadius: BorderRadius.all(Radius.circular(2))),
-            child: SizedBox(height: 4),
-          ),
-        ],
-      ),
-    );
-    final card = Padding(
-      padding: const EdgeInsets.all(14),
-      child: OnSea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
-          children: [
-            ExcludeSemantics(child: crowns),
-            if (f == null) ...[
+  Widget _board(BuildContext context, World world, Career career) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const SizedBox(height: 16),
+      if (career.franchise case final own?) ...[
+        Shelf(world, career),
+        _Matches(world, own.season),
+      ] else
+        Night(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              ExcludeSemantics(
+                child: LayoutBuilder(
+                  builder: (_, box) => Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      for (final r in world.regions) Crown(false, key: ValueKey(r.id), size: box.maxWidth / world.regions.length - 4),
+                    ],
+                  ),
+                ),
+              ),
               Text('No franchise yet', style: big(23, color: Shade.cream)),
               const Text('In the Gullyverse you climb ten divisions and win a crown on each island.', style: seaText),
               Give(
                 FilledButton(
-                  onPressed: go,
+                  onPressed: () => open<void>(context, const GullyversePage()).ignore(),
                   child: const Text('See the Gullyverse', textAlign: TextAlign.center),
                 ),
               ),
-            ] else
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12,
-                runSpacing: 8,
-                children: [
-                  Text('${career.crowns.length} of ${world.regions.length} crowns', style: big(17, color: Shade.cream)),
-                  fact(const Icon(Icons.emoji_events, size: 24, color: Shade.gold), count(titles, 'trophy', 'trophies')),
-                  fact(Shirt(f.jersey, f.emblem, size: 28), 'Division ${f.division}'),
-                ],
-              ),
-          ],
+            ],
+          ),
         ),
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: f == null
-          ? Night(padding: EdgeInsets.zero, child: card)
-          : Press(onTap: go, radius: 18, label: 'What you have won', child: card),
+    ],
+  );
+}
+
+/// The matches in Glory and on each level of Immortal, and the place among all franchises.
+class _Matches extends StatelessWidget {
+  const _Matches(this.world, this.season);
+  final World world;
+  final int season;
+
+  static const Columns _won = [('Won', 72)];
+
+  @override
+  Widget build(BuildContext context) =>
+      Fetch('/v1/gullyverse/franchises', instead: (_, error) => _missing('Your matches', 'your matches', error), (context, answer, _) {
+        final all = (answer['franchises'] as List).cast<Json>(), own = all.where((f) => f['you'] == true).firstOrNull;
+        final rows = <(String, int, int)>[
+          if (own != null && own['played'] > 0) ('Glory', own['won'], own['played']),
+          for (final t in (own?['tiers'] as List? ?? const []).cast<Json>())
+            if (t['played'] > 0) ('Immortal, ${t['difficulty']}', t['won'], t['played']),
+        ];
+        return SandPart('Your matches', aside: rows.isEmpty ? null : const Text('Won'), [
+          if (rows.isEmpty) Text('None in the Gullyverse yet.', style: sandText),
+          for (final (name, won, played) in rows)
+            FigureRow(name, _won, ['$won of $played'], more: ShareBar(won / played), last: name == rows.last.$1),
+          if (own != null) ...[
+            const SizedBox(height: 12),
+            Numbers(columns: 2, [
+              ('Division', '${own['division']}'),
+              ('Best division', '${own['bestDivision']}'),
+              ('Season', '$season'),
+              if (own['rank'] case final int rank) ('Hall of fame', '${placeText(rank)} of ${all.length}'),
+            ]),
+          ],
+          const SizedBox(height: 14),
+          Abreast([
+            Give(
+              FilledButton(
+                style: second,
+                onPressed: () => open<void>(context, HallOfFamePage(world)).ignore(),
+                child: const Text('Hall of fame', textAlign: TextAlign.center),
+              ),
+            ),
+            Give(
+              FilledButton(
+                style: second,
+                onPressed: () => open<void>(context, const GullyversePage(part: 2)).ignore(),
+                child: const Text('Your legacy', textAlign: TextAlign.center),
+              ),
+            ),
+          ]),
+        ]);
+      });
+}
+
+/// The shirt of the franchise on its line, whose it is, and since when they play.
+class _Hung extends StatelessWidget {
+  const _Hung(this.name, this.since);
+  final String name;
+  final DateTime? since;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Fetch(
+      '/v1/gullyverse',
+      instead: (context, _) => _card(context, null),
+      (context, answer, _) => _card(context, Career(answer).franchise),
+    ),
+  );
+
+  Widget _card(BuildContext context, Franchise? own) {
+    Widget line(String text) => Text(text, textAlign: TextAlign.center, style: seaText.copyWith(fontSize: 15));
+    return StageCard(
+      [if (own != null) (own.jersey, own.emblem)],
+      false,
+      size: 0.74,
+      wicket: own == null ? const Wicket(Shade.gold) : null,
+      [
+        Text(
+          name,
+          textAlign: TextAlign.center,
+          style: big(26, color: Shade.cream),
+        ),
+        if (own != null) line('${own.name}, Division ${own.division}'),
+        if (since case final day?) line('Playing since ${MaterialLocalizations.of(context).formatShortDate(day)}'),
+      ],
     );
   }
 }
@@ -227,33 +285,36 @@ class _NoticesState extends State<Notices> with AutomaticKeepAliveClientMixin {
     super.build(context);
     return Fetch('/v1/push', instead: (_, error) => _missing('Notifications', 'your notifications', error), (context, answer, again) {
       final groups = (answer['groups'] as List).cast<Json>();
-      return SandPart('Notifications', aside: const Text('All are in your inbox'), [
-        for (final g in groups) _group(g, g == groups.last, again),
-      ]);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SandHead('Notifications', aside: Text('All are in your inbox')),
+          for (final (i, g) in groups.indexed) ...[if (i > 0) const SizedBox(height: 10), _group(g, again)],
+        ],
+      );
     });
   }
 
-  Widget _group(Json group, bool last, Future<void> Function() again) {
+  Widget _group(Json group, Future<void> Function() again) {
     final String label = group['label'];
     final kinds = (group['kinds'] as List).cast<Json>(), on = kinds.where(_on).length;
-    return SandMore(
-      label,
-      about: on == kinds.length
-          ? 'All'
-          : on == 0
-          ? 'None'
-          : '$on of ${kinds.length}',
-      lead: Disc(Icon(_signs[label] ?? Icons.groups)),
-      end: MergeSemantics(
-        child: Semantics(
-          label: 'All of $label',
-          child: Switch(value: on > 0, onChanged: (v) => _choose(kinds, v, again)),
+    return SandCard([
+      SandRow(
+        label,
+        about: on == kinds.length
+            ? 'All'
+            : on == 0
+            ? 'None'
+            : '$on of ${kinds.length}',
+        lead: Disc(Icon(_signs[label] ?? Icons.groups)),
+        end: MergeSemantics(
+          child: Semantics(
+            label: 'All of $label',
+            child: Switch(value: on > 0, onChanged: (v) => _choose(kinds, v, again)),
+          ),
         ),
       ),
-      last: last,
-      [
-        for (final k in kinds) SandSwitch(k['label'], _on(k), (v) => _choose([k], v, again), last: k == kinds.last),
-      ],
-    );
+      for (final k in kinds) SandSwitch(k['label'], _on(k), (v) => _choose([k], v, again), last: k == kinds.last),
+    ]);
   }
 }

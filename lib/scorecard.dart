@@ -160,7 +160,7 @@ class CardTab extends StatelessWidget {
   final Widget? scene;
   final List<Widget> said;
 
-  static const Columns _bat = [('Runs', 54), ('Balls', 42), ('4s', 28), ('6s', 28), ('Rate', 42)];
+  static const Columns _bat = [('Runs', 48), ('Balls', 40), ('4s', 26), ('6s', 26), ('Longest', 56), ('Rate', 40)];
   static const Columns _skills = [('Timing', 54), ('Power', 50), ('v pace', 50), ('v spin', 50)];
   static const Columns _bowl = [('Overs', 40), ('Runs', 36), ('Wickets', 56), ('Dots', 36), ('Rate', 42)];
 
@@ -204,7 +204,14 @@ class CardTab extends StatelessWidget {
             FigureLine(
               b.player,
               b.how == null ? 'not out' : howOut(b.how!, b.bowler, b.fielder, context.who),
-              ['${b.runs}', '${b.balls}', '${b.fours}', '${b.sixes}', b.balls == 0 ? '0' : '${(b.runs * 100 / b.balls).round()}'],
+              [
+                '${b.runs}',
+                '${b.balls}',
+                '${b.fours}',
+                '${b.sixes}',
+                b.longestSix == null ? '–' : '${b.longestSix} m',
+                b.balls == 0 ? '0' : '${(b.runs * 100 / b.balls).round()}',
+              ],
               _bat,
               tag: _tag(play, card.batting, b.player),
             ),
@@ -212,12 +219,13 @@ class CardTab extends StatelessWidget {
             FigureLine(
               id,
               [card.ended ? 'did not bat' : 'yet to bat', if (players[id] case final p?) roleText(p).toLowerCase()].join(', '),
-              const ['', '', '', '', ''],
-              _bat,
+              // The words have the whole row.
+              const [],
+              const [],
               tag: _tag(play, card.batting, id),
             ),
-          FigureRow('Extras', _bat, ['${card.extras}', '', '', '', ''], main: 0),
-          FigureRow('Total', _bat, [card.score, '', '', '', ''], main: 0, about: countOvers(card.balls), last: more.isNotEmpty),
+          FigureRow('Extras', _bat, ['${card.extras}', '', '', '', '', ''], main: 0),
+          FigureRow('Total', _bat, [card.score, '', '', '', '', ''], main: 0, about: countOvers(card.balls), last: more.isNotEmpty),
           ...more,
           if (more.isNotEmpty) const SizedBox(height: 10),
         ]),

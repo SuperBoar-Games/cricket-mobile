@@ -3,6 +3,7 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'grades.dart';
 import 'models.dart';
 import 'players.dart';
 import 'room.dart';
@@ -62,6 +63,7 @@ class TradesPage extends StatelessWidget {
       ],
       const SandHead('Completed trades'),
       DoneTrades(room),
+      SquadGrades(room),
     ]);
   }
 }

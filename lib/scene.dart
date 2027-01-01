@@ -141,10 +141,11 @@ class ScenePage extends StatelessWidget {
     this.evening,
     required Widget this.body,
   }) : parts = const {},
+       signs = null,
        first = 0;
 
   /// With sections under their names. Without a [title] it is the name of the one shown.
-  const ScenePage.parts(this.parts, {super.key, this.title, this.actions = const [InboxButton()], this.first = 0})
+  const ScenePage.parts(this.parts, {super.key, this.title, this.actions = const [InboxButton()], this.first = 0, this.signs})
     : about = null,
       sign = null,
       bar = null,
@@ -169,13 +170,16 @@ class ScenePage extends StatelessWidget {
   final Map<String, Widget> parts;
   final int first;
 
+  /// A drawing above the name of each of the [parts].
+  final List<Widget>? signs;
+
   @override
   Widget build(BuildContext context) {
     final page = OnSand(
       child: Floating(
         bar: bar,
         foot: foot,
-        top: _Bar(title, about, sign, actions, [...parts.keys], evening),
+        top: _Bar(title, about, sign, actions, [...parts.keys], evening, signs),
         child: body ?? SideBySide([...parts.values]),
       ),
     );
@@ -219,7 +223,8 @@ class Floating extends StatelessWidget {
 }
 
 class _Bar extends StatelessWidget implements PreferredSizeWidget {
-  const _Bar(this.title, this.about, this.sign, this.actions, this.names, this.evening);
+  const _Bar(this.title, this.about, this.sign, this.actions, this.names, this.evening, this.signs);
+  final List<Widget>? signs;
   final String? title, about;
   final Widget? sign;
   final List<Widget> actions;
@@ -291,7 +296,7 @@ class _Bar extends StatelessWidget implements PreferredSizeWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             // The bar adds two for its marker.
-            child: NameBar(names, height: 46, ground: nameGround),
+            child: NameBar(names, signs: signs, height: 46, ground: nameGround),
           ),
       ],
     );

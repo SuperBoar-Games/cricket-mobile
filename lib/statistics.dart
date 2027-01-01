@@ -219,15 +219,27 @@ class _StatisticsState extends State<_Statistics> {
   }
 
   static const _groups = {'Batting': 'Batting', 'Bowling': 'Bowling', 'Fielding': 'Fielding', 'Most valuable': 'All-round'};
-  static const _top = 'Top performers';
+  static const _top = 'Top';
+  static final _signs = <String, Widget>{
+    _top: const Icon(Icons.emoji_events_outlined),
+    'Batting': Art(RoleDisc.icons[0], size: 20),
+    'Bowling': Art(RoleDisc.icons[3], size: 20),
+    'Fielding': const Icon(Icons.stadium_outlined),
+    'All-round': Art(RoleDisc.icons[2], size: 20),
+    'Records': const Icon(Icons.star_outline),
+    'Titles': const Icon(Icons.workspace_premium_outlined),
+  };
 
   /// The sections are there from the start, and what is on its way comes into them.
-  Widget _page(Widget Function(String? group) part) => ScenePage.parts({
-    if (widget.cup != null) _top: part(_top),
-    for (final MapEntry(key: group, value: name) in _groups.entries) name: part(group),
-    'Records': part(null),
-    ...widget.more,
-  }, title: widget.title);
+  Widget _page(Widget Function(String? group) part) {
+    final parts = {
+      if (widget.cup != null) _top: part(_top),
+      for (final MapEntry(key: group, value: name) in _groups.entries) name: part(group),
+      'Records': part(null),
+      ...widget.more,
+    };
+    return ScenePage.parts(parts, title: widget.title, signs: [for (final name in parts.keys) _signs[name]!]);
+  }
 
   /// Which matches count, at the same place in every section and also while they are on their way.
   Widget? get _pick {

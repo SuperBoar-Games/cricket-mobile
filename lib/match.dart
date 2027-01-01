@@ -161,7 +161,7 @@ class _MatchPageState extends State<MatchPage> {
       'Scorecard': CardTab(
         _room,
         scene: ResultScene(g, highlights: _highlights(g)),
-        said: [_Offline(_room.link), Verdict(g, _awards), ?_best(g)],
+        said: [_Offline(_room.link), Verdict(g, _awards), ?_best(g), if (_best(g) != null) HowItWent(_room)],
       ),
       'Analysis': ReportTab(_room, _awards),
       'Commentary': CommentaryTab(_room),

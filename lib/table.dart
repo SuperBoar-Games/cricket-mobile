@@ -84,21 +84,20 @@ class TablePage extends StatelessWidget {
         padding: EdgeInsets.only(top: 14),
         child: Text('A win is 2 points, a tie or no result 1. Level on points, the net run rate (NRR) decides.', style: sandText),
       ),
+      _Against(room),
     ]);
   }
 }
 
-/// A match without a winner is rare, so ties and no results are there only when a team has one. All that were played is their
-/// sum, and leaves its room to them.
+/// A match without a winner is rare, so ties and no results are there only when a team has one.
 Columns _columnsOf(List<Standing> table) {
-  final off = table.any((s) => s.noResult > 0);
+  final rare = table.any((s) => s.tied + s.noResult > 0);
   return [
-    if (!off) ('Played', 48),
+    ('Played', 48),
     ('Won', 33),
     ('Lost', 33),
-    if (table.any((s) => s.tied > 0)) ('Tied', 33),
-    if (off) ('No result', 58),
-    ('NRR', off ? 58 : 66),
+    if (rare) ...[('Tied', 33), ('No result', 58)],
+    ('NRR', rare ? 58 : 66),
     ('Points', 45),
   ];
 }
@@ -163,8 +162,127 @@ class PlaceRow extends StatelessWidget {
       mark: word == null ? null : Tag(word, color: own ? Shade.gold : Shade.dark2, ink: own ? Shade.dark : Shade.cream),
       beside: whole && s.form.isNotEmpty ? LastResults(s.form, labelInk: own ? Shade.cream : Shade.onSand) : null,
       about: whole ? '' : null,
+      more: whole ? _next(own) : null,
     );
   }
+
+  /// Whom the team meets next in the league.
+  Widget? _next(bool own) {
+    final cup = room.cup, id = standing.team;
+    final ahead = [
+      for (final f in cup.fixtures)
+        if (f.stage == 'league' && f.result == null && f.has(id)) f,
+    ]..sort((a, b) => a.round - b.round);
+    final next = ahead.firstOrNull, rival = next == null ? null : cup.team(next.home == id ? next.away : next.home);
+    if (rival == null) return null;
+    final soft = sandText.copyWith(fontSize: 13, color: own ? Shade.onSea : Shade.onSand);
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Row(
+        spacing: 6,
+        children: [
+          Text('Next', style: soft),
+          Shirt(rival.jersey, rival.emblem, size: 20),
+          Expanded(child: Text(rival.name, style: soft)),
+        ],
+      ),
+    );
+  }
+}
+
+/// One team against each other: when their league matches are, or how they ended for it.
+class _Against extends StatefulWidget {
+  const _Against(this.room);
+  final Room room;
+
+  @override
+  State<_Against> createState() => _AgainstState();
+}
+
+class _AgainstState extends State<_Against> {
+  int? _chosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final room = widget.room, cup = room.cup;
+    final teams = [for (final s in cup.table) ?cup.team(s.team)];
+    final known = cup.fixtures.any((f) => f.result != null || f.startsAt != null);
+    if (teams.length < 3 || !known) return const SizedBox.shrink();
+    final team = teams.where((t) => t.id == (_chosen ?? room.you.team)).firstOrNull ?? teams.first;
+    final rivals = [...teams.where((t) => t.id != team.id)];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SandHead('Team against team'),
+        Pick<int>(
+          team.id,
+          {for (final t in teams) t.id: t.id == room.you.team ? '${t.name} (you)' : t.name},
+          (id) => setState(() => _chosen = id),
+          label: 'Show the matches of',
+        ),
+        const SizedBox(height: 10),
+        SandCard([
+          for (final rival in rivals)
+            SandLine(
+              last: rival == rivals.last,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    spacing: 10,
+                    children: [
+                      Shirt(rival.jersey, rival.emblem, size: 34),
+                      Expanded(
+                        child: Text(rival.name, style: bold.copyWith(fontSize: 16, color: Shade.ink)),
+                      ),
+                    ],
+                  ),
+                  for (final f in _between(cup, team, rival)) _match(context, cup, team, f),
+                ],
+              ),
+            ),
+        ]),
+      ],
+    );
+  }
+
+  static List<Fixture> _between(Cup cup, Team team, Team rival) => [
+    for (final f in cup.fixtures)
+      if (f.stage == 'league' && f.has(team.id) && f.has(rival.id)) f,
+  ]..sort((a, b) => a.round - b.round);
+
+  Widget _match(BuildContext context, Cup cup, Team team, Fixture f) => MergeSemantics(
+    child: Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => openFixture(context, widget.room, f),
+        child: Padding(
+          padding: const EdgeInsets.only(left: 44, top: 6, bottom: 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 12,
+            children: [
+              Text(stageText(f), style: sandText),
+              Expanded(
+                child: Text(
+                  switch (f.result) {
+                    final r? => _capital(howOf(cup, r, team: team.id)),
+                    _ when f.startedAt != null => 'Being played now',
+                    _ => f.startsAt == null ? 'No date yet' : when(context, f.startsAt!),
+                  },
+                  textAlign: TextAlign.right,
+                  style: bold.copyWith(fontSize: 14, color: Shade.ink),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  static String _capital(String text) => text.isEmpty ? text : '${text[0].toUpperCase()}${text.substring(1)}';
 }
 
 /// A row that goes to its new place when the order changes.

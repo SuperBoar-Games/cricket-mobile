@@ -4,6 +4,9 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- The app shows all that the website shows. New in a cup: one team against each of the others, whom each team meets next, every squad's grade with its parts, all ratings of every player in a squad with filters, prices against players like them, the record of a ground and of its manager, the leaders, the injured, and how your season ended.
+- Also new outside the cups: won, lost and run rate in the Tournament's groups, every rating in the list of players, the last 18 matches of a player, your last quick matches, your crowns and matches on your account, and how a match went on its scorecard.
+- A message in the inbox opens below its row, with all that belongs to it, and leads on from there.
 - With large letters or on a small phone nothing runs over an edge any more: the tabs with figures in the auction, the top of a match report, a long player's name in the auction's bar and Home during a match.
 - The auction stands still when the lead goes to a team with a long name or a bid is refused.
 - The three small buttons at the foot of the menu are wider, so a thumb hits them.
