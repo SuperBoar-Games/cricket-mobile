@@ -328,6 +328,23 @@ void main() {
       );
     }
 
+    testWidgets('large text keeps the order row above its controls at full width', (tester) async {
+      tester.view
+        ..physicalSize = const Size(360, 740)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      await rows(tester);
+      final name = tester.getRect(find.text('1 man 0'));
+      final drop = tester.getRect(find.byTooltip('Drop man 0'));
+      expect(name.width, greaterThan(320));
+      expect(drop.top, greaterThanOrEqualTo(name.bottom));
+      await tester.tap(find.byTooltip('Drop man 0'));
+      expect(tapped, ['drop man 0']);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('moves after a hold anywhere on it, and its number changes on the way', (tester) async {
       await rows(tester);
       final finger = await tester.startGesture(tester.getCenter(find.text('1 man 0')));

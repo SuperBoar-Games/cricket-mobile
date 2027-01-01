@@ -193,34 +193,46 @@ class _MovableState extends State<Movable> {
             foregroundPainter: last ? null : const SandRule(),
             child: ColoredBox(
               color: on ? Shade.gold.withValues(alpha: 0.45) : Colors.transparent,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _hold(
-                      id,
-                      () => DelayedMultiDragGestureRecognizer(delay: _rest),
-                      MergeSemantics(
-                        child: Semantics(
-                          customSemanticsActions: {
-                            if (moves && place > 0) const CustomSemanticsAction(label: 'Move up'): () => widget.move(id, place - 1),
-                            if (moves && place < widget.order.length - 1)
-                              const CustomSemanticsAction(label: 'Move down'): () => widget.move(id, place + 1),
-                          },
-                          child: row,
-                        ),
-                      ),
+              child: _arrange([
+                _hold(
+                  id,
+                  () => DelayedMultiDragGestureRecognizer(delay: _rest),
+                  MergeSemantics(
+                    child: Semantics(
+                      customSemanticsActions: {
+                        if (moves && place > 0) const CustomSemanticsAction(label: 'Move up'): () => widget.move(id, place - 1),
+                        if (moves && place < widget.order.length - 1)
+                          const CustomSemanticsAction(label: 'Move down'): () => widget.move(id, place + 1),
+                      },
+                      child: row,
                     ),
                   ),
-                  ...buttons,
-                  _hold(id, ImmediateMultiDragGestureRecognizer.new, _grip),
-                ],
-              ),
+                ),
+                ...buttons,
+                _hold(id, ImmediateMultiDragGestureRecognizer.new, _grip),
+              ]),
             ),
           ),
         ),
       ),
     );
   }
+
+  // Give large names the full row width, also while lifted.
+  Widget _arrange(List<Widget> parts) => largeText(context)
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            parts.first,
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: parts.skip(1).toList()),
+          ],
+        )
+      : Row(
+          children: [
+            Expanded(child: parts.first),
+            ...parts.skip(1),
+          ],
+        );
 
   static const _grip = SizedBox(
     width: Movable.grip,
@@ -236,13 +248,7 @@ class _MovableState extends State<Movable> {
       borderRadius: const BorderRadius.all(Radius.circular(12)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: _beyond),
-        child: Row(
-          children: [
-            Expanded(child: row),
-            ...buttons,
-            _grip,
-          ],
-        ),
+        child: _arrange([row, ...buttons, _grip]),
       ),
     );
   }
