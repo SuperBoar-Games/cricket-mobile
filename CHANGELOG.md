@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- Improve text, compact layouts and Playing XI scrolling, and keep auction nominations selected while the app reconnects.
+
 - Keep rivalry status words readable with larger text.
 
 - Give team sheet and live batting order names the full row width with larger text.

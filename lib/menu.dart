@@ -204,7 +204,11 @@ class Menu extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(f?.name ?? appName, style: big(24, color: Shade.dark, height: 1.05)),
+                  // The menu is narrower than a page. Keep the full franchise name readable in its original display face.
+                  Text(
+                    f?.name ?? appName,
+                    style: big(24, color: Shade.dark, height: 1.05).copyWith(fontFamily: 'RobotoCondensed'),
+                  ),
                   if (f != null) Text('Division ${f.division}', style: bold.copyWith(fontSize: 14, color: Shade.dark, height: 1.3)),
                 ],
               ),

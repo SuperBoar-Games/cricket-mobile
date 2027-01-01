@@ -181,7 +181,7 @@ class _AuctionBarState extends State<AuctionBar> {
                     seen: () => Lot({...lot.j}),
                     leads: bidding && lot.leader == own.id,
                     act: nominating
-                        ? you.can('nominate') && chosen.length >= you.nominateLeast && !room.busy.contains('nominate')
+                        ? !room.link.offline && you.can('nominate') && chosen.length >= you.nominateLeast && !room.busy.contains('nominate')
                               ? (_) =>
                                     attempt(context, () => room.act('nominate', 'PUT', 'auction/nominations', {'players': chosen.toList()}))
                               : null
@@ -321,7 +321,9 @@ class _AuctionBarState extends State<AuctionBar> {
       return (
         title: 'Nominations',
         line: yours ? 'Choose ${you.nominateLeast} to ${you.nominateMost} players' : 'Waiting for ${count(lot.waitingFor.length, 'team')}',
-        main: yours
+        main: _room.link.offline
+            ? 'Reconnecting'
+            : yours
             ? 'Nominate'
             : lot.paused
             ? 'Paused'

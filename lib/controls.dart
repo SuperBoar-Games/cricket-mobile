@@ -16,12 +16,12 @@ class Arrow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context), light = theme.brightness == Brightness.light;
+    final theme = Theme.of(context);
     return AnimatedRotation(
       turns: open ? 0.5 : 0,
       duration: Motion.still ? Duration.zero : Motion.short,
       curve: Curves.easeOutCubic,
-      child: CustomPaint(size: const Size.square(24), painter: _Chevron(theme.colorScheme.primary, light ? Shade.gold : Shade.dark)),
+      child: CustomPaint(size: const Size.square(24), painter: _Chevron(theme.colorScheme.primary, theme.colorScheme.onPrimary)),
     );
   }
 }
