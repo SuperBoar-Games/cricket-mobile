@@ -303,6 +303,30 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
+  testWidgets('keyboard focus stays on the visible side of the menu', (tester) async {
+    final frame = await show(tester, session(FakeApi()));
+    frame.lay(CareerPage(pool['p2']!));
+    await settle(tester);
+    final menu = find.byType(Menu, skipOffstage: false);
+    final page = find.byType(CareerPage);
+    bool blocked(Finder child) => tester
+        .widgetList<ExcludeFocus>(find.ancestor(of: child, matching: find.byType(ExcludeFocus, skipOffstage: false)))
+        .any((focus) => focus.excluding);
+
+    expect(blocked(menu), isTrue);
+    expect(blocked(page), isFalse);
+    await tester.tap(button);
+    await settle(tester);
+    expect(blocked(menu), isFalse);
+    expect(blocked(page), isTrue);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(blocked(menu), isTrue);
+    expect(blocked(page), isFalse);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('back closes the menu first, and the phone knows that back stays in the app', (tester) async {
     final told = <Object?>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {

@@ -257,8 +257,9 @@ class PlayerHead extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = player, colours = Theme.of(context).colorScheme;
-    return Row(
+    final p = player, colours = Theme.of(context).colorScheme, large = largeText(context);
+    final name = Text(p.name, style: big(large ? 23 : 30, color: colours.onSurface, height: 1.1));
+    final details = Row(
       spacing: 14,
       children: [
         shirt,
@@ -267,7 +268,7 @@ class PlayerHead extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 2,
             children: [
-              Text(p.name, style: big(largeText(context) ? 23 : 30, color: colours.onSurface, height: 1.05)),
+              if (!large) name,
               Text(
                 '${roleText(p)}, ${p.age}, ${p.nation}',
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: colours.onSurface),
@@ -281,6 +282,8 @@ class PlayerHead extends StatelessWidget {
         ),
       ],
     );
+    if (!large) return details;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [name, details]);
   }
 }
 

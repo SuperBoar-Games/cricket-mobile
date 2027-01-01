@@ -4,6 +4,13 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- Keep keyboard focus on the visible side of the app menu.
+- Put keyboard focus on the safe choice in destructive confirmations.
+- Keep Quick Match pitch cards readable on small phones and with larger system text.
+- Explain when Quick Match has too few squads and let managers try again.
+- Keep the next chat message you start typing while the previous one is sending.
+- Make small labels easier to read and give squad and player names more room when you enlarge the text.
+
 ## 0.0.20 (2026-12-31)
 
 - Show keeper and bowler run-outs in 3D, including throws to either end and kicks at the striker's wicket.
