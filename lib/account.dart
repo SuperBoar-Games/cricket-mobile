@@ -40,7 +40,7 @@ class AccountPage extends StatelessWidget {
               SandRow('Username', about: name),
               SandRow(
                 'Your Superboar account',
-                about: 'Your name, email, password and devices. The game takes a new name when you sign in again.',
+                about: 'Manage your name, email, password and devices. Username changes appear in the game after you sign in again.',
                 onTap: () => session.browse(me['accountPage']),
               ),
               SandRow(
