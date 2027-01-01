@@ -25,8 +25,8 @@ const nameGround = BoxDecoration(color: Shade.line, borderRadius: BorderRadius.a
 
 /// Running text on sand, and on the sea or a dark card. On the sky it is dark. On sand its strokes are a little thicker:
 /// thinner ones are drawn paler than their colour.
-const sandText = TextStyle(fontSize: 14, height: 1.4, color: Shade.onSand, fontWeight: FontWeight.w500);
-const seaText = TextStyle(fontSize: 14, height: 1.4, color: Shade.onSea);
+const sandText = TextStyle(fontSize: 14, height: 1.45, color: Shade.onSand, fontWeight: FontWeight.w500);
+const seaText = TextStyle(fontSize: 14, height: 1.45, color: Shade.onSea);
 
 // ---------- The two grounds ----------
 
@@ -63,13 +63,13 @@ ThemeData _look(Brightness brightness, Color ground, Color ink, Color soft, Butt
     iconTheme: IconThemeData(color: ink),
     highlightColor: ink.withValues(alpha: 0.08),
     filledButtonTheme: FilledButtonThemeData(style: main),
-    switchTheme: brightness == Brightness.light ? switches(menu, soft, soft, onEdge: ink) : null,
+    switchTheme: brightness == Brightness.light ? switches(menu, soft, soft, active: on, onInk: text, onEdge: on) : null,
     expansionTileTheme: ExpansionTileThemeData(textColor: ink, collapsedTextColor: ink),
     inputDecorationTheme: theme.inputDecorationTheme.copyWith(hintStyle: TextStyle(color: soft)),
     tabBarTheme: theme.tabBarTheme.copyWith(indicator: Pill(on, 11, const EdgeInsets.all(3)), labelColor: text, unselectedLabelColor: ink),
     extensions: [Around(second: brightness == Brightness.light ? secondOnSand : second, menu: menu)],
   );
-  return dressed(look, on: on, onInk: brightness == Brightness.light ? Shade.gold : text, ink: ink, menu: menu);
+  return dressed(look, on: on, onInk: text, ink: ink, menu: menu);
 }
 
 final _sand = _look(
@@ -77,15 +77,15 @@ final _sand = _look(
   Shade.sand,
   Shade.dark,
   Shade.onSand,
-  _button(Shade.dark, Shade.cream, Shade.dark.withValues(alpha: 0.16), Shade.onSand),
-  const Color(0xfffbe9c0),
+  _button(Shade.primary, Shade.cream, Shade.dark.withValues(alpha: 0.16), Shade.onSand),
+  Shade.field,
 );
 final _sea = _look(
   Brightness.dark,
   Shade.dark,
   Shade.cream,
   Shade.onSea,
-  _button(Shade.gold, Shade.dark, Shade.dark2.withValues(alpha: 0.6), Shade.onSea),
+  _button(Shade.accent, Shade.dark, Shade.dark2.withValues(alpha: 0.6), Shade.onSea),
   Shade.dark2,
 );
 
@@ -991,9 +991,9 @@ class SandHead extends StatelessWidget {
     );
     final side = aside == null ? null : DefaultTextStyle.merge(style: sandText, child: aside!);
     return Padding(
-      padding: const EdgeInsets.only(top: 20, bottom: 6),
+      padding: const EdgeInsets.only(top: 20, bottom: 8),
       child: largeText(context)
-          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, ?side])
+          ? Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [name, ?side])
           : Row(
               spacing: 12,
               children: [
@@ -1206,7 +1206,7 @@ class FigureHead extends StatelessWidget {
     );
     final below = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [name, _atRight(names)]);
     // About as wide as the title is in this font.
-    final wide = MediaQuery.textScalerOf(context).scale(title.length * size * 0.46) + _wideOf(context, columns) + after;
+    final wide = MediaQuery.textScalerOf(context).scale(title.length * size * 0.58) + _wideOf(context, columns) + after;
     return Padding(
       padding: EdgeInsets.only(top: above, bottom: 4),
       child: title.isEmpty
@@ -1603,7 +1603,11 @@ class SandCard extends StatelessWidget {
   /// Between the side of any card and its rows, those of [RowCard] too. With more, names in the scorecard break at 360 wide.
   static const margin = 12.0;
   static const _corner = Radius.circular(18);
-  static const ground = BoxDecoration(color: Color(0xfff5ead2), borderRadius: BorderRadius.all(_corner));
+  static const ground = BoxDecoration(
+    color: Shade.card,
+    border: Border.fromBorderSide(BorderSide(color: Shade.line)),
+    borderRadius: BorderRadius.all(_corner),
+  );
 
   @override
   Widget build(BuildContext context) => DecoratedBox(

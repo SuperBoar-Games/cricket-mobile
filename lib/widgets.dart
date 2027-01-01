@@ -82,6 +82,7 @@ Future<bool> confirm(
               ),
               FilledButton(
                 style: second,
+                autofocus: danger,
                 onPressed: () => Navigator.pop(context),
                 child: Text(no, textAlign: TextAlign.center),
               ),

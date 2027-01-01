@@ -119,6 +119,24 @@ void main() {
       await tap(tester, find.text('Save team'));
     }
 
+    for (final text in [1.0, 2.0]) {
+      testWidgets('squad names use the phone text size and wrap into fewer columns, text x$text', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = text;
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        await show(tester, api, const QuickPage(), size: const Size(360, 640));
+        final cards = find.byType(SquadShirts);
+        Finder name(String id) => find.descendant(of: cards, matching: find.text('Squad $id'));
+        final label = tester.renderObject<RenderParagraph>(name('c'));
+        expect(label.textScaler.scale(label.text.style!.fontSize!), greaterThanOrEqualTo(13 * text));
+        expect(label.didExceedMaxLines, isFalse);
+        expect(tester.getTopLeft(name('c')).dy > tester.getTopLeft(name('a')).dy, text == 2);
+        await tap(tester, name('c'));
+        await start(tester, 'Start match');
+        expect(sent()['squad'], 'c');
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
     testWidgets('the way to the team is in sight on a small phone', (tester) async {
       await show(tester, api, const QuickPage(), size: const Size(360, 640));
       final way = tester.getRect(find.widgetWithText(FilledButton, 'Set up your team'));
@@ -126,6 +144,23 @@ void main() {
       expect((way.top, way.size), (start.top, start.size), reason: 'side by side in the bar');
       expect(start.bottom, lessThan(640));
       expect(tester.getBottomLeft(find.text('Your usual eleven')).dy, lessThan(way.top));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('explains a missing opponent and retries loading squads', (tester) async {
+      var count = 1;
+      final incomplete = FakeApi({
+        'GET /v1/matches/squads': (_) => {
+          'squads': ['a', if (count >= 2) 'b'].map(_squad).toList(),
+        },
+      });
+      await show(tester, incomplete, const QuickPage());
+      expect(find.text('Quick matches are unavailable'), findsOneWidget);
+      expect(find.text('Start match'), findsNothing);
+      count = 2;
+      await tap(tester, find.text('Try again'));
+      expect(find.text('Quick matches are unavailable'), findsNothing);
+      expect(find.text('Start match'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -148,25 +183,26 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    for (final text in [1.0, 2.0]) {
-      testWidgets('all five pitches stand whole in one row, text x$text', (tester) async {
+    for (final (width, text, rows) in [(430.0, 1.0, 1), (360.0, 1.0, 2), (360.0, 2.0, 2)]) {
+      testWidgets('all five pitches remain readable and selectable at $width, text x$text', (tester) async {
         final semantics = tester.ensureSemantics();
         tester.platformDispatcher.textScaleFactorTestValue = text;
         addTearDown(tester.platformDispatcher.clearAllTestValues);
-        await show(tester, api, const QuickPage(), size: const Size(360, 640));
+        await show(tester, api, const QuickPage(), size: Size(width, 640));
         final cards = find.bySemanticsLabel(RegExp('^Pitch: '));
         expect(cards, findsNWidgets(5));
         await tester.ensureVisible(cards.first);
         await tester.pumpAndSettle();
         final at = [for (var i = 0; i < 5; i++) tester.getRect(cards.at(i))];
-        expect({for (final r in at) (r.top, r.height)}, hasLength(1));
-        expect(at.first.left, greaterThanOrEqualTo(0));
-        expect(at.last.right, lessThanOrEqualTo(360));
-        for (var i = 1; i < 5; i++) {
-          expect(at[i].left, greaterThan(at[i - 1].right));
+        expect({for (final r in at) r.top}, hasLength(rows));
+        for (final r in at) {
+          expect(r.left, greaterThanOrEqualTo(0));
+          expect(r.right, lessThanOrEqualTo(width));
         }
         final name = tester.renderObject<RenderParagraph>(find.text('Crumbling'));
-        expect(name.size.height, lessThan(20), reason: 'the word is not broken');
+        expect(name.textScaler.scale(12), 12 * text);
+        await tester.ensureVisible(cards.last);
+        await tester.pumpAndSettle();
         await tester.tap(cards.last);
         await tester.pumpAndSettle();
         await start(tester, 'Start match');
@@ -291,6 +327,23 @@ void main() {
         ),
       );
     }
+
+    testWidgets('large text keeps the order row above its controls at full width', (tester) async {
+      tester.view
+        ..physicalSize = const Size(360, 740)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      await rows(tester);
+      final name = tester.getRect(find.text('1 man 0'));
+      final drop = tester.getRect(find.byTooltip('Drop man 0'));
+      expect(name.width, greaterThan(320));
+      expect(drop.top, greaterThanOrEqualTo(name.bottom));
+      await tester.tap(find.byTooltip('Drop man 0'));
+      expect(tapped, ['drop man 0']);
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets('moves after a hold anywhere on it, and its number changes on the way', (tester) async {
       await rows(tester);

@@ -604,6 +604,11 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       for (final id in ['p2', 'p3']) {
         await show(tester, CareerPage(pool[id]!), api: served(), text: text);
+        if (text == 2) {
+          final name = tester.getRect(find.text(pool[id]!.name).first);
+          final career = tester.getRect(find.byType(CareerPage));
+          expect(name.width, greaterThan(career.width * 0.85), reason: 'the shirt leaves the full line for the name');
+        }
         await tester.drag(find.byWidgetPredicate((w) => w is ScrollView), const Offset(0, -1500));
         await tester.pumpAndSettle();
         await tester.pumpWidget(const SizedBox());

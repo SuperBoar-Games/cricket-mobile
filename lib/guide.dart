@@ -526,8 +526,8 @@ class _BugPageState extends State<BugPage> {
     if (picture != null) {
       try {
         await api.sendPicture('/v1/bug-reports/$_sent/screenshot', picture);
-      } on Exception catch (e) {
-        throw Refused(0, 'no_screenshot', 'Report $_sent was sent, but not its screenshot. $e');
+      } on Exception {
+        throw Refused(0, 'no_screenshot', 'Your report was sent, but the screenshot could not be uploaded.');
       }
     }
     _done = _sent;
@@ -569,7 +569,11 @@ class _BugPageState extends State<BugPage> {
               buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(hintText: 'Title, in a few words'),
+              decoration: const InputDecoration(
+                labelText: 'Title',
+                floatingLabelBehavior: FloatingLabelBehavior.always,
+                hintText: 'Title, in a few words',
+              ),
             ),
             const SizedBox(height: 10),
             TextField(
@@ -581,8 +585,10 @@ class _BugPageState extends State<BugPage> {
                   currentLength < 5000 ? null : Text('$currentLength of $maxLength', style: sandText),
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(
+                labelText: 'What went wrong?',
+                floatingLabelBehavior: FloatingLabelBehavior.always,
                 hintText: 'What you did, what you saw, and what you expected instead',
-                helperText: 'An email address in it is taken out.',
+                helperText: 'Email addresses are removed from your report.',
                 helperStyle: sandText,
                 helperMaxLines: 3,
               ),
@@ -600,7 +606,7 @@ class _BugPageState extends State<BugPage> {
                     FilledButton(
                       style: secondOnSand,
                       onPressed: () => setState(() => _picture = null),
-                      child: const Text('Take the screenshot out', textAlign: TextAlign.center),
+                      child: const Text('Remove screenshot', textAlign: TextAlign.center),
                     ),
                   ),
             const SizedBox(height: 6),
@@ -618,7 +624,7 @@ class _BugPageState extends State<BugPage> {
                 const _Fact('Time', 'When you send it'),
                 _Fact('Title', title.isEmpty ? 'The first line of your text' : title),
                 _Fact('Your text', text.isEmpty ? 'Nothing yet' : text),
-                _Fact('Before this', _before),
+                _Fact('Recent activity', _before),
                 _Fact('Picture', 'None', picture: _picture),
                 const _NeverSent(),
               ]);

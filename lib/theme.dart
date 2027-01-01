@@ -1,4 +1,4 @@
-/// The game's dark colours and type, as in the web game's gullysquare.css, and how money is written.
+/// The game's sports colours and readable type, and how money is written.
 library;
 
 import 'dart:math';
@@ -19,11 +19,12 @@ abstract final class Tone {
   static const dangerFill = Color(0xffb23a46);
 }
 
-/// The colours of the pages that are places of the map. There is one dark colour, [dark2] is for buttons on it, and blue is
-/// only water.
+/// The original map palette, shared by readable game scenes and data.
 abstract final class Shade {
   static const dark = Color(0xff2f2531), dark2 = Color(0xff4b404d), line = Color(0x242f2531);
   static const onSand = Color(0xff5a4753), cream = Color(0xfffffaf0), onSea = Color(0xffcfe3ec);
+  static const primary = dark, card = Color(0xfff5ead2), field = Color(0xfffbe9c0);
+  static const accent = gold;
   static const sand = Color(0xffe5d3b0), gold = Color(0xfff6d38a);
   static const sea = Color(0xff124f69), sun = Color(0xfffff1c9), hills = Color(0x8cc4683f);
 }
@@ -65,12 +66,13 @@ const stageOf = {
   'finished': ('Finished', Shade.onSea),
 };
 
-const display = 'RobotoCondensed';
+const display = 'InstrumentSans';
 // Instrument Sans has no rupee sign.
-const _fallback = [display];
+const _fallback = ['RobotoCondensed'];
 
-TextStyle big(double size, {Color? color, double height = 1.1}) => TextStyle(
+TextStyle big(double size, {Color? color, double height = 1.15}) => TextStyle(
   fontFamily: display,
+  fontFamilyFallback: _fallback,
   fontWeight: FontWeight.w700,
   fontSize: size,
   height: height,
@@ -79,7 +81,7 @@ TextStyle big(double size, {Color? color, double height = 1.1}) => TextStyle(
 );
 
 const small = TextStyle(fontSize: 14, color: Shade.onSea, height: 1.4);
-const tiny = TextStyle(fontSize: 12, color: Shade.onSea, height: 1.3);
+const tiny = TextStyle(fontSize: 13, color: Shade.onSea, height: 1.35, fontWeight: FontWeight.w500);
 const bold = TextStyle(fontWeight: FontWeight.w600);
 const figures = TextStyle(fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()]);
 
@@ -88,7 +90,7 @@ const _label = TextStyle(fontFamily: 'InstrumentSans', fontFamilyFallback: _fall
 
 /// Lies under the name of the section shown, and moves with the finger between two.
 class Pill extends Decoration {
-  const Pill([this.color = Shade.gold, this.radius = 8, this.inside = const EdgeInsets.symmetric(vertical: 4, horizontal: 2)]);
+  const Pill([this.color = Shade.accent, this.radius = 8, this.inside = const EdgeInsets.symmetric(vertical: 4, horizontal: 2)]);
   final Color color;
   final double radius;
   final EdgeInsets inside;
@@ -125,14 +127,20 @@ class Around extends ThemeExtension<Around> {
   Around lerp(Around? other, double t) => t < 0.5 ? this : other ?? this;
 }
 
-/// Switches: golden when on, with an edge of [onEdge] where the page is as light as gold. Off, they have a [track] whose [edge]
-/// can be seen. One that cannot be used keeps the look of Material.
-SwitchThemeData switches(Color track, Color edge, Color thumb, {Color onEdge = Shade.gold}) {
+/// Switches use the page's selected colour and contrasting thumb. Off, their [track] and [edge] remain visible.
+SwitchThemeData switches(
+  Color track,
+  Color edge,
+  Color thumb, {
+  Color active = Shade.accent,
+  Color onInk = Shade.dark,
+  Color onEdge = Shade.accent,
+}) {
   final on = WidgetState.selected & ~WidgetState.disabled, off = ~WidgetState.selected & ~WidgetState.disabled;
   return SwitchThemeData(
-    trackColor: WidgetStateProperty<Color?>.fromMap({on: Shade.gold, off: track}),
+    trackColor: WidgetStateProperty<Color?>.fromMap({on: active, off: track}),
     trackOutlineColor: WidgetStateProperty<Color?>.fromMap({on: onEdge, off: edge}),
-    thumbColor: WidgetStateProperty<Color?>.fromMap({on: Shade.dark, off: thumb}),
+    thumbColor: WidgetStateProperty<Color?>.fromMap({on: onInk, off: thumb}),
   );
 }
 
@@ -258,7 +266,7 @@ final _golden = TextButton.styleFrom(
 const _chosen = WidgetStateColor.fromMap({WidgetState.selected: Shade.gold, WidgetState.any: Shade.dark2});
 const _onChosen = WidgetStateColor.fromMap({WidgetState.selected: Shade.dark, WidgetState.any: Shade.cream});
 
-final theme = dressed(_plain, on: Shade.gold, onInk: Shade.dark, ink: Shade.cream, menu: Shade.dark2);
+final theme = dressed(_plain, on: Shade.accent, onInk: Shade.dark, ink: Shade.cream, menu: Shade.dark2);
 
 final _plain = ThemeData(
   switchTheme: switches(Shade.dark2, const Color(0xffb3a5b6), Shade.cream),
@@ -317,12 +325,16 @@ final _plain = ThemeData(
   brightness: Brightness.dark,
   fontFamily: 'InstrumentSans',
   fontFamilyFallback: _fallback,
-  textTheme: const TextTheme(bodyLarge: TextStyle(letterSpacing: 0), bodyMedium: TextStyle(letterSpacing: 0)),
+  textTheme: const TextTheme(
+    bodyLarge: TextStyle(letterSpacing: 0, height: 1.45),
+    bodyMedium: TextStyle(letterSpacing: 0, height: 1.45),
+    bodySmall: TextStyle(height: 1.4),
+  ),
   scaffoldBackgroundColor: Shade.dark,
   colorScheme: const ColorScheme.dark(
-    primary: Shade.gold,
+    primary: Shade.accent,
     onPrimary: Shade.dark,
-    secondary: Shade.gold,
+    secondary: Shade.accent,
     onSecondary: Shade.dark,
     surface: Shade.dark,
     onSurface: Shade.cream,
@@ -358,6 +370,10 @@ final _plain = ThemeData(
   inputDecorationTheme: InputDecorationThemeData(
     filled: true,
     hintStyle: const TextStyle(color: Shade.onSea),
+    helperStyle: const TextStyle(fontSize: 13, height: 1.4),
+    errorStyle: const TextStyle(fontSize: 13, height: 1.4),
+    helperMaxLines: 3,
+    errorMaxLines: 3,
     border: const OutlineInputBorder(borderRadius: fieldCorners, borderSide: BorderSide.none),
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
   ),

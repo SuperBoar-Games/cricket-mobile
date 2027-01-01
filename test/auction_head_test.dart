@@ -112,7 +112,10 @@ void main() {
         expect(contrast, greaterThanOrEqualTo(4.5), reason: '$name, on $part');
         expect(cream, part == 'Auction' && !day, reason: '$name, on $part');
         if (part != 'Teams') continue;
-        await tester.tap(find.text('Hampi Chariots').hitTestable().first);
+        final team = find.text('Hampi Chariots');
+        final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable();
+        await tester.scrollUntilVisible(team, 100, scrollable: list.first);
+        await tester.tap(team.hitTestable().first);
         await settle();
         expect((await head()).$1, greaterThanOrEqualTo(4.5), reason: '$name, a team opened');
         await tester.pageBack();

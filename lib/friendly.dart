@@ -28,7 +28,18 @@ class QuickPage extends StatelessWidget {
       loading: Loading('Loading the teams', const [Pale.cards], scene: MediaQuery.sizeOf(context).height < 700 ? 0 : 124),
       around: (blank) => Beach(child: blank),
       // Inside the page the height of the keyboard is gone.
-      (_, answer, _) => _New((answer['squads'] as List).cast(), typing: MediaQuery.viewInsetsOf(context).bottom > 0),
+      (_, answer, again) {
+        final squads = (answer['squads'] as List).cast<Json>();
+        if (squads.length >= 2) return _New(squads, typing: MediaQuery.viewInsetsOf(context).bottom > 0);
+        return Beach(
+          child: Nothing(
+            'Quick matches are unavailable',
+            'At least two squads are needed to start a quick match.',
+            button: 'Try again',
+            go: () => attempt(context, again),
+          ),
+        );
+      },
     ),
   );
 }
@@ -245,7 +256,7 @@ class _Whose extends StatelessWidget {
   }
 }
 
-/// All squads with their names, four in a row.
+/// Give names more room as the phone's text grows.
 class SquadShirts extends StatelessWidget {
   const SquadShirts(this.squads, this.value, this.pick, {super.key});
   final String value;
@@ -253,10 +264,9 @@ class SquadShirts extends StatelessWidget {
   final void Function(String id) pick;
 
   @override
-  Widget build(BuildContext context) => Grid(
-    columns: 4,
-    gap: 6,
-    children: [
+  Widget build(BuildContext context) {
+    const gap = 6.0;
+    final cards = [
       for (final s in squads)
         _Card(
           s['name'],
@@ -271,16 +281,21 @@ class SquadShirts extends StatelessWidget {
                 Text(
                   s['name'],
                   textAlign: TextAlign.center,
-                  // The whole name in the letters one has chosen stands above.
-                  textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1),
-                  style: bold.copyWith(fontSize: 12.5, height: 1.15, color: s['id'] == value ? Shade.cream : Shade.dark),
+                  style: tiny.copyWith(fontWeight: FontWeight.w600, color: s['id'] == value ? Shade.cream : Shade.dark),
                 ),
               ],
             ),
           ),
         ),
-    ],
-  );
+    ];
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final width = MediaQuery.textScalerOf(context).scale(tiny.fontSize!) * 5.5;
+        final columns = ((bounds.maxWidth + gap) / (width + gap)).clamp(1, 4).floor();
+        return Grid(columns: columns, gap: gap, children: cards);
+      },
+    );
+  }
 }
 
 class _Pitches extends StatelessWidget {
@@ -305,39 +320,39 @@ class _Pitches extends StatelessWidget {
         () => pick(pitch),
         Padding(
           padding: const EdgeInsets.fromLTRB(2, 6, 2, 6),
-          // The chosen one stands above in the letters one has chosen.
-          child: MediaQuery.withNoTextScaling(
-            child: Column(
-              children: [
-                DecoratedBox(
-                  decoration: const BoxDecoration(color: Shade.sand, borderRadius: BorderRadius.all(Radius.circular(8))),
-                  child: SizedBox.square(
-                    dimension: 36,
-                    child: Center(
-                      child: pitch.isEmpty
-                          ? Text('?', style: big(25, color: Shade.dark))
-                          : CustomPaint(size: const Size.square(28), painter: PitchMark(pitch)),
-                    ),
+          child: Column(
+            children: [
+              DecoratedBox(
+                decoration: const BoxDecoration(color: Shade.sand, borderRadius: BorderRadius.all(Radius.circular(8))),
+                child: SizedBox.square(
+                  dimension: 36,
+                  child: Center(
+                    child: pitch.isEmpty
+                        ? Text(
+                            '?',
+                            textScaler: TextScaler.noScaling,
+                            style: big(25, color: Shade.dark),
+                          )
+                        : CustomPaint(size: const Size.square(28), painter: PitchMark(pitch)),
                   ),
                 ),
-                const SizedBox(height: 4),
-                // The longest is one word, which must not break on a narrow phone.
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    name.replaceFirst(' to ', ' to\n'),
-                    textAlign: TextAlign.center,
-                    style: bold.copyWith(fontSize: 12, height: 1.15, color: on ? Shade.cream : Shade.dark),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  text,
+              ),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  name.replaceFirst(' to ', ' to\n'),
                   textAlign: TextAlign.center,
-                  style: sandText.copyWith(fontSize: 12, height: 1.15, color: on ? Shade.onSea : Shade.onSand),
+                  style: bold.copyWith(fontSize: 12, height: 1.15, color: on ? Shade.cream : Shade.dark),
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                text,
+                textAlign: TextAlign.center,
+                style: sandText.copyWith(fontSize: 12, height: 1.15, color: on ? Shade.onSea : Shade.onSand),
+              ),
+            ],
           ),
         ),
       );
@@ -361,7 +376,13 @@ class _Pitches extends StatelessWidget {
             ),
           ),
         ),
-        Grid(columns: cards.length, gap: 5, children: [for (final (pitch, name, text) in cards) card(pitch, name, text)]),
+        LayoutBuilder(
+          builder: (context, bounds) {
+            final scaledSize = MediaQuery.textScalerOf(context).scale(12);
+            final columns = bounds.maxWidth >= 368 && scaledSize <= 14 ? 5 : 3;
+            return Grid(columns: columns, gap: 5, children: [for (final (pitch, name, text) in cards) card(pitch, name, text)]);
+          },
+        ),
       ],
     );
   }

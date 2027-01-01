@@ -806,13 +806,17 @@ class Heat extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 6,
     children: [
-      Row(
-        spacing: 12,
-        children: [
-          Expanded(child: Text(label, style: bold.copyWith(fontSize: 16))),
-          Text('$value of 100', style: sandText.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        ],
-      ),
+      if (largeText(context)) ...[
+        Text(label, style: bold.copyWith(fontSize: 16)),
+        Text('$value of 100', style: sandText.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+      ] else
+        Row(
+          spacing: 12,
+          children: [
+            Expanded(child: Text(label, style: bold.copyWith(fontSize: 16))),
+            Text('$value of 100', style: sandText.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          ],
+        ),
       TweenAnimationBuilder(
         tween: Tween(begin: Motion.still ? value / 100 : 0.0, end: value / 100),
         duration: Motion.long,
