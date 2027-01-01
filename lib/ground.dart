@@ -408,7 +408,7 @@ class GroundPage extends StatelessWidget {
 
   static Widget _records(Json r) => SandPart('Stadium records', [
     if (r['matches'] == 0)
-      const Text('Records appear after the first completed match.', style: sandText)
+      Text('Records appear after the first completed match.', style: sandText)
     else
       Facts([
         ('Matches hosted', '${r['matches']}'),

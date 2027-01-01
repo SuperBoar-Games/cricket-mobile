@@ -19,14 +19,57 @@ abstract final class Tone {
   static const dangerFill = Color(0xffb23a46);
 }
 
-/// The original map palette, shared by readable game scenes and data.
+/// The map palette, shared by the scenes and what is read on them. By [night] the same places lie under the moon: the sand is
+/// dark and its words are light, and the dark boxes are lifted, so that they still stand out from it.
 abstract final class Shade {
-  static const dark = Color(0xff2f2531), dark2 = Color(0xff4b404d), line = Color(0x242f2531);
-  static const onSand = Color(0xff5a4753), cream = Color(0xfffffaf0), onSea = Color(0xffcfe3ec);
-  static const primary = dark, card = Color(0xfff5ead2), field = Color(0xfffbe9c0);
-  static const accent = gold;
-  static const sand = Color(0xffe5d3b0), gold = Color(0xfff6d38a);
-  static const sea = Color(0xff124f69), sun = Color(0xfffff1c9), hills = Color(0x8cc4683f);
+  /// Set by the look that is chosen in the settings (look.dart), which then builds every page again.
+  static bool night = false;
+  static Color _of(int day, int dark) => Color(night ? dark : day);
+
+  /// Words on gold and on the sun, the same by day and night, and cream ones on every dark box.
+  static const dark = Color(0xff2f2531), cream = Color(0xfffffaf0), onSea = Color(0xffcfe3ec);
+  static const gold = Color(0xfff6d38a), accent = gold, softOnSun = Color(0xff5a4753);
+
+  /// The dark boxes, and their second buttons.
+  static Color get box => _of(0xff2f2531, 0xff43374d);
+  static Color get dark2 => _of(0xff4b404d, 0xff5b4e66);
+
+  /// Words on the sky and the sand, softer ones, and the tint that sets something apart there.
+  static Color get ink => _of(0xff2f2531, 0xfff6efe2);
+  static Color get onSand => _of(0xff5a4753, 0xffc6b9c6);
+  static Color get line => _of(0x242f2531, 0x24fff4e1);
+
+  /// What is chosen on sand, and the words on it.
+  static Color get pick => _of(0xff2f2531, 0xfff6d38a);
+  static Color get pickInk => _of(0xfffffaf0, 0xff2f2531);
+  static Color get pickSoft => _of(0xffcfe3ec, 0xff5a4753);
+
+  static Color get sand => _of(0xffe5d3b0, 0xff1a1621);
+  static Color get card => _of(0xfff5ead2, 0xff292231);
+  static Color get field => _of(0xfffbe9c0, 0xff352c3f);
+
+  /// A card that lies over others, one that has not been seen before, and what went wrong.
+  static Color get paper => _of(0xfffffaf0, 0xff3a3144);
+  static Color get fresh => _of(0xfff7dfa9, 0xff4a3b30);
+  static Color get wrong => _of(0xff8f1d2c, 0xffffb3b8);
+
+  static List<Color> get sky => night
+      ? const [Color(0xff14122a), Color(0xff352650), Color(0xff5a3a5e)]
+      : const [Color(0xfff08a4e), Color(0xfff9c77e), Color(0xfff7dca4)];
+  static List<Color> get seas => night
+      ? const [Color(0xff114558), Color(0xff0c3348), Color(0xff081f31)]
+      : const [Color(0xff1f7389), Color(0xff155a75), Color(0xff0d3a56)];
+  static Color get sea => _of(0xff124f69, 0xff0c3348);
+
+  /// The line of the surf.
+  static Color get foam => _of(0xfffffaf0, 0xff93a9bb);
+
+  /// The sun or the moon, and the hills before it, which hide it.
+  static Color get sun => _of(0xfffff1c9, 0xffd3cce2);
+  static Color get hills => _of(0xffdc9462, 0xff1c1630);
+  static Color get rock => _of(0xff7a3a55, 0xff643046);
+  static Color get rockSide => _of(0xff54284a, 0xff45213d);
+  static Color get snow => _of(0xfffff4e0, 0xffd1c8b8);
 }
 
 /// What a cup, a team or a match takes on from its jersey: a surface that carries white and [Tone.soft] text at 4.5:1 or
@@ -35,10 +78,12 @@ typedef TeamColours = ({Color deep, Color far});
 
 final _teamColours = <String, TeamColours>{};
 
-TeamColours teamColours(String jersey) => _teamColours[jersey] ??= _mix(jerseys[jersey]);
+TeamColours teamColours(String jersey) => switch (jerseys[jersey]) {
+  null => (deep: Shade.dark2, far: Shade.box),
+  final known => _teamColours[jersey] ??= _mix(known),
+};
 
-TeamColours _mix(Jersey? jersey) {
-  if (jersey == null) return (deep: Shade.dark2, far: Shade.dark);
+TeamColours _mix(Jersey jersey) {
   final base = HSLColor.fromColor(Color(jersey.base)), trim = HSLColor.fromColor(Color(jersey.trim));
   // A white or grey shirt says nothing when it is darkened: its trim does.
   double vivid(HSLColor c) => c.saturation * (1 - (2 * c.lightness - 1).abs());
@@ -109,20 +154,23 @@ class _PillPainter extends BoxPainter {
 }
 
 /// For every button beside the main one.
-final quiet = FilledButton.styleFrom(backgroundColor: Shade.dark2, foregroundColor: Shade.cream);
+ButtonStyle get quiet => FilledButton.styleFrom(backgroundColor: Shade.dark2, foregroundColor: Shade.cream);
 
 /// What parts take from a page that is not dark, where the theme has no place for it: the button beside the main one, and
 /// the ground of a list that drops down.
 class Around extends ThemeExtension<Around> {
-  const Around({required this.second, required this.menu});
+  const Around({required this.second, required this.menu, this.sand = false});
   final ButtonStyle second;
   final Color menu;
 
-  static final _dark = Around(second: quiet, menu: Shade.dark2);
+  /// Whether this is the sand, where a card is lighter than the dark boxes.
+  final bool sand;
+
+  static Around get _dark => Around(second: quiet, menu: Shade.dark2);
   static Around of(BuildContext context) => Theme.of(context).extension<Around>() ?? _dark;
 
   @override
-  Around copyWith({ButtonStyle? second, Color? menu}) => Around(second: second ?? this.second, menu: menu ?? this.menu);
+  Around copyWith({ButtonStyle? second, Color? menu}) => Around(second: second ?? this.second, menu: menu ?? this.menu, sand: sand);
   @override
   Around lerp(Around? other, double t) => t < 0.5 ? this : other ?? this;
 }
@@ -147,6 +195,8 @@ SwitchThemeData switches(
 /// Material's controls in the game's look, for one ground: [on] and [onInk] are what is chosen and what stands on it, [ink] is
 /// the colour of the words there, and [menu] that of the fields.
 ThemeData dressed(ThemeData theme, {required Color on, required Color onInk, required Color ink, required Color menu}) {
+  // All kinds follow one rule: what is empty has the ground and the edge of a field, what is chosen is filled with [on].
+  final line = Color.lerp(menu, ink, 0.56)!;
   final light = ink == Shade.dark, track = ink.withValues(alpha: light ? 0.22 : 0.24);
   final focus = WidgetStateProperty.resolveWith<Color?>((s) => s.contains(WidgetState.focused) ? ink.withValues(alpha: 0.16) : null);
   // Around the button, with a gap, so that it shows on every colour. Only for a keyboard: fingers need none.
@@ -162,7 +212,7 @@ ThemeData dressed(ThemeData theme, {required Color on, required Color onInk, req
       fillColor: menu,
       enabledBorder: OutlineInputBorder(
         borderRadius: fieldCorners,
-        borderSide: BorderSide(color: Color.lerp(menu, ink, 0.56)!),
+        borderSide: BorderSide(color: line, width: 2),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: fieldCorners,
@@ -179,11 +229,11 @@ ThemeData dressed(ThemeData theme, {required Color on, required Color onInk, req
     iconButtonTheme: IconButtonThemeData(style: ButtonStyle(side: ring)),
     // Only in [Tick], which enlarges it from 18 to 24: 7 round and an edge of 2 there.
     checkboxTheme: CheckboxThemeData(
-      fillColor: WidgetStateProperty.fromMap({WidgetState.selected: on, WidgetState.any: Colors.transparent}),
+      fillColor: WidgetStateProperty.fromMap({WidgetState.selected: on, WidgetState.any: menu}),
       checkColor: WidgetStatePropertyAll(onInk),
       overlayColor: focus,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7 * 0.75)),
-      side: WidgetStateBorderSide.resolveWith((s) => BorderSide(color: s.contains(WidgetState.selected) ? on : ink, width: 1.5)),
+      side: WidgetStateBorderSide.resolveWith((s) => BorderSide(color: s.contains(WidgetState.selected) ? on : line, width: 1.5)),
     ),
     sliderTheme: SliderThemeData(
       trackHeight: 6,
@@ -203,7 +253,9 @@ ThemeData dressed(ThemeData theme, {required Color on, required Color onInk, req
       circularTrackColor: track,
       strokeCap: StrokeCap.round,
     ),
+    switchTheme: switches(menu, line, line, active: on, onInk: onInk, onEdge: on),
     chipTheme: theme.chipTheme.copyWith(
+      side: WidgetStateBorderSide.resolveWith((s) => BorderSide(color: s.contains(WidgetState.selected) ? on : line, width: 2)),
       backgroundColor: menu,
       selectedColor: on,
       labelStyle: _label.copyWith(
@@ -211,7 +263,7 @@ ThemeData dressed(ThemeData theme, {required Color on, required Color onInk, req
         color: WidgetStateColor.fromMap({WidgetState.selected: light ? Shade.cream : onInk, WidgetState.any: ink}),
       ),
     ),
-    snackBarTheme: theme.snackBarTheme.copyWith(backgroundColor: light ? Shade.dark : Shade.dark2),
+    snackBarTheme: theme.snackBarTheme.copyWith(backgroundColor: light ? Shade.box : Shade.dark2),
     tooltipTheme: TooltipThemeData(
       decoration: BoxDecoration(color: on, borderRadius: BorderRadius.circular(8)),
       textStyle: _label.copyWith(fontSize: 14, color: light ? Shade.cream : onInk),
@@ -263,16 +315,17 @@ final _golden = TextButton.styleFrom(
   minimumSize: const Size(64, 36),
   padding: EdgeInsets.zero,
 );
-const _chosen = WidgetStateColor.fromMap({WidgetState.selected: Shade.gold, WidgetState.any: Shade.dark2});
+WidgetStateColor get _chosen => WidgetStateColor.fromMap({WidgetState.selected: Shade.gold, WidgetState.any: Shade.dark2});
 const _onChosen = WidgetStateColor.fromMap({WidgetState.selected: Shade.dark, WidgetState.any: Shade.cream});
 
-final theme = dressed(_plain, on: Shade.accent, onInk: Shade.dark, ink: Shade.cream, menu: Shade.dark2);
+final _themes = <bool, ThemeData>{};
+ThemeData get theme => _themes[Shade.night] ??= dressed(_plain, on: Shade.accent, onInk: Shade.dark, ink: Shade.cream, menu: Shade.dark2);
 
-final _plain = ThemeData(
+ThemeData get _plain => ThemeData(
   switchTheme: switches(Shade.dark2, const Color(0xffb3a5b6), Shade.cream),
   // What asks for something over a page is always dark, as a sheet is.
   dialogTheme: DialogThemeData(
-    backgroundColor: Shade.dark,
+    backgroundColor: Shade.box,
     barrierColor: const Color(0x99000000),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     titleTextStyle: big(22, color: Shade.cream),
@@ -285,7 +338,7 @@ final _plain = ThemeData(
     ),
   ),
   datePickerTheme: DatePickerThemeData(
-    backgroundColor: Shade.dark,
+    backgroundColor: Shade.box,
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     headerForegroundColor: Shade.cream,
     headerHeadlineStyle: big(28),
@@ -301,7 +354,7 @@ final _plain = ThemeData(
     confirmButtonStyle: _golden,
   ),
   timePickerTheme: TimePickerThemeData(
-    backgroundColor: Shade.dark,
+    backgroundColor: Shade.box,
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     helpTextStyle: _label.copyWith(fontSize: 14, color: Shade.onSea),
     hourMinuteColor: _chosen,
@@ -312,7 +365,7 @@ final _plain = ThemeData(
     dayPeriodColor: _chosen,
     dayPeriodTextColor: _onChosen,
     dayPeriodTextStyle: _label,
-    dayPeriodBorderSide: const BorderSide(color: Shade.dark2, width: 2),
+    dayPeriodBorderSide: BorderSide(color: Shade.dark2, width: 2),
     dayPeriodShape: const RoundedRectangleBorder(borderRadius: fieldCorners),
     dialBackgroundColor: Shade.dark2,
     dialHandColor: Shade.gold,
@@ -326,17 +379,18 @@ final _plain = ThemeData(
   fontFamily: 'InstrumentSans',
   fontFamilyFallback: _fallback,
   textTheme: const TextTheme(
-    bodyLarge: TextStyle(letterSpacing: 0, height: 1.45),
+    // What is typed into a field, as in a [Pick].
+    bodyLarge: TextStyle(letterSpacing: 0, height: 1.5, fontWeight: FontWeight.w500),
     bodyMedium: TextStyle(letterSpacing: 0, height: 1.45),
     bodySmall: TextStyle(height: 1.4),
   ),
-  scaffoldBackgroundColor: Shade.dark,
-  colorScheme: const ColorScheme.dark(
+  scaffoldBackgroundColor: Shade.box,
+  colorScheme: ColorScheme.dark(
     primary: Shade.accent,
     onPrimary: Shade.dark,
     secondary: Shade.accent,
     onSecondary: Shade.dark,
-    surface: Shade.dark,
+    surface: Shade.box,
     onSurface: Shade.cream,
     onSurfaceVariant: Shade.onSea,
     outline: Color(0xffb3a5b6),
@@ -346,9 +400,9 @@ final _plain = ThemeData(
   ),
   splashFactory: NoSplash.splashFactory,
   highlightColor: Shade.cream.withValues(alpha: 0.08),
-  dividerTheme: const DividerThemeData(color: Shade.dark2, space: 1, thickness: 1),
+  dividerTheme: DividerThemeData(color: Shade.dark2, space: 1, thickness: 1),
   appBarTheme: AppBarTheme(
-    backgroundColor: Shade.dark,
+    backgroundColor: Shade.box,
     scrolledUnderElevation: 0,
     titleSpacing: 0,
     centerTitle: false,
@@ -369,7 +423,7 @@ final _plain = ThemeData(
   ),
   inputDecorationTheme: InputDecorationThemeData(
     filled: true,
-    hintStyle: const TextStyle(color: Shade.onSea),
+    hintStyle: const TextStyle(color: Shade.onSea, fontWeight: FontWeight.w400),
     helperStyle: const TextStyle(fontSize: 13, height: 1.4),
     errorStyle: const TextStyle(fontSize: 13, height: 1.4),
     helperMaxLines: 3,

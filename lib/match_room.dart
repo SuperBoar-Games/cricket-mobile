@@ -63,7 +63,7 @@ class Film {
 }
 
 class MatchRoom extends ChangeNotifier implements Watcher, Rests {
-  MatchRoom(this.api, this.link, this.id, {this.code, this.cup}) {
+  MatchRoom(this.api, this.link, this.id, {this.code, this.cup, this.invite}) {
     film.addListener(replay);
     link.watch(this);
   }
@@ -78,6 +78,9 @@ class MatchRoom extends ChangeNotifier implements Watcher, Rests {
   /// Of the watch link, for someone outside the cup.
   final String? code;
   final int? cup;
+
+  /// Of an invitation by link, for whoever opened it.
+  final String? invite;
 
   Game? _game;
   Game get game => _game!;
@@ -143,7 +146,7 @@ class MatchRoom extends ChangeNotifier implements Watcher, Rests {
   static const _late = 1200;
 
   @override
-  Json get request => {'type': 'watch', 'match': id, 'code': ?code, if (loaded) 'after': _known};
+  Json get request => {'type': 'watch', 'match': id, 'code': ?(code ?? invite), if (loaded) 'after': _known};
 
   @override
   void receive(Json message) {

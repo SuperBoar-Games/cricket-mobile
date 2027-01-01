@@ -243,7 +243,7 @@ class _Played extends StatelessWidget {
               children: [
                 Shirt(m.jersey, m.emblem, size: 44),
                 if (score == null)
-                  const Expanded(
+                  Expanded(
                     child: Text('No play', textAlign: TextAlign.center, style: sandText),
                   )
                 else
@@ -257,7 +257,7 @@ class _Played extends StatelessWidget {
                           child: Text(
                             s,
                             semanticsLabel: '${i == 0 ? 'You' : 'They'} $s',
-                            style: big(26, color: Shade.dark, height: 1),
+                            style: big(26, color: Shade.ink, height: 1),
                           ),
                         ),
                       ),
@@ -269,7 +269,7 @@ class _Played extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(_bare(m.text ?? ''), style: bold.copyWith(color: Shade.dark, height: 1.25)),
+              Text(_bare(m.text ?? ''), style: bold.copyWith(color: Shade.ink, height: 1.25)),
               Text('${m.home ? 'At home' : 'Away'} against ${m.against}', style: soft),
               Text('${m.cupName}, ${timeText(context, ChroniclePage._at(events.first))}', style: soft),
             ],
@@ -290,7 +290,7 @@ class _Note extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: const {'legendBeaten', 'milestone'}.contains(moment.kind) ? Shade.gold : const Color(0x142f2531),
+      color: const {'legendBeaten', 'milestone'}.contains(moment.kind) ? Shade.gold : Shade.ink.withValues(alpha: 0.08),
       borderRadius: const BorderRadius.all(Radius.circular(12)),
     ),
     child: Padding(
@@ -299,9 +299,9 @@ class _Note extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: 6,
         children: [
-          Icon(_marks[moment.kind], size: 17, color: Shade.dark),
+          Icon(_marks[moment.kind], size: 17, color: Shade.ink),
           Flexible(
-            child: Text(moment.text, style: const TextStyle(fontSize: 14, height: 1.25, color: Shade.dark)),
+            child: Text(moment.text, style: TextStyle(fontSize: 14, height: 1.25, color: Shade.ink)),
           ),
         ],
       ),
@@ -335,12 +335,12 @@ class _Ended extends StatelessWidget {
           )
         : t?.rank == null
         ? null
-        : Text(placeText(t!.rank!), style: big(30, color: Shade.dark, height: 1));
+        : Text(placeText(t!.rank!), style: big(30, color: Shade.ink, height: 1));
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 2,
       children: [
-        Text(_bare(_said(first['detail'])), style: big(19, color: title ? Shade.cream : Shade.dark, height: 1.2)),
+        Text(_bare(_said(first['detail'])), style: big(19, color: title ? Shade.cream : Shade.ink, height: 1.2)),
         for (final e in others) Text(_said(e['detail']), style: soft),
         Text(timeText(context, ChroniclePage._at(first)), style: soft),
       ],
@@ -377,7 +377,7 @@ class _Other extends StatelessWidget {
             if (!moments.any((m) => m.kind == e['kind'])) e['kind'] == 'matchPlayed' ? _happened(e['detail']) : _said(e['detail']),
           for (final m in moments) m.text,
         ])
-          Text(text, style: const TextStyle(fontSize: 15, height: 1.35, color: Shade.dark)),
+          Text(text, style: TextStyle(fontSize: 15, height: 1.35, color: Shade.ink)),
       ],
     );
     return _Row(

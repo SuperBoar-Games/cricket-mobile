@@ -241,7 +241,7 @@ class _Sails extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) => canvas
     ..scale(size.width / 30)
-    ..drawPath(_hull, Paint()..color = Shade.dark)
+    ..drawPath(_hull, Paint()..color = Shade.box)
     ..drawPath(_main, Paint()..color = Shade.cream)
     ..drawPath(_jib, Paint()..color = Shade.gold);
 
@@ -324,7 +324,7 @@ class Tiles extends StatelessWidget {
 
   static const _name = TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.3);
 
-  static Widget number(String text) => Text(text, style: big(30, color: Shade.dark, height: 1));
+  static Widget number(String text) => Text(text, style: big(30, color: Shade.ink, height: 1));
 
   @override
   Widget build(BuildContext context) {
@@ -335,7 +335,7 @@ class Tiles extends StatelessWidget {
         for (final (sign, name) in facts)
           MergeSemantics(
             child: DecoratedBox(
-              decoration: BoxDecoration(color: Shade.dark.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(14)),
+              decoration: BoxDecoration(color: Shade.ink.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(14)),
               child: Padding(
                 padding: EdgeInsets.symmetric(vertical: large ? 10 : 16, horizontal: large ? 14 : 4),
                 child: Flex(
@@ -379,7 +379,7 @@ class PitchMark extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final line = Paint()
-      ..color = Shade.dark
+      ..color = Shade.ink
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round
@@ -394,7 +394,7 @@ class PitchMark extends CustomPainter {
       case 'green':
         canvas.drawPath(_grass, line);
       case 'sporting':
-        canvas.drawCircle(const Offset(15, 16), 3.4, Paint()..color = Shade.dark);
+        canvas.drawCircle(const Offset(15, 16), 3.4, Paint()..color = Shade.ink);
     }
   }
 

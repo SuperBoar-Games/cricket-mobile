@@ -190,11 +190,24 @@ class RoundCard extends StatelessWidget {
   final List<Round> after;
 
   static const _meet = {
-    'q1': '1st against 2nd of the table',
-    'elim': '3rd against 4th of the table',
-    'q2': 'Loser of qualifier 1 against winner of the eliminator',
-    'final': 'Winners of the two qualifiers',
+    'q1': ['1st of the table', '2nd of the table'],
+    'elim': ['3rd of the table', '4th of the table'],
+    'q2': ['Loser of qualifier 1', 'Winner of the eliminator'],
+    'final': ['Winner of qualifier 1', 'Winner of qualifier 2'],
   };
+
+  /// The team that a playoff already played sends there: of [_meet] the first or the second.
+  Team? _sent(String stage, int k) {
+    if (stage != 'q2' && stage != 'final') return null;
+    final from = k == 0
+        ? 'q1'
+        : stage == 'final'
+        ? 'q2'
+        : 'elim';
+    final f = room.cup.fixtures.where((f) => f.stage == from).firstOrNull, winner = f?.result?.winner;
+    if (f == null || winner == null) return null;
+    return room.cup.team(stage == 'q2' && k == 0 ? (winner == f.home ? f.away : f.home) : winner);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -209,12 +222,38 @@ class RoundCard extends StatelessWidget {
     final one = matches.every((f) => f.stage == 'league') && times.length == 1 && times.first.isNotEmpty ? times.first : null;
     return SandPart(title, aside: one == null ? null : Text(one), [
       for (final f in matches)
-        MatchRow(room, f, inRound: f.stage == 'league', timed: one != null, last: f == matches.last && after.isEmpty),
+        MatchRow(
+          room,
+          f,
+          inRound: f.stage == 'league',
+          staged: f.stage != 'league' && matches.length + after.length > 1,
+          timed: one != null,
+          last: f == matches.last && after.isEmpty,
+        ),
       for (final r in after)
-        SandRow(
-          stages[r.stage] ?? '',
-          about: '${_meet[r.stage]}\n${r.startsAt == null ? 'No date yet' : when(context, r.startsAt!)}',
+        SandLine(
           last: r == after.last,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 4,
+            children: [
+              Text(stages[r.stage] ?? '', style: bold.copyWith(fontSize: 16)),
+              Text(r.startsAt == null ? 'No date yet' : when(context, r.startsAt!), style: sandText),
+              for (final (k, who) in (_meet[r.stage] ?? const <String>[]).indexed)
+                Row(
+                  spacing: 10,
+                  children: [
+                    if (_sent(r.stage, k) case final team?) ...[
+                      Shirt(team.jersey, team.emblem, size: 34),
+                      Expanded(child: Text(team.name, style: bold.copyWith(fontSize: 16))),
+                    ] else ...[
+                      Opacity(opacity: 0.55, child: ShirtBack(null, size: 34)),
+                      Expanded(child: Text(who, style: sandText.copyWith(fontSize: 16))),
+                    ],
+                  ],
+                ),
+            ],
+          ),
         ),
     ]);
   }
@@ -264,7 +303,7 @@ class StageCard extends StatelessWidget {
     final card = ClipRRect(
       borderRadius: round,
       child: ColoredBox(
-        color: Shade.dark,
+        color: Shade.box,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -312,7 +351,7 @@ class StageCard extends StatelessWidget {
                     children: [
                       CustomPaint(
                         size: size,
-                        painter: Bats(rope: night ? Shade.cream : Shade.dark, shade: const Color(0x40502c1c)),
+                        painter: Bats(cord: night ? Shade.cream : Shade.ink, ground: const Color(0x40502c1c)),
                       ),
                       for (final (i, (jersey, emblem)) in shirts.indexed)
                         Positioned(
@@ -357,7 +396,7 @@ class _Ground extends CustomPainter {
   final double unit;
 
   static const _dusk = [Color(0xff2b2140), Color(0xff573049), Color(0xffa04a50)];
-  static const _day = [Color(0xfff08a4e), Color(0xfff9c77e), Color(0xfffbe3b0)];
+  static List<Color> get _day => Shade.night ? Shade.sky : const [Color(0xfff08a4e), Color(0xfff9c77e), Color(0xfffbe3b0)];
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -413,7 +452,11 @@ class _Ground extends CustomPainter {
           ..shader = ui.Gradient.linear(
             Offset(0, horizon),
             Offset(0, size.height),
-            night ? const [Color(0xff9a6a52), Color(0xffc08a5c)] : const [Color(0xffe9c27c), Color(0xffdcb06c)],
+            night
+                ? const [Color(0xff9a6a52), Color(0xffc08a5c)]
+                : Shade.night
+                ? const [Color(0xff3a2f44), Color(0xff2b2334)]
+                : const [Color(0xffe9c27c), Color(0xffdcb06c)],
           ),
       );
   }
@@ -501,14 +544,10 @@ class NextMatch extends StatelessWidget {
               style: seaText.copyWith(color: Shade.gold, fontWeight: FontWeight.w600),
             ),
           ),
-        if (f.playsAt case final at? when !live)
+        if (_starts(context) case final words? when !live)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              'If nobody starts it by ${whenMid(context, at)}, it is played with the saved teams.',
-              textAlign: TextAlign.center,
-              style: seaText,
-            ),
+            child: Text(words, textAlign: TextAlign.center, style: seaText),
           ),
         const SizedBox(height: 14),
         _actions(context, p),
@@ -516,17 +555,46 @@ class NextMatch extends StatelessWidget {
     );
   }
 
+  /// How it starts, in one line: its hour stands above.
+  String? _starts(BuildContext context) {
+    final rival = fixture.earlyWith(room.cup, room.you.team), at = fixture.playsAt, start = fixture.startsAt;
+    if (at == null) return rival == null ? null : 'Starts as soon as $rival accepts.';
+    final then = start != null && at.isAtSameMomentAs(start) ? 'then' : whenMid(context, at);
+    return 'Starts by itself $then${rival == null ? '' : ', or as soon as $rival accepts'}.';
+  }
+
   Widget _sides(BuildContext context, List<Shirts> kits) {
     final teams = [for (final k in kits) k.team];
     final standings = [for (final team in teams) room.cup.table.where((s) => s.team == team.id).firstOrNull];
-    Widget pair(List<Widget> sides) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 12,
-      children: [for (final side in sides) Expanded(child: side)],
+    // Each side keeps to its own half, with the sign between the names.
+    Widget pair(List<Widget> sides, {bool sign = false}) => Row(
+      crossAxisAlignment: sign ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Expanded(child: sides.first),
+        SizedBox(
+          width: 36,
+          child: sign
+              ? Container(
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: Shade.cream.withValues(alpha: 0.14), shape: BoxShape.circle),
+                  child: Text(
+                    'v',
+                    textScaler: TextScaler.noScaling,
+                    style: big(16, color: Shade.cream),
+                  ),
+                )
+              : null,
+        ),
+        Expanded(child: sides.last),
+      ],
     );
     String standing(int i) {
       final place = placeOf(room.cup, teams[i].id);
-      return place == null ? 'Not played yet' : '$place, ${count(standings[i]!.points, 'point').replaceFirst(' ', '\u00a0')}';
+      // Before its first match, who leads it.
+      if (place == null) return teams[i].id == room.you.team ? 'You' : teams[i].runner;
+      return '$place, ${count(standings[i]!.points, 'point').replaceFirst(' ', '\u00a0')}';
     }
 
     return Column(
@@ -540,7 +608,7 @@ class NextMatch extends StatelessWidget {
               textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
               style: big(21, color: Shade.cream),
             ),
-        ]),
+        ], sign: true),
         pair([for (var i = 0; i < teams.length; i++) Text(standing(i), textAlign: TextAlign.center, style: seaText)]),
         if (standings.any((s) => s != null && s.form.isNotEmpty))
           pair([
@@ -565,6 +633,12 @@ class NextMatch extends StatelessWidget {
     if (_live(f)) {
       return button(yours ? 'Go to the match' : 'Watch the match', () => match == null ? page() : openMatch(context, match));
     }
+    final label = f.playLabel(room.cup, room.you.team);
+    Future<void> play() async {
+      final Json made = await room.api.call('POST', '/v1/cups/${room.id}/fixtures/${f.id}/match');
+      if (context.mounted) openMatch(context, made['id']);
+    }
+
     if (p != null && p.can('declineMove') && f.invitedBy == null) {
       Future<void> answer(String a) =>
           room.act('move', 'POST', 'fixtures/${f.id}/move/answer', {'at': f.askedFor!.toUtc().toIso8601String(), 'answer': a});
@@ -579,33 +653,27 @@ class NextMatch extends StatelessWidget {
             Go('Decline', () => answer('declineMove'), primary: false),
           ]),
           button('Open the match', page, main: false),
+          if (label != null && !f.waitsForTeam(label, p)) Go(label, play, primary: false),
         ],
       );
     }
-    if (f.startsAt == null && f.invitedBy == null && room.you.can('times')) {
-      return button('Set the match dates', () => open<void>(context, DatesPage(room)));
-    }
-    if (!yours || p == null) return button('Open the match', page);
+    final undated = f.startsAt == null && f.invitedBy == null && room.you.can('times');
+    Widget dates() => button('Set the match dates', () => open<void>(context, DatesPage(room)));
+    if (!yours || p == null) return undated ? dates() : button('Open the match', page);
     final picks = !p.signedOff && p.can('saveTeam'), late = f.startsAt?.isBefore(DateTime.now()) ?? false;
-    Future<void> play() async {
-      final Json made = await room.api.call('POST', '/v1/cups/${room.id}/fixtures/${f.id}/match');
-      if (context.mounted) openMatch(context, made['id']);
-    }
-
-    final team = button(picks ? 'Choose your team' : 'Change your team', page, main: picks && !late);
-    final label = f.playLabel(room.cup, room.you.team);
+    final team = button(picks ? 'Choose your team' : 'Change your team', page, main: picks && !late && !undated);
     final moves = p.can('move') && rescheduled(room.cup, f);
-    Widget withTime(Widget first) => moves
+    Widget withTime(Widget first) => moves || undated
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 8,
-            children: [first, button('Reschedule match', () => moveMatch(context, room, f), main: false)],
+            children: [if (undated) dates(), first, if (moves) button('Reschedule match', () => moveMatch(context, room, f), main: false)],
           )
         : first;
     if (label == null || f.waitsForTeam(label, p)) return withTime(team);
     if (f.invitedBy != null) return Abreast([Go(label, play), team], wide: const [2, 3]);
     return withTime(
-      picks && !late
+      picks && !late || undated
           ? Abreast([team, Go(label, play, primary: false)], wide: const [3, 2])
           : Abreast([Go(label, play), team], wide: const [2, 3]),
     );
@@ -865,7 +933,7 @@ class _SeasonWayState extends State<SeasonWay> {
       decoration: BoxDecoration(
         color: color,
         shape: BoxShape.circle,
-        border: Border.all(color: now ? Shade.dark : SandCard.ground.color!, width: 2, strokeAlign: BorderSide.strokeAlignOutside),
+        border: Border.all(color: now ? Shade.ink : SandCard.ground.color!, width: 2, strokeAlign: BorderSide.strokeAlignOutside),
       ),
       child: SizedBox.square(
         dimension: size,
@@ -880,7 +948,7 @@ class _SeasonWayState extends State<SeasonWay> {
         children: [
           if (disc != null)
             DecoratedBox(
-              decoration: BoxDecoration(color: reached ? Shade.gold : (now ? Shade.dark : Shade.dark2), shape: BoxShape.circle),
+              decoration: BoxDecoration(color: reached ? Shade.gold : (now ? Shade.box : Shade.dark2), shape: BoxShape.circle),
               child: SizedBox.square(dimension: disc),
             ),
           if (kit != null)
@@ -943,7 +1011,7 @@ class _SeasonWayState extends State<SeasonWay> {
                         style: figures.copyWith(
                           fontSize: 14,
                           height: 1.25,
-                          color: k == 0 ? Shade.dark : Shade.onSand,
+                          color: k == 0 ? Shade.ink : Shade.onSand,
                           fontWeight: k == 0 ? FontWeight.w600 : FontWeight.w500,
                         ),
                       ),
@@ -992,7 +1060,7 @@ class _Line extends CustomPainter {
       ..drawPath(
         way(0, played),
         line
-          ..color = Shade.dark
+          ..color = Shade.ink
           ..strokeWidth = 3.4,
       );
     Dots(dotsOn(way(played, ys.length), gap: 8), 1, size: 3.4, color: const Color(0xff8c7763)).paint(canvas, size);
@@ -1021,8 +1089,8 @@ class _Sign extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: DecoratedBox(
-          decoration: const BoxDecoration(
-            color: Shade.dark,
+          decoration: BoxDecoration(
+            color: Shade.box,
             borderRadius: BorderRadius.all(Radius.circular(12)),
             boxShadow: [BoxShadow(color: Color(0x592f2531), offset: Offset(0, 5), blurRadius: 14)],
           ),
@@ -1079,7 +1147,7 @@ class _Sign extends StatelessWidget {
                       bottom: at.dy - 5,
                       child: Transform.rotate(
                         angle: pi / 4,
-                        child: const ColoredBox(color: Shade.dark, child: SizedBox.square(dimension: 12)),
+                        child: ColoredBox(color: Shade.box, child: SizedBox.square(dimension: 12)),
                       ),
                     ),
                     Positioned.fill(

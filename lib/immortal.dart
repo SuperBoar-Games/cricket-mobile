@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'contest.dart';
 import 'cup.dart' show pitches;
-import 'legacy.dart' show placeText;
+import 'legacy.dart' show Crown, placeText;
 import 'models.dart';
 import 'motion.dart';
 import 'scene.dart';
@@ -21,7 +21,11 @@ import 'widgets.dart';
 
 /// On the sand: a card for each of the two.
 class ImmortalChoice extends StatelessWidget {
-  const ImmortalChoice({super.key});
+  const ImmortalChoice(this.world, this.career, {super.key});
+
+  /// Both null while they are on their way.
+  final World? world;
+  final Career? career;
 
   static const _modes = [
     (
@@ -56,9 +60,13 @@ class ImmortalChoice extends StatelessWidget {
                   children: [
                     Disc(Icon(icon)),
                     Expanded(child: Text(mode.label, style: big(23))),
+                    if ((world, career) case (final w?, final c?))
+                      Text('${c.crownsOf(mode).length} of ${w.regions.length} crowns', style: sandText),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: gap),
+                _Islands(world?.regions ?? const [], career?.crownsOf(mode) ?? const []),
+                const SizedBox(height: gap),
                 Text(about, style: bold.copyWith(fontSize: 15)),
                 Text(goal, style: sandText.copyWith(fontSize: 15)),
                 const SizedBox(height: gap),
@@ -69,6 +77,104 @@ class ImmortalChoice extends StatelessWidget {
         ],
       );
     },
+  );
+}
+
+/// The islands of the regions in their sea, with a crown on those won.
+class _Islands extends StatelessWidget {
+  const _Islands(this.regions, this.won);
+
+  /// None while they are on their way: the sea keeps their place.
+  final List<Region> regions;
+  final List<String> won;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final columns = largeText(context) ? 2 : 4, each = (box.maxWidth - 16 - 8 * (columns - 1)) / columns;
+      final wide = min(each, 76.0), high = wide * 198 / 212 + 10;
+      const name = TextStyle(fontSize: 12.5, height: 1.3, fontWeight: FontWeight.w600, color: Shade.cream);
+      Widget island(Region? r) => MergeSemantics(
+        child: Column(
+          children: [
+            SizedBox(
+              width: wide,
+              height: high,
+              child: r == null
+                  ? null
+                  : Stack(
+                      alignment: Alignment.topCenter,
+                      children: [
+                        Positioned(
+                          top: 10,
+                          child: ExcludeSemantics(
+                            child: Image.asset(
+                              'assets/map/${r.id}.webp',
+                              width: wide,
+                              filterQuality: FilterQuality.medium,
+                              errorBuilder: (_, _, _) => const SizedBox(),
+                            ),
+                          ),
+                        ),
+                        if (won.contains(r.id)) Crown(true, size: wide * 0.42),
+                      ],
+                    ),
+            ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(r?.name ?? '', style: name),
+            ),
+          ],
+        ),
+      );
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: Shade.seas),
+          borderRadius: const BorderRadius.all(Radius.circular(14)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
+          child: Grid(columns: columns, children: [for (var i = 0; i < 8; i++) island(regions.elementAtOrNull(i))]),
+        ),
+      );
+    },
+  );
+}
+
+/// The crowns of one of the two in a row, those to come in outline.
+class _CrownRow extends StatelessWidget {
+  const _CrownRow(this.title, this.regions, this.won);
+  final String title;
+  final List<Region> regions;
+  final List<String> won;
+
+  @override
+  Widget build(BuildContext context) => Night(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(title, style: big(21, color: Shade.cream)),
+              ),
+            ),
+            Text('${won.length} of ${regions.length}', style: seaText),
+          ],
+        ),
+        ExcludeSemantics(
+          child: LayoutBuilder(
+            builder: (_, box) => Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [for (final r in regions) Crown(won.contains(r.id), size: min(60, box.maxWidth / regions.length - 5))],
+            ),
+          ),
+        ),
+      ],
+    ),
   );
 }
 
@@ -93,7 +199,7 @@ class ImmortalPage extends StatefulWidget {
 class _ImmortalPageState extends State<ImmortalPage> with Asks, Verses {
   @override
   Widget build(BuildContext context) {
-    final w = world, c = career, mode = widget.mode, title = 'Immortal — ${mode.label}';
+    final w = world, c = career, mode = widget.mode, title = mode.label;
     if (w == null || c == null) return _awaited(title, error, load);
     final dominion = mode == .dominion, active = [...c.of(mode).where((t) => !t.over)];
     return ScenePage(
@@ -110,13 +216,8 @@ class _ImmortalPageState extends State<ImmortalPage> with Asks, Verses {
           (i) => open<void>(context, RegionPage(mode, i == null ? null : w.regions[i].id)).ignore(),
         ),
         sand: [
-          SandPart(dominion ? 'Dominion championship wins' : 'Conquest progress', [
-            SandRow(
-              dominion ? 'Official regions won' : 'Personal crowns',
-              end: Text('${c.crownsOf(mode).length} / ${w.regions.length}', style: big(20)),
-              last: true,
-            ),
-          ]),
+          const SizedBox(height: 14),
+          _CrownRow(dominion ? 'Official regions won' : 'Your crowns', w.regions, c.crownsOf(mode)),
           ModeGuide.immortal(w),
           if (active.isNotEmpty) ContestList('Your Immortal contests', active, enter),
           if (!dominion) const _Hall(),
@@ -155,7 +256,7 @@ class _Hall extends StatelessWidget {
       final champions = (answer['champions'] as List).cast<Json>();
       return SandPart('Hall of Fame', [
         if (champions.isEmpty)
-          const Text('The first franchise to win the Immortality Tournament will appear here.', style: sandText)
+          Text('The first franchise to win the Immortality Tournament will appear here.', style: sandText)
         else
           for (final c in champions)
             SandMore(
@@ -256,7 +357,7 @@ class _RegionPageState extends State<RegionPage> with Asks, Verses {
           const SizedBox(height: 10),
           Semantics(
             header: true,
-            child: Text(r?.tournament ?? 'All legends at once', style: big(31, color: Shade.dark, height: 1)),
+            child: Text(r?.tournament ?? 'All legends at once', style: big(31, color: Shade.ink, height: 1)),
           ),
           if (r == null)
             ..._finale(w, c)
@@ -316,7 +417,7 @@ class _RegionPageState extends State<RegionPage> with Asks, Verses {
           if (next.registered)
             if (next.identity case final entry?) EntrantRow(entry),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Win all eight official regional championships to enter. Up to five managers join regional legends. If more enter, '
             'regional win rate and net run rate over the previous eight weeks decide the places.',
             style: sandText,
@@ -345,7 +446,7 @@ class _RegionPageState extends State<RegionPage> with Asks, Verses {
     final own = [...c.of(.conquest).where((t) => t.region == r.id)], past = [...own.where((t) => t.over)], on = _on(c);
     return SandPart('Your Conquest campaign', [
       if (c.franchise == null) ...[
-        const Text('Create a franchise to begin your Conquest campaign.', style: sandText),
+        Text('Create a franchise to begin your Conquest campaign.', style: sandText),
         const SizedBox(height: 10),
         Give(FilledButton(onPressed: found, child: const Text('Create franchise'))),
       ] else if (on != null)
@@ -371,7 +472,7 @@ class _RegionPageState extends State<RegionPage> with Asks, Verses {
                 ? 'Region conquered'
                 : 'Past campaign',
             if (t.visitable) 'View campaign',
-          ].join(' · '),
+          ].join(', '),
           last: t == past.last,
           onTap: t.visitable ? () => enter(t.cup) : null,
         ),
@@ -383,7 +484,12 @@ class _RegionPageState extends State<RegionPage> with Asks, Verses {
     if (r.legends.take(5).toList() case final kept when kept.isNotEmpty) ...[
       const SizedBox(height: 8),
       const Text('Retained players', style: bold),
-      for (final p in kept) SandRow(p.name, about: p.role[0].toUpperCase() + p.role.substring(1), last: p == kept.last),
+      for (final p in kept)
+        SandRow(
+          p.name,
+          end: Text(p.role[0].toUpperCase() + p.role.substring(1), style: sandText),
+          last: p == kept.last,
+        ),
     ],
   ]);
 
@@ -391,7 +497,7 @@ class _RegionPageState extends State<RegionPage> with Asks, Verses {
     const SizedBox(height: 4),
     Tiles([
       (CustomPaint(size: const Size.square(30), painter: PitchMark(r.pitch)), pitches[r.pitch]!.$1),
-      (Art(strengthOf(r).$1, size: 30, color: Shade.dark), strengthOf(r).$2),
+      (Art(strengthOf(r).$1, size: 30, color: Shade.ink), strengthOf(r).$2),
     ]),
     const SizedBox(height: 12),
     Text(r.slogan, style: bold.copyWith(fontSize: 16)),
@@ -447,7 +553,7 @@ class _RegionPageState extends State<RegionPage> with Asks, Verses {
             style['style'],
             about:
                 '${style['style'] == 'Concentrated spend' ? 'The three most expensive signings accounted for at least half the squad cost.' : 'The three most expensive signings accounted for less than half the squad cost.'}'
-                '\n${style['won']}/${style['played']} wins · ${count(style['campaigns'], 'campaign')}',
+                '\n${style['won']}/${style['played']} wins, ${count(style['campaigns'], 'campaign')}',
           ),
         SandRow('Wins against legends', end: figure('${attempts.fold(0, (n, t) => n + t.legendsBeaten)}'), last: true),
       ],

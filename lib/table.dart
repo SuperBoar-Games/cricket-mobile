@@ -28,8 +28,8 @@ class TablePage extends StatelessWidget {
     'down': 'Go down',
     'out': 'Out',
   };
-  static const _good = Color(0xff14532d);
-  static const _inks = {'up': _good, 'champions': _good, 'on': _good, 'down': Color(0xff8f1d2c)};
+  static Color get _good => Shade.night ? const Color(0xff8fd8a8) : const Color(0xff14532d);
+  static Map<String, Color> get _inks => {'up': _good, 'champions': _good, 'on': _good, 'down': Shade.wrong};
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +80,7 @@ class TablePage extends StatelessWidget {
             ),
         ]),
       ],
-      const Padding(
+      Padding(
         padding: EdgeInsets.only(top: 14),
         child: Text('A win is 2 points, a tie or no result 1. Level on points, the net run rate (NRR) decides.', style: sandText),
       ),
@@ -159,7 +159,7 @@ class PlaceRow extends StatelessWidget {
       main: columns.length - 1,
       own: own,
       onTap: leads ? () => showSquad(context, room, s.team) : null,
-      lead: Ranked(place, Shirt(team.jersey, null, size: 36), ink: own ? Shade.cream : ink ?? Shade.dark),
+      lead: Ranked(place, Shirt(team.jersey, null, size: 36), ink: own ? Shade.cream : ink ?? Shade.ink),
       mark: word == null ? null : Tag(word, color: own ? Shade.gold : Shade.dark2, ink: own ? Shade.dark : Shade.cream),
       beside: whole && s.form.isNotEmpty ? LastResults(s.form, labelInk: own ? Shade.cream : Shade.onSand) : null,
       about: whole ? '' : null,

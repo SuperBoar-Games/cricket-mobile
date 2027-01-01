@@ -28,6 +28,7 @@ import 'recruitment.dart';
 import 'room.dart';
 import 'scene.dart';
 import 'sections.dart';
+import 'seasons.dart';
 import 'seen.dart';
 import 'session.dart';
 import 'table.dart';
@@ -37,14 +38,26 @@ import 'trades.dart';
 import 'widgets.dart';
 
 class CupLink {
-  const CupLink(this.id, [this.code]);
+  const CupLink(this.id, [this.code, this.part, this.newest = false]);
   final int id;
   final String? code;
+  final Part? part;
 
-  /// Reads the address the web game and the app use: /cups/7?code=ABC123.
+  /// It leads to what the people of the cup play now, whichever season it names the cup by.
+  final bool newest;
+
+  /// Reads the address the web game and the app use: /cups/7?code=ABC123, or with its name and a section or match of it,
+  /// /cups/7-lane-trophy/table. An earlier season is named too: /cups/61-lane-trophy/season-2/table. The number alone says which cup it is (lib/address.ts of the website).
   static CupLink? read(String text) {
-    final uri = Uri.tryParse(text), id = RegExp(r'/cups/(\d+)$').firstMatch(uri?.path ?? '')?.group(1);
-    return id == null ? null : CupLink(int.parse(id), uri!.queryParameters['code']);
+    final uri = Uri.tryParse(text);
+    final found = RegExp(r'/cups/(\d+)(?:-[^/]*)?(/season-\d+)?(?:/([a-z]+)(?:/[^/]+)?)?/?$').firstMatch(uri?.path ?? '');
+    if (found == null || found[3] == 'takeover') return null;
+    return CupLink(
+      int.parse(found[1]!),
+      uri!.queryParameters['code'],
+      Part.values.asNameMap()[found[3] ?? uri.queryParameters['part']],
+      found[2] == null,
+    );
   }
 }
 
@@ -118,6 +131,15 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
     }
     if (!_room.loaded) return;
     _immortal = _room.cup.immortal;
+    if (widget.link.newest && !_moved && !_room.cup.lastSeason && _room.cup.seasons.isNotEmpty) {
+      _moved = true;
+      final now = CupLink(_room.cup.seasons.last.id, widget.link.code);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.pushReplacement(context, MaterialPageRoute<void>(builder: (_) => CupPage(now, part: widget.part))).ignore();
+      });
+      return;
+    }
     final frame = Frame.around(context);
     if (canFollowAuction(_room)) {
       frame?.follow(widget.link);
@@ -126,7 +148,7 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
     }
   }
 
-  bool _immortal = false;
+  bool _immortal = false, _moved = false;
 
   @override
   void didChangeDependencies() {
@@ -271,21 +293,21 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
     );
     final actions = [
       if (you.can('pause') || you.can('resume')) PauseButton(room),
-      if (cup.status == 'open' && (you.code != null || !cup.private))
-        IconButton(
-          tooltip: 'Copy the cup’s link',
-          icon: const Icon(Icons.link),
-          onPressed: () =>
-              copy(context, address(context, '/cups/${cup.id}', cup.private ? you.code : null), 'Link copied. Send it to your friends.'),
+      // Nobody else sees a cup of its owner alone, and a private one is joined with its code.
+      if (!cup.ownerOnly && (cup.status != 'open' || !cup.private || you.code != null))
+        ShareButton(
+          address(context, '/cups/${cup.id}', cup.status == 'open' && cup.private ? you.code : null),
+          'Link copied. Send it to your friends.',
         ),
     ];
     return IconButtonTheme(
       data: IconButtonThemeData(
-        style: IconButton.styleFrom(backgroundColor: Shade.dark, foregroundColor: Shade.cream, fixedSize: const Size.square(48)),
+        style: IconButton.styleFrom(backgroundColor: Shade.box, foregroundColor: Shade.cream, fixedSize: const Size.square(48)),
       ),
       child: ScenePage(
         title: cup.name,
         about: _stage,
+        sign: cup.seasons.length > 1 ? SeasonPick(cup) : null,
         evening: isEvening(room) ? tabs.animation!.drive(Near(parts.indexOf(Part.auction))) : null,
         // The inbox gives its place to what only this page has, or a long name would have none.
         actions: actions.isEmpty ? const [InboxButton()] : actions,
@@ -415,11 +437,15 @@ class _Register extends StatelessWidget {
   Widget build(BuildContext context) {
     final cup = room.cup, you = room.you, own = room.own;
     void form() => open<void>(context, TeamForm(room, code: code));
-    final next = [
-      if (cup.fillComputers && cup.teams.length < cup.size) 'Computer teams take the free places',
-      if (cup.teams.isNotEmpty && cup.teams.every((t) => t.ready)) 'The organiser starts the auction',
-    ];
+    final run = you.can('settings'), free = cup.size - cup.teams.length, ready = run && you.can('startAuction');
+    final waits = !run && cup.teams.isNotEmpty && cup.teams.every((t) => t.ready);
+    final back = cup.number > 1 && own != null;
     return SandList('register', refresh: room.ask, [
+      // What is left to do once everybody is ready comes before all else.
+      if (ready) _Start(room),
+      // In the order it is done: the code to send round, your team, the others, then the auction. In a later season the teams are
+      // there already, and yours has to say that it is ready.
+      if (you.code != null && !back) CupCode(room),
       SandPart('Your team', aside: own == null ? null : (own.ready ? const Sign('Ready') : const Text('Not ready')), [
         const SizedBox(height: 6),
         if (own == null)
@@ -437,7 +463,7 @@ class _Register extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 4,
                   children: [
-                    Text(own.name, style: big(24, color: Shade.dark)),
+                    Text(own.name, style: big(24, color: Shade.ink)),
                     Text('${own.ground}\n${pitches[own.pitch]!.$1}', style: sandText),
                   ],
                 ),
@@ -474,6 +500,36 @@ class _Register extends StatelessWidget {
         ],
         const SizedBox(height: 6),
       ]),
+      if (you.code != null && back) CupCode(room),
+      SandPart('Teams', aside: Text('${cup.teams.length} of ${cup.size}'), [
+        for (final t in cup.teams)
+          SandRow(
+            t.name,
+            own: t.id == you.team,
+            about: '${t.runner}, ${t.ground}',
+            lead: Shirt(t.jersey, t.emblem, size: 45),
+            end: t.ready ? const Icon(Icons.check_circle, semanticLabel: 'Ready') : const Text('Not ready'),
+            last: free == 0 && t == cup.teams.last,
+          ),
+        if (free > 0)
+          SandRow(
+            free == 1 ? 'Free place' : 'Free places',
+            about: switch ((cup.fillComputers, free)) {
+              (true, 1) => 'A computer team takes it',
+              (true, _) => 'Computer teams take them',
+              (false, 1) => 'It has to be taken before the auction',
+              (false, _) => 'All have to be taken before the auction',
+            },
+            lead: _Free(free),
+            last: true,
+          ),
+      ]),
+      if (waits)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Text('The organiser starts the auction', style: sandText),
+        ),
+      if (run) _Invite(room),
       if (cup.auctionAt case final at?)
         SandPart('Auction planned', aside: Text(when(context, at)), [
           const SizedBox(height: 4),
@@ -491,83 +547,200 @@ class _Register extends StatelessWidget {
           ],
           const SizedBox(height: 4),
         ]),
-      if (you.can('settings')) _Organise(room),
-      SandPart('Teams', aside: Text('${cup.teams.length} of ${cup.size}'), [
-        if (cup.teams.isEmpty) const Text('No team has registered yet.', style: sandText),
-        for (final t in cup.teams)
-          SandRow(
-            t.name,
-            own: t.id == you.team,
-            about: '${t.runner}, ${t.ground}',
-            lead: Shirt(t.jersey, t.emblem, size: 45),
-            end: t.ready ? const Icon(Icons.check_circle, semanticLabel: 'Ready') : const Text('Not ready'),
-            last: t == cup.teams.last,
-          ),
-      ]),
-      // The organiser has the switch and the button for it.
-      if (next.isNotEmpty && !you.can('settings'))
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Text(next.join('\n'), style: sandText),
-        ),
+      if (run && !ready) _Start(room),
+      if (cup.seasons.length > 1) Seasons(room),
+      if (run) _Settings(room),
     ]);
   }
 }
 
-class _Organise extends StatefulWidget {
-  const _Organise(this.room);
+/// How many places nobody has taken, where a team has its shirt.
+class _Free extends StatelessWidget {
+  const _Free(this.places);
+  final int places;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 40,
+    child: Center(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: Shade.onSand, width: 1.5),
+        ),
+        child: SizedBox.square(
+          dimension: 36,
+          child: Center(
+            child: Text(
+              '$places',
+              textScaler: TextScaler.noScaling,
+              style: big(18, color: Shade.ink),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Who finds a cup, and when its auction can start, below the switch for each.
+String whoFinds({required bool private}) => private ? 'Only people with your link or code' : 'Everyone sees it in the list of cups';
+String whenFull({required bool computers}) =>
+    computers ? 'The auction can start with free places' : 'Managers have to take every place first';
+
+/// The code of a cup on a dark card, with the link to send round.
+class CupCode extends StatelessWidget {
+  const CupCode(this.room, {super.key});
   final Room room;
 
   @override
-  State<_Organise> createState() => _OrganiseState();
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 14),
+    child: Night(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 4,
+        children: [
+          Text('Cup code', style: big(20)),
+          if (room.you.code case final code?)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: SelectableText(code, style: big(44, color: Shade.gold)),
+            ),
+          const Text('Whoever has it can find this cup and register.', style: seaText),
+          const SizedBox(height: 6),
+          Abreast([
+            if (room.you.code case final code?)
+              Go(
+                'Share the link',
+                () => shareLink(context, address(context, '/cups/${room.id}', code), 'Link copied. Send it to your friends.'),
+              ),
+            if (room.you.can('resetCode'))
+              Go('Make a new code', () async {
+                final sure = await confirm(
+                  context,
+                  title: 'Make a new cup code?',
+                  body: 'The old code and its link stop working. Managers who have a team stay in the cup.',
+                  yes: 'Make a new code',
+                );
+                if (sure) await room.act('resetCode', 'POST', 'code');
+              }, primary: false),
+          ]),
+        ],
+      ),
+    ),
+  );
 }
 
-class _OrganiseState extends State<_Organise> {
+class _Invite extends StatelessWidget {
+  const _Invite(this.room);
+  final Room room;
+
+  @override
+  Widget build(BuildContext context) => SandPart('Invite a manager', [
+    const SizedBox(height: 4),
+    PersonField(
+      room,
+      'Invite',
+      room.you.can('invite') ? (name) => room.act('invite', 'POST', 'invites', {'username': name}) : null,
+      guests: true,
+    ),
+    if (room.you.invited.isNotEmpty)
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text('Invited: ${room.you.invited.join(', ')}', style: sandText),
+      ),
+    const SizedBox(height: 4),
+  ]);
+}
+
+class _Start extends StatefulWidget {
+  const _Start(this.room);
+  final Room room;
+
+  @override
+  State<_Start> createState() => _StartState();
+}
+
+class _StartState extends State<_Start> {
   int _break = 1;
 
   @override
   Widget build(BuildContext context) {
-    final room = widget.room, cup = room.cup, you = room.you;
-    void change(String name, bool value) => attempt(context, () => room.act('settings', 'PATCH', '', {name: value}));
-    return SandPart('Running the cup', aside: you.code == null ? null : SelectableText(you.code!, style: big(20, color: Shade.dark)), [
-      SandSwitch('Computer teams in free places', cup.fillComputers, (on) => change('fillComputers', on)),
-      SandSwitch('Invite only', cup.private, (on) => change('private', on), last: true),
-      if (cup.private) ...[
-        const SizedBox(height: 14),
-        PersonField(
-          room,
-          'Invite',
-          you.can('invite') ? (name) => room.act('invite', 'POST', 'invites', {'username': name}) : null,
-          guests: true,
+    final room = widget.room, you = room.you, free = room.cup.size - room.cup.teams.length;
+    final taken = switch (free) {
+      0 => '',
+      1 => ' A computer team takes the free place.',
+      _ => ' Computer teams take the $free free places.',
+    };
+    return SandPart('Start the auction', [
+      if (you.can('startAuction'))
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 10),
+          child: Text('Every team is ready.$taken', style: sandText),
         ),
-        if (you.invited.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text('Invited: ${you.invited.join(', ')}', style: sandText),
-          ),
-      ],
-      const SizedBox(height: 14),
-      const Text('Minutes of break after each set', style: sandText),
+      if (you.why('startAuction') case final why?)
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 10),
+          child: Text(why, style: sandText),
+        ),
+      Text('Minutes of break after each set', style: sandText),
       const SizedBox(height: 6),
       Choice(const [1, 2, 3, 5, 10], _break, (n) => setState(() => _break = n)),
       const SizedBox(height: 14),
       Go('Start auction', you.can('startAuction') ? () => room.act('startAuction', 'POST', 'auction', {'breakMinutes': _break}) : null),
-      if (you.why('startAuction') != null)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(you.why('startAuction')!, textAlign: TextAlign.center, style: sandText),
-        ),
+      const SizedBox(height: 4),
+    ]);
+  }
+}
+
+class _Settings extends StatelessWidget {
+  const _Settings(this.room);
+  final Room room;
+
+  @override
+  Widget build(BuildContext context) {
+    final cup = room.cup;
+    void change(String name, Object value) => attempt(context, () => room.act('settings', 'PATCH', '', {name: value}));
+    Widget squad(String label, String name, int now, int from, int to) =>
+        Expanded(child: Named(label, Pick<int>(now, {for (var n = from; n <= to; n++) n: '$n players'}, (n) => change(name, n))));
+    return SandPart('Settings', [
+      SandSwitch(
+        'Fill up with computer teams',
+        cup.fillComputers,
+        (on) => change('fillComputers', on),
+        about: whenFull(computers: cup.fillComputers),
+      ),
+      SandSwitch('Invite only', cup.private, (on) => change('private', on), about: whoFinds(private: cup.private)),
+      SandSwitch(
+        'Impact Player',
+        cup.impactPlayer,
+        (on) => change('impactPlayer', on),
+        about: 'One reserve can replace a player in a match',
+      ),
+      SandSwitch('Power Surge', cup.powerSurge, (on) => change('powerSurge', on), about: 'Two overs with two fielders out', last: true),
+      const SizedBox(height: 12),
+      // What the description of the server allows for a squad.
+      Row(
+        spacing: 12,
+        children: [
+          squad('Smallest squad', 'minPlayers', cup.minPlayers, 12, cup.maxPlayers),
+          squad('Largest squad', 'maxPlayers', cup.maxPlayers, cup.minPlayers, 25),
+        ],
+      ),
+      const SizedBox(height: 14),
+      FilledButton(
+        style: secondOnSand,
+        onPressed: () => openSheet<void>(context, CupNameSheet(room)),
+        child: const Text('Change the name'),
+      ),
       const SizedBox(height: 8),
       FilledButton(
         style: secondOnSand,
         onPressed: () => open<void>(context, OrganisePage(room)),
         child: const Text('Auction time, co-organiser and teams'),
-      ),
-      const SizedBox(height: 6),
-      FilledButton(
-        style: secondOnSand,
-        onPressed: () => openSheet<void>(context, CupNameSheet(room)),
-        child: const Text('Change the name'),
       ),
       const SizedBox(height: 6),
     ]);
@@ -593,7 +766,7 @@ class _CupNameSheetState extends State<CupNameSheet> {
 
   @override
   Widget build(BuildContext context) => Sheet('Name of the cup', [
-    CupNameField(_name, hint: 'Leave empty and it gets one'),
+    CupNameField(_name, hint: 'Leave empty, we pick one'),
     Go('Save name', () async {
       await widget.room.act('settings', 'PATCH', '', {'name': _name.text.trim()});
       if (context.mounted) Navigator.pop(context);

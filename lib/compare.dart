@@ -157,7 +157,8 @@ class FinderBar extends StatelessWidget {
   );
 
   Widget _button(BuildContext context, String name, bool on, VoidCallback act, {String? art, IconData? icon}) {
-    final colours = Theme.of(context).colorScheme, ink = on ? colours.onPrimary : colours.onSurface;
+    final theme = Theme.of(context), colours = theme.colorScheme, field = theme.inputDecorationTheme;
+    final ink = on ? colours.onPrimary : colours.onSurface;
     return Expanded(
       child: Semantics(
         button: true,
@@ -177,7 +178,8 @@ class FinderBar extends StatelessWidget {
                 alignment: Alignment.center,
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 decoration: BoxDecoration(
-                  color: on ? colours.primary : colours.onSurface.withValues(alpha: 0.12),
+                  color: on ? colours.primary : field.fillColor,
+                  border: Border.fromBorderSide(field.enabledBorder!.borderSide.copyWith(color: on ? colours.primary : null)),
                   borderRadius: BorderRadius.circular(art == null && icon == null ? 14 : 22),
                 ),
                 child: art != null

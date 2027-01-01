@@ -7,8 +7,10 @@ import 'account.dart';
 import 'commentary_auditions.dart';
 import 'ball_view.dart';
 import 'licences.dart';
+import 'look.dart';
 import 'map.dart';
 import 'scene.dart';
+import 'sections.dart';
 import 'sea.dart';
 import 'session.dart';
 import 'sounds.dart';
@@ -48,6 +50,17 @@ class SettingsPage extends StatelessWidget {
         (
           'Display',
           SandCard(picture: const _HomeSea(), [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(SandCard.margin, 10, SandCard.margin, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
+                children: [
+                  const Text('Look', style: TextStyle(fontSize: 16)),
+                  Segments([for (final l in Look.values) l.label], {session.look.index}, (i) => session.choose(Look.values[i])),
+                ],
+              ),
+            ),
             row('sea', 'Moving sea', about: 'Waves and floating islands on Home', last: scene3d == null),
             if (scene3d != null) row('match3d', '3D match', about: 'Turn it off on an older phone or to save battery', last: true),
           ]),

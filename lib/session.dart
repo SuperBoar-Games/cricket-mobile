@@ -13,6 +13,7 @@ import 'accounts.dart';
 import 'answers.dart';
 import 'api.dart';
 import 'link.dart';
+import 'look.dart';
 import 'match_room.dart';
 import 'models.dart';
 import 'room.dart';
@@ -82,6 +83,8 @@ class Session extends ChangeNotifier {
         }
       }
       _phone.invokeMethod<void>('commentaryLevels', audioLevels).ignore();
+      look = Look.values.asNameMap()[j['look']] ?? Look.usual;
+      look.show();
       seen = j['seen'];
       _shortlistNotices.addAll((j['shortlistNotices'] as Map?)?.cast<String, String>() ?? {});
       waiting = j['waiting'];
@@ -131,6 +134,7 @@ class Session extends ChangeNotifier {
     value: jsonEncode({
       'user': user?.j,
       'settings': settings,
+      'look': look.name,
       'audioLevels': audioLevels,
       'seen': seen,
       'shortlistNotices': _shortlistNotices,
@@ -352,6 +356,14 @@ class Session extends ChangeNotifier {
     'commentaryImmersive': false,
     for (final name in ['aditya', 'arvind', 'karthik', 'vikram', 'marcus', 'oliver']) 'mute-$name': false,
   };
+
+  Look look = Look.usual;
+
+  void choose(Look to) {
+    look = to..show();
+    notifyListeners();
+    _save();
+  }
 
   void set(String name, bool value) {
     settings[name] = value;

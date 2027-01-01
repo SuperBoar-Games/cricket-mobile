@@ -181,7 +181,8 @@ class _FieldTabState extends State<FieldTab> with AutomaticKeepAliveClientMixin 
       onTap: _open,
       child: Material(
         color: Around.of(context).menu,
-        borderRadius: fieldCorners,
+        // Edged as a field, as it opens what is chosen here.
+        shape: Theme.of(context).inputDecorationTheme.enabledBorder! as OutlineInputBorder,
         child: InkWell(
           borderRadius: fieldCorners,
           onTap: _open,
@@ -197,9 +198,9 @@ class _FieldTabState extends State<FieldTab> with AutomaticKeepAliveClientMixin 
                     children: [
                       FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text(name, style: bold.copyWith(fontSize: 15, color: Shade.dark)),
+                        child: Text(name, style: bold.copyWith(fontSize: 15, color: Shade.ink)),
                       ),
-                      Text(whom, maxLines: 1, overflow: TextOverflow.ellipsis, style: sandText.copyWith(fontSize: 13, height: 1.2)),
+                      Whole(whom, lines: 1, style: sandText.copyWith(fontSize: 13, height: 1.2)),
                     ],
                   ),
                 ),
@@ -344,6 +345,30 @@ class _FieldTabState extends State<FieldTab> with AutomaticKeepAliveClientMixin 
               onPressed: () => _choose(field, i),
             ),
         ],
+      ),
+      Named(
+        'How fields work',
+        Column(
+          children: [
+            for (final (icon, title, text) in [
+              (Icons.layers_outlined, 'All overs', 'Sets every phase at once. You can then change each of them.'),
+              (Icons.person_outline, 'One batter', 'Their field is used whenever they are on strike, for pace and spin.'),
+              (Icons.flip, 'Left-handers', 'They get the mirror image of your field.'),
+              (
+                Icons.swap_vert,
+                'Odd and even overs',
+                'Bowled from opposite ends. The ground turns round, so the boundary is closer on different sides.',
+              ),
+              if (widget.sheet.j['captainMoves'] == true)
+                (
+                  Icons.open_with,
+                  'Captain’s move',
+                  'Once an over at most, to where a batter keeps scoring. The next over starts from your field again.',
+                ),
+            ])
+              Meaning(Icon(icon, size: 30, color: Shade.gold), title, text, cream: true),
+          ],
+        ),
       ),
     ];
   }
@@ -526,7 +551,7 @@ class _FieldPainter extends CustomPainter {
       text.width + 16,
       text.height + 8,
     );
-    canvas.drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(8)), fill..color = Shade.dark);
+    canvas.drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(8)), fill..color = Shade.box);
     text
       ..paint(canvas, box.topLeft + const Offset(8, 4))
       ..dispose();

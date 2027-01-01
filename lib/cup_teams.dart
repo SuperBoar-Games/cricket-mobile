@@ -125,7 +125,7 @@ class TeamCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final own = team.id == room.you.team, ink = own ? Shade.cream : Shade.dark;
+    final own = team.id == room.you.team, ink = own ? Shade.cream : Shade.ink;
     return MergeSemantics(
       child: Semantics(
         button: true,
@@ -134,7 +134,7 @@ class TeamCard extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onTap: () => showSquad(context, room, team.id, flies: true),
             child: DecoratedBox(
-              decoration: own ? SandCard.ground.copyWith(color: Shade.dark) : SandCard.ground,
+              decoration: own ? SandCard.ground.copyWith(color: Shade.box) : SandCard.ground,
               child: DefaultTextStyle.merge(
                 style: TextStyle(color: ink),
                 child: Column(
@@ -265,7 +265,7 @@ class _SkyPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final night = Color.lerp(Shade.dark, team, 0.25)!, all = Offset.zero & size;
+    final night = Color.lerp(Shade.box, team, 0.25)!, all = Offset.zero & size;
     canvas
       ..clipRect(all)
       ..drawRect(
@@ -289,10 +289,10 @@ class _SkyPainter extends CustomPainter {
 
 /// The shirt of a team on a line between two bats, [wide] pixels from one side to the other.
 class HungShirt extends StatelessWidget {
-  const HungShirt(this.team, this.wide, {super.key, this.rope = Shade.dark, this.shade = const Color(0xffdfba70), this.flies = false});
+  const HungShirt(this.team, this.wide, {super.key, this.rope, this.shade, this.flies = false});
   final Team team;
   final double wide;
-  final Color rope, shade;
+  final Color? rope, shade;
 
   /// It goes from page to page.
   final bool flies;
@@ -310,7 +310,7 @@ class HungShirt extends StatelessWidget {
           children: [
             CustomPaint(
               size: size,
-              painter: Bats(rope: rope, shade: shade),
+              painter: Bats(cord: rope, ground: shade),
             ),
             Positioned(
               left: 195 * u - across / 2,
@@ -345,8 +345,14 @@ class _Means extends StatelessWidget {
     final squad = [for (final (p, _) in boughtBy(context, team)) p];
     final counts = [for (var k = 0; k < 5; k++) squad.where((p) => p.kind == k).length];
     final free = cup.status == 'auction' ? max(0, cup.minPlayers - team.players) : 0;
-    final fill = own ? Shade.gold : Shade.dark, onFill = own ? Shade.dark : Shade.gold;
-    final ink = own ? Shade.cream : Shade.dark, soft = own ? Shade.sand : Shade.onSand, track = ink.withValues(alpha: 0.16);
+    final fill = own ? Shade.gold : Shade.pick, onFill = own || Shade.night ? Shade.dark : Shade.gold;
+    final ink = own ? Shade.cream : Shade.ink,
+        soft = !own
+            ? Shade.onSand
+            : Shade.night
+            ? Shade.onSea
+            : Shade.sand,
+        track = ink.withValues(alpha: 0.16);
     final words = sandText.copyWith(color: soft);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -672,7 +678,7 @@ class _TeamPageState extends State<_TeamPage> {
             : place ??
                   (cup.status == 'auction' ? '${team.players} of ${cup.minPlayers} players' : team.slogan ?? count(team.players, 'player')),
         textAlign: TextAlign.center,
-        style: big(28, color: Shade.dark),
+        style: big(28, color: Shade.ink),
       ),
       if (won && place != null) centred(place),
       if (table != null && team.slogan != null) centred(team.slogan!),

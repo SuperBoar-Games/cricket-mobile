@@ -34,7 +34,7 @@ class _CareerPageState extends State<CareerPage> {
 
   static const _competitions = {
     '': 'Gully Cups',
-    '?competition=season': 'Season',
+    '?competition=season': 'Tournament',
     '?competition=glory': 'Glory mode',
     '?competition=immortal': 'Immortal mode',
   };
@@ -227,8 +227,8 @@ class _Bar extends StatelessWidget {
       alignment: Alignment.centerLeft,
       child: FractionallySizedBox(
         widthFactor: share,
-        child: const DecoratedBox(
-          decoration: BoxDecoration(color: Shade.dark, borderRadius: BorderRadius.all(Radius.circular(3))),
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: Shade.ink, borderRadius: BorderRadius.all(Radius.circular(3))),
           child: SizedBox(height: 6),
         ),
       ),

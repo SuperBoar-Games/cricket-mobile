@@ -142,7 +142,7 @@ class _Line extends StatelessWidget {
       if (t.manager == m.from.name) team = t;
     }
     final time = timeText(context, m.sentAt), organiser = cup.organiser?.id == m.from.id;
-    final ink = mine ? Shade.cream : Shade.dark, soft = sandText.copyWith(color: mine ? Shade.onSea : Shade.onSand);
+    final ink = mine ? Shade.cream : Shade.ink, soft = sandText.copyWith(color: mine ? Shade.onSea : Shade.onSand);
     final removable = room.you.organiser && !m.removed;
     const round = Radius.circular(18);
     return MergeSemantics(
@@ -154,7 +154,7 @@ class _Line extends StatelessWidget {
           margin: EdgeInsets.only(bottom: last ? 8 : 0),
           padding: EdgeInsets.fromLTRB(SandCard.margin, first ? 10 : 3, SandCard.margin, last ? 10 : 3),
           decoration: BoxDecoration(
-            color: mine ? Shade.dark : SandCard.ground.color,
+            color: mine ? Shade.box : SandCard.ground.color,
             borderRadius: BorderRadius.vertical(top: first ? round : Radius.zero, bottom: last ? round : Radius.zero),
           ),
           child: Row(

@@ -1,6 +1,8 @@
 /// Your matches as stops on a way from island to island: those of your cups as the server lists them, and quick ones.
 library;
 
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'cup.dart';
@@ -8,7 +10,7 @@ import 'fixture.dart';
 import 'fixtures.dart';
 import 'frame.dart';
 import 'kit.dart';
-import 'mine.dart' show Stand;
+import 'mine.dart' show Runs, Stand;
 import 'models.dart';
 import 'motion.dart';
 import 'room.dart';
@@ -22,6 +24,9 @@ typedef Kit = (String, String?);
 
 /// Which stop of the way it is, and whether the way comes from another one and goes on to another one.
 typedef Leg = ({int stop, bool from, bool on});
+
+/// What both sides made, yours first.
+typedef Result = (Runs? you, Runs? they);
 
 /// An island with the shirts of a match, and beside it what there is to say. With a [button] it is the big one.
 class Stop extends StatelessWidget {
@@ -42,8 +47,10 @@ class Stop extends StatelessWidget {
   /// Stumps stand in for a shirt that is not known.
   final List<Kit?> shirts;
   final List<String> lines;
-  final String? score;
-  final Sign? sign;
+
+  /// Yours and theirs: null for a side that has not batted.
+  final Result? score;
+  final Widget? sign;
   final Widget? button;
   final VoidCallback onTap;
 
@@ -101,11 +108,7 @@ class Stop extends StatelessWidget {
           style: big(main ? 23 : 20, color: Shade.cream),
         ),
         const SizedBox(height: 2),
-        if (score != null)
-          Text(
-            score!,
-            style: seaText.copyWith(color: Shade.cream, fontWeight: FontWeight.w600),
-          ),
+        if (score != null) _Runs(score!),
         for (final line in lines) Text(line, style: seaText),
         if (main)
           Padding(
@@ -136,6 +139,43 @@ class Stop extends StatelessWidget {
         button: true,
         child: Give(GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: row)),
       ),
+    );
+  }
+}
+
+/// Both sides with their runs, each beside a line as long as its share of the larger score.
+class _Runs extends StatelessWidget {
+  const _Runs(this.score);
+  final Result score;
+
+  @override
+  Widget build(BuildContext context) {
+    final (you, they) = score;
+    final most = max(1, max(you?.runs ?? 0, they?.runs ?? 0));
+    TableRow row(String who, Runs? runs) => TableRow(
+      children: [
+        Text(who, style: seaText),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: FractionallySizedBox(
+            alignment: Alignment.centerLeft,
+            widthFactor: (runs?.runs ?? 0) / most,
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: who == 'You' ? Shade.gold : Shade.onSea, borderRadius: BorderRadius.circular(3)),
+              child: const SizedBox(height: 5),
+            ),
+          ),
+        ),
+        Text(
+          runs == null ? 'Yet to bat' : total(runs.runs, runs.wickets, runs.balls, runs.out),
+          style: seaText.copyWith(color: Shade.cream, fontWeight: FontWeight.w700),
+        ),
+      ],
+    );
+    return Table(
+      columnWidths: const {0: IntrinsicColumnWidth(), 1: FlexColumnWidth(), 2: IntrinsicColumnWidth()},
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+      children: [row('You', you), row('They', they)],
     );
   }
 }
@@ -173,32 +213,29 @@ class _Way extends CustomPainter {
   bool shouldRepaint(_Way old) => old.leg != leg || old.x != x || old.lower != lower || old.line != line || old.unit != unit;
 }
 
-String? _score(String? you, String? they) => you == null || they == null ? null : 'You $you\nThey $they';
+Runs _runs(Json s) => (runs: s['runs'], wickets: s['wickets'], balls: s['balls'], out: s['allOut'] ?? s['wickets'] == 10);
 
-/// Of a quick match.
-String? _played(Json match) {
-  final sides = {
-    for (final i in (match['result']?['innings'] as List? ?? const []).cast<Json>())
-      i['batting']: total(i['runs'], i['wickets'], i['balls'], i['wickets'] == 10),
-  };
-  final int side = match['side'];
-  return _score(sides[side], sides[1 - side]);
+/// How it stands for the side [own] of a match that is on. Null before the server has answered or a ball is bowled.
+Result? _standing(Stand? now, int own) => now?.batting == null ? null : (now!.sides[own], now.sides[1 - own]);
+
+/// How it ended, in place of the server's sentence, which names the winner: "Won by 5 wickets".
+(Sign?, String?) _ending(String? outcome, String? text) {
+  if (outcome != 'won' && outcome != 'lost') return (outcome == 'tied' ? const Sign('Tied') : null, text);
+  final by = RegExp(r' won (by .+|the Super Over)$').firstMatch(text ?? '')?[1];
+  final how = by?.replaceFirst('the Super', 'in the Super').replaceFirst('Duckworth-Lewis', 'D/L');
+  return (Sign([outcome == 'won' ? 'Won' : 'Lost', ?how].join(' '), gold: outcome == 'won'), by == null ? text : null);
 }
 
-Sign? _outcome(String? outcome) => switch (outcome) {
-  'won' => const Sign('Won', gold: true),
-  'lost' => const Sign('Lost'),
-  'tied' => const Sign('Tied'),
-  _ => null,
-};
-
 class MyMatch extends StatelessWidget {
-  const MyMatch(this.match, this.leg, {super.key, this.main = false, this.late = false});
+  const MyMatch(this.match, this.leg, {super.key, this.main = false, this.late = false, this.now});
   final MyFixture match;
   final Leg leg;
 
   /// The next one, with its button.
   final bool main;
+
+  /// How it stands while it is played.
+  final Stand? now;
 
   /// It needs you before any other of its cup.
   final bool late;
@@ -220,31 +257,27 @@ class MyMatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final m = match, at = m.startsAt, live = !m.over && m.match != null, room = _room(context);
+    final m = match, at = m.startsAt, live = m.live, room = _room(context);
+    final (sign, text) = _ending(m.outcome, m.text);
+    final own = now?.names.indexWhere((name) => name != m.against) ?? 0;
     return Stop(
       m.against,
       leg,
       shirts: [if (main) (m.jersey, m.emblem), m.rival],
-      score: _score(m.score?.you, m.score?.them),
+      score: switch (m.j['result']?['score']) {
+        {'you': final Json you, 'them': final Json them} => (_runs(you), _runs(them)),
+        _ when live => _standing(now, max(0, own)),
+        _ => null,
+      },
       lines: [
-        if (m.text != null)
-          m.text!
-        else if (!live)
-          at == null
-              ? 'No date yet'
-              : at.millisecondsSinceEpoch < context.session.link.now
-              ? 'Was due ${whenMid(context, at)}'
-              : when(context, at),
+        ?text,
+        // The day stands above it.
+        if (!m.over && !live && at != null)
+          at.millisecondsSinceEpoch < context.session.link.now ? 'Was due ${timeText(context, at)}' : timeText(context, at),
         '${m.cupName}, ${(stages[m.stage] ?? 'Round ${m.round}').toLowerCase()}',
         if (!m.over && !live && m.waitingFor != 'you') 'Waiting for your opponent',
       ],
-      sign: m.over
-          ? _outcome(m.outcome)
-          : live
-          ? const Sign('Being played now', gold: true)
-          : late
-          ? const Sign('Waiting for you', gold: true)
-          : null,
+      sign: sign ?? (late && !live && !m.over ? const Sign('Waiting for you', gold: true) : null),
       button: !main
           ? null
           : live
@@ -296,26 +329,24 @@ class QuickMatch extends StatelessWidget {
     final int? winner = result?['winner'];
     final invited = result == null && match['status'] == 'invited', live = result == null && !invited;
     final String own = match[side == 0 ? 'host' : 'guest'], rival = match[side == 0 ? 'guest' : 'host'];
+    final (sign, text) = _ending(
+      result == null ? null : (winner == null ? result['kind'] : (winner == side ? 'won' : 'lost')),
+      result?['text'],
+    );
+    final sides = {for (final i in (result?['innings'] as List? ?? const []).cast<Json>()) i['batting']: _runs(i)};
+    final at = DateTime.parse(match['createdAt']).toLocal();
     void go() => openMatch(context, match['id']);
     return Stop(
       rival,
       leg,
       shirts: main ? [_kit(own), _kit(rival)] : [_kit(rival)],
-      score: switch (now) {
-        final now? when live => '${now.batting == side ? 'You' : 'They'} ${now.scores[now.batting]}',
-        _ => _played(match),
-      },
+      score: sides.length == 2 ? (sides[side], sides[1 - side]) : (live ? _standing(now, side) : null),
       lines: [
-        if (result != null) result['text'] else if (invited && side == 0) 'Invited, not accepted yet',
-        'Quick match, ${whenMid(context, DateTime.parse(match['createdAt']).toLocal())}',
+        ?text,
+        if (invited && side == 0) 'Not accepted yet',
+        'Quick match, ${result == null ? whenMid(context, at) : timeText(context, at)}',
       ],
-      sign: live
-          ? const Sign('Being played now', gold: true)
-          : invited && side == 1
-          ? const Sign('You are invited', gold: true)
-          : invited
-          ? null
-          : _outcome(winner == null ? result!['kind'] : (winner == side ? 'won' : 'lost')),
+      sign: sign ?? (invited && side == 1 ? const Sign('You are invited', gold: true) : null),
       button: main
           ? Give(
               FilledButton(

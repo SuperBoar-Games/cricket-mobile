@@ -91,7 +91,7 @@ class _Totals extends StatelessWidget {
   );
 
   Widget _one(int i, Innings card, bool on) {
-    final ink = on ? Shade.cream : Shade.dark, begun = card.deliveries > 0;
+    final ink = on ? Shade.pickInk : Shade.ink, begun = card.deliveries > 0;
     return Semantics(
       button: true,
       selected: on,
@@ -102,7 +102,7 @@ class _Totals extends StatelessWidget {
         child: AnimatedContainer(
           duration: Motion.still ? Duration.zero : Motion.short,
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(color: on ? Shade.dark : Shade.dark.withValues(alpha: 0), borderRadius: BorderRadius.circular(14)),
+          decoration: BoxDecoration(color: on ? Shade.pick : Shade.pick.withValues(alpha: 0), borderRadius: BorderRadius.circular(14)),
           child: Row(
             spacing: 8,
             children: [
@@ -112,10 +112,9 @@ class _Totals extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      game.name(card.batting),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                    Whole(
+                      card.batting == game.own ? '${game.name(card.batting)} (you)' : game.name(card.batting),
+                      lines: 2,
                       style: TextStyle(fontSize: 13, height: 1.15, fontWeight: FontWeight.w600, color: ink),
                     ),
                     FittedBox(
@@ -127,7 +126,7 @@ class _Totals extends StatelessWidget {
                             if (begun)
                               TextSpan(
                                 text: ' in ${oversText(card.balls)}',
-                                style: sandText.copyWith(height: 1, color: on ? Shade.onSea : Shade.onSand),
+                                style: sandText.copyWith(height: 1, color: on ? Shade.pickSoft : Shade.onSand),
                               ),
                           ],
                         ),
@@ -151,7 +150,7 @@ Widget _ground(MatchRoom room, Widget child) => room.game.status == 'finished' ?
 EdgeInsets _inside(BuildContext context) => EdgeInsets.fromLTRB(16, 10, 16, 24 + MediaQuery.paddingOf(context).bottom);
 
 /// After bold words in the same line.
-final _said = sandText.copyWith(fontWeight: FontWeight.w400);
+TextStyle get _said => sandText.copyWith(fontWeight: FontWeight.w400);
 
 class CardTab extends StatelessWidget {
   const CardTab(this.room, {super.key, this.scene, this.said = const []});
@@ -181,7 +180,6 @@ class CardTab extends StatelessWidget {
         .fold<Batted?>(null, (a, b) => a == null || b.longestSix! > a.longestSix! ? b : a);
     final more = [
       if (far != null) Fact('Longest six', '${context.who(far.player)}, ${far.longestSix} m'),
-      if (yet.isNotEmpty && !card.ended) Fact('Yet to bat', yet.map(context.who).join(', ')),
       // While it is played they stand with the partnerships.
       if (falls.isNotEmpty && room.whole && scene != null)
         Fact(
@@ -209,6 +207,14 @@ class CardTab extends StatelessWidget {
               ['${b.runs}', '${b.balls}', '${b.fours}', '${b.sixes}', b.balls == 0 ? '0' : '${(b.runs * 100 / b.balls).round()}'],
               _bat,
               tag: _tag(play, card.batting, b.player),
+            ),
+          for (final id in yet)
+            FigureLine(
+              id,
+              [card.ended ? 'did not bat' : 'yet to bat', if (players[id] case final p?) roleText(p).toLowerCase()].join(', '),
+              const ['', '', '', '', ''],
+              _bat,
+              tag: _tag(play, card.batting, id),
             ),
           FigureRow('Extras', _bat, ['${card.extras}', '', '', '', ''], main: 0),
           FigureRow('Total', _bat, [card.score, '', '', '', ''], main: 0, about: countOvers(card.balls), last: more.isNotEmpty),
@@ -278,7 +284,7 @@ class Fact extends StatelessWidget {
     child: Text.rich(
       TextSpan(
         text: '$label  ',
-        style: bold.copyWith(fontSize: 15, color: Shade.dark),
+        style: bold.copyWith(fontSize: 15, color: Shade.ink),
         children: [TextSpan(text: text, style: _said)],
       ),
     ),
@@ -473,7 +479,7 @@ class _Opening extends StatelessWidget {
               children: [
                 Shirt(game.teams[side].jersey, null, size: 34),
                 Expanded(
-                  child: Text(game.name(side), style: bold.copyWith(height: 1.2, color: Shade.dark)),
+                  child: Text(game.name(side), style: bold.copyWith(height: 1.2, color: Shade.ink)),
                 ),
               ],
             ),
@@ -546,7 +552,7 @@ class _ShotsTabState extends State<ShotsTab> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: colour,
-                    border: Border.all(color: Shade.dark),
+                    border: Border.all(color: Shade.ink),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: SizedBox(height: many == 0 ? 0 : 12),
@@ -559,7 +565,7 @@ class _ShotsTabState extends State<ShotsTab> {
               alignment: Alignment.centerRight,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text('$many', style: figures.copyWith(fontSize: 15, color: Shade.dark)),
+                child: Text('$many', style: figures.copyWith(fontSize: 15, color: Shade.ink)),
               ),
             ),
           ),
@@ -608,7 +614,7 @@ class _ShotsTabState extends State<ShotsTab> {
           const SizedBox(height: 14),
           SandCard([
             if (balls.isNotEmpty && tracked.isEmpty)
-              const Text('Shot directions were not recorded for these deliveries.', style: sandText)
+              Text('Shot directions were not recorded for these deliveries.', style: sandText)
             else
               Center(
                 child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: ShotMap(_oval, tracked)),
@@ -627,7 +633,7 @@ class _ShotsTabState extends State<ShotsTab> {
               ('In boundaries', '${runs((b) => b.boundary > 0)}'),
             ]),
             const SizedBox(height: 10),
-            const Text(
+            Text(
               'Seen from behind the bowler, the off side on the left for everyone. Balls not hit are counted but not drawn.',
               style: sandText,
             ),
@@ -652,7 +658,7 @@ class Swatch extends StatelessWidget {
         decoration: BoxDecoration(
           color: color,
           shape: BoxShape.circle,
-          border: Border.all(color: Shade.dark),
+          border: Border.all(color: Shade.ink),
         ),
         child: const SizedBox.square(dimension: 12),
       ),

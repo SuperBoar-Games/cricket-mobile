@@ -21,6 +21,7 @@ import 'organise.dart';
 import 'recruitment.dart' show DraftPicks;
 import 'room.dart';
 import 'scene.dart';
+import 'seasons.dart';
 import 'sign_off.dart';
 import 'statistics.dart';
 import 'table.dart';
@@ -125,6 +126,8 @@ class HomePage extends StatelessWidget {
         if (champion != null) ...[
           WashingLine('champion ${cup.id}', [(champion.jersey, champion.emblem)]),
           _words('${champion.name} are champions', champion.slogan),
+          if (Earlier.of(cup)) Earlier(cup),
+          if (NextSeason.of(room)) NextSeason(room),
         ] else if (next != null) ...[
           WashingLine('match ${next.id}', [
             for (final t in [?home, ?away]) (t == away && t.jersey == home?.jersey ? t.backupJersey ?? t.jersey : t.jersey, t.emblem),
@@ -158,6 +161,7 @@ class HomePage extends StatelessWidget {
           ]),
         if (cup.table.isNotEmpty && const {'league', 'playoffs', 'finished'}.contains(cup.status)) ShortTable(room),
         if (own != null) SeasonWay(room, own),
+        if (cup.seasons.length > 1) Seasons(room),
         if (last != null)
           RoundCard(room, league ? 'Round ${last.round} results' : 'Playoff results', [
             for (final f in league ? played : played.reversed)
@@ -219,7 +223,7 @@ class HomePage extends StatelessWidget {
       Text(
         title,
         textAlign: TextAlign.center,
-        style: big(28, color: Shade.dark),
+        style: big(28, color: Shade.ink),
       ),
       if (text != null && text.isNotEmpty) _centred(text),
     ],
@@ -241,7 +245,7 @@ class HomePage extends StatelessWidget {
                 child: Text(
                   t.name,
                   textAlign: TextAlign.center,
-                  style: big(20, color: Shade.dark),
+                  style: big(20, color: Shade.ink),
                 ),
               ),
           ],
@@ -322,7 +326,7 @@ class _BayPainter extends CustomPainter {
       ..scale(size.width / 390, u)
       ..drawPath(_hills, Paint()..color = Shade.hills)
       ..restore()
-      ..drawRect(Rect.fromLTRB(0, _horizon * u, size.width, size.height + 4), Paint()..color = const Color(0xff1f7389));
+      ..drawRect(Rect.fromLTRB(0, _horizon * u, size.width, size.height + 4), Paint()..color = Shade.seas.first);
   }
 
   @override
@@ -394,10 +398,12 @@ class WashingLine extends StatelessWidget {
 }
 
 class Bats extends CustomPainter {
-  const Bats({this.rope = Shade.dark, this.shade = const Color(0xffdfba70)});
+  const Bats({this.cord, this.ground});
 
-  /// The [shade] is what the bats throw on the ground they stand in.
-  final Color rope, shade;
+  /// The [ground] has the colour of what the bats throw on the ground they stand in.
+  final Color? cord, ground;
+  Color get rope => cord ?? Shade.ink;
+  Color get shade => ground ?? (Shade.night ? const Color(0xff110e17) : const Color(0xffdfba70));
 
   static final _blade = Path()
     ..moveTo(-7, -148)

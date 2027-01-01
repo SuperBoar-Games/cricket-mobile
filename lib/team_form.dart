@@ -49,7 +49,7 @@ class TeamForm extends StatelessWidget {
   }
 }
 
-/// The team that enters every Gully Cup season, which stays from one to the next.
+/// The team that plays in the tournament, which stays from one to the next.
 class KeptTeam extends StatelessWidget {
   const KeptTeam({super.key});
 
@@ -63,7 +63,7 @@ class KeptTeam extends StatelessWidget {
       return _Form(
         // The same team asked for again keeps what is typed.
         key: ValueKey(jsonEncode(team)),
-        head: SandHead('My team', aside: team == null ? const Text('It plays in every season') : null),
+        head: SandHead('My team', aside: team == null ? const Text('It plays in the tournament') : null),
         foot: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_Trophies(team?['trophies'] ?? 0), const OwnSeason()]),
         own: team == null ? null : Team(team),
         kit: () => (jersey: 'mantas', backup: 'outlaws', emblem: someEmblem()),
@@ -98,8 +98,8 @@ class _Trophies extends StatelessWidget {
   });
 
   Widget _shelf(BuildContext context, List<(String, String)> cups) {
-    final all = [if (seasons > 0) (count(seasons, 'season'), 'With this team'), ...cups], won = all.isNotEmpty;
-    final shown = won ? all.take(_most).toList() : const [('None yet', 'Win a Gully Cup or a season')];
+    final all = [if (seasons > 0) (count(seasons, 'tournament'), 'With this team'), ...cups], won = all.isNotEmpty;
+    final shown = won ? all.take(_most).toList() : const [('None yet', 'Win a Gully Cup or the tournament')];
     Widget cup(double wide) => Opacity(
       opacity: won ? 1 : 0.4,
       child: CustomPaint(size: Size(wide, wide * 104 / 160), painter: const Trophy()),

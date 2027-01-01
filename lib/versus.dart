@@ -109,16 +109,19 @@ class _Feat extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text.rich(
-                              TextSpan(
-                                text: feat.figure,
-                                children: [TextSpan(text: ' ${feat.about}', style: sandText.copyWith(height: 1))],
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text.rich(
+                                TextSpan(
+                                  text: feat.figure,
+                                  children: [TextSpan(text: ' ${feat.about}', style: sandText.copyWith(height: 1))],
+                                ),
+                                style: big(25, color: Shade.ink),
                               ),
-                              style: big(25, color: Shade.dark),
                             ),
                             Text(
                               name,
-                              style: const TextStyle(fontSize: 14.5, height: 1.2, fontWeight: FontWeight.w600, color: Shade.dark),
+                              style: TextStyle(fontSize: 14.5, height: 1.2, fontWeight: FontWeight.w600, color: Shade.ink),
                             ),
                           ],
                         ),
@@ -202,7 +205,7 @@ class _Compared extends StatelessWidget {
         (value, both((t) => grades.of[t]?.parts.where((p) => p.name == key).firstOrNull?.score)),
       ('Morale', both((t) => state(t)?.morale)),
     ];
-    Widget said(String text) => Text(text, style: sandText.copyWith(color: Shade.dark, height: 1.25));
+    Widget said(String text) => Text(text, style: sandText.copyWith(color: Shade.ink, height: 1.25));
     Widget form(int team) => switch (room.cup.table.where((s) => s.team == team).firstOrNull?.form) {
       final f? when f.isNotEmpty => LastResults(f.length > 5 ? f.sublist(f.length - 5) : f),
       _ => said('None yet'),
@@ -241,15 +244,15 @@ class _Compared extends StatelessWidget {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: end ? Alignment.centerRight : Alignment.centerLeft,
-          child: Text('${value.round()}', style: big(19, color: Shade.dark)),
+          child: Text('${value.round()}', style: big(19, color: Shade.ink)),
         ),
       ),
-      Expanded(child: _Share(value / 100, less ? _pale : Shade.dark, right: !end)),
+      Expanded(child: _Share(value / 100, less ? _pale : Shade.ink, right: !end)),
     ];
     return Row(spacing: 4, children: end ? parts.reversed.toList() : parts);
   }
 
-  static final _pale = Color.lerp(SandCard.ground.color, Shade.dark, 0.42)!;
+  static Color get _pale => Color.lerp(SandCard.ground.color, Shade.ink, 0.42)!;
 }
 
 class _Share extends StatelessWidget {
@@ -297,7 +300,7 @@ class _Facing extends StatelessWidget {
                     child: Text(
                       name,
                       textAlign: i == 0 ? TextAlign.start : TextAlign.end,
-                      style: bold.copyWith(color: Shade.dark),
+                      style: bold.copyWith(color: Shade.ink),
                     ),
                   ),
               ],
@@ -444,7 +447,7 @@ class PhaseBars extends StatelessWidget {
       final at = innings.indexWhere((i) => i['batting'] == batting);
       final Json? p = at < 0 ? null : (innings[at]['phases'] as List).cast<Json>().where((p) => p['phase'] == phase).firstOrNull;
       final right = batting == 0;
-      if (p == null) return const Text('Not reached', style: sandText);
+      if (p == null) return Text('Not reached', style: sandText);
       return Column(
         crossAxisAlignment: right ? CrossAxisAlignment.end : CrossAxisAlignment.start,
         spacing: 2,
@@ -456,7 +459,7 @@ class PhaseBars extends StatelessWidget {
                 text: '${p['runs']}/${p['wickets']}',
                 children: [TextSpan(text: ' at ${(p['rate'] as num).toStringAsFixed(1)}', style: sandText.copyWith(height: 1))],
               ),
-              style: big(19, color: Shade.dark),
+              style: big(19, color: Shade.ink),
             ),
           ),
           _Share((p['rate'] as num) / most, colours[at], right: right),
@@ -469,7 +472,7 @@ class PhaseBars extends StatelessWidget {
         Text(
           'Runs an over in each phase',
           textAlign: TextAlign.center,
-          style: bold.copyWith(color: Shade.dark),
+          style: bold.copyWith(color: Shade.ink),
         ),
         _Facing(
           ruled: false,

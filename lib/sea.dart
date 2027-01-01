@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'breakers.dart';
 import 'map.dart';
 import 'motion.dart';
+import 'theme.dart';
 import 'session.dart';
 
 /// Where the parts of the map lie on the page, in pixels: where the sea begins, how wide the map is and in how many columns
@@ -200,7 +201,11 @@ class Water extends ChangeNotifier {
 
   late final _flow = _flowing!.fragmentShader(), _sway = _swaying!.fragmentShader();
   late final _paint = Paint()..shader = _sway;
-  static final _soft = Paint()..filterQuality = FilterQuality.low;
+
+  /// The water is painted for the day.
+  static Paint get _soft => Paint()
+    ..filterQuality = FilterQuality.low
+    ..colorFilter = Shade.night ? const ColorFilter.mode(Color(0xff8494a4), BlendMode.modulate) : null;
 
   /// The brush lines, which are painted once for a page, that page, and the last picture of the water.
   ui.Image? _lines, _last;
@@ -401,7 +406,12 @@ class Sea extends CustomPainter {
     ..scale(size.width, size.height)
     ..drawRect(
       const Rect.fromLTWH(0, 0, 1, 1),
-      Paint()..shader = ui.Gradient.radial(const Offset(0.5, 0.42), 0.75, const [Color(0xff1d778e), Color(0xff0b3c58)]),
+      Paint()
+        ..shader = ui.Gradient.radial(
+          const Offset(0.5, 0.42),
+          0.75,
+          Shade.night ? [Shade.seas.first, Shade.seas.last] : const [Color(0xff1d778e), Color(0xff0b3c58)],
+        ),
     );
 
   @override

@@ -7,26 +7,24 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
-import 'cup.dart';
 import 'game.dart';
-import 'ground.dart';
 import 'live.dart';
 import 'match_room.dart';
 import 'models.dart';
 import 'oval.dart';
 import 'plan.dart';
-import 'report.dart';
 import 'scene.dart';
+import 'sections.dart';
 import 'scorecard.dart';
+import 'story.dart';
 import 'theme.dart';
 import 'versus.dart' show PhaseBars;
 import 'widgets.dart';
 
 List<Json> _rows(Object? list) => (list as List? ?? const []).cast();
 
-const _red = Tone.dangerFill;
+Color get _red => Shade.night ? const Color(0xffe0606b) : Tone.dangerFill;
 const _during = ['the powerplay', 'the middle overs', 'the death overs'];
-const _phases = ['Powerplay', 'Middle overs', 'Death overs'];
 
 /// A bowling plan in a sentence, where "Their own" would belong to nobody.
 String _bowled(int plan) => plan == 255 ? 'Each bowler’s own' : bowling[plan]!.$1;
@@ -290,7 +288,7 @@ class Partnerships extends StatelessWidget {
   /// Only so many, those with the most runs first.
   final int? best;
 
-  static const _colours = [Shade.dark, Color(0xff1f7389), Color(0xffa8957b)];
+  static List<Color> get _colours => [Shade.ink, Shade.night ? const Color(0xff4fa9bf) : const Color(0xff1f7389), const Color(0xffa8957b)];
 
   @override
   Widget build(BuildContext context) {
@@ -328,7 +326,7 @@ class Partnerships extends StatelessWidget {
                           text: context.who(id),
                           children: [TextSpan(text: ' ${made.elementAtOrNull(i) ?? 0}', style: soft)],
                         ),
-                        style: bold.copyWith(height: 1.25, color: Shade.dark),
+                        style: bold.copyWith(height: 1.25, color: Shade.ink),
                       ),
                   ],
                 ),
@@ -338,7 +336,7 @@ class Partnerships extends StatelessWidget {
                   text: '$runs',
                   children: [TextSpan(text: ' (${stand['balls']})', style: soft)],
                 ),
-                style: big(19, color: Shade.dark),
+                style: big(19, color: Shade.ink),
               ),
             ],
           ),
@@ -356,7 +354,7 @@ class Partnerships extends StatelessWidget {
                         child: SizedBox(
                           height: 12,
                           child: runs == 0
-                              ? const ColoredBox(color: Shade.dark)
+                              ? ColoredBox(color: Shade.ink)
                               : Row(
                                   spacing: 2,
                                   children: [
@@ -405,78 +403,8 @@ class _WormChart extends StatelessWidget {
   );
 }
 
-class _Won extends StatelessWidget {
-  const _Won(this.words, this.story);
-  final _Words words;
-  final Json story;
-
-  @override
-  Widget build(BuildContext context) {
-    final said = [?words.decider(story), ?words.turning(story)];
-    final best = [
-      for (final (side, b) in (story['best'] as List).indexed)
-        if (b != null) (side, b as Json),
-    ];
-    if (said.isEmpty && best.isEmpty) return const SizedBox.shrink();
-    return _Part('How it was won', [
-      for (final s in said) _Said(s),
-      for (final (side, b) in best) Fact(context.who(b['player']), 'best for ${words.game.name(side)}, ${words.figures(b)}'),
-    ]);
-  }
-}
-
-class _Pitch extends StatelessWidget {
-  const _Pitch(this.words, this.pitch);
-  final _Words words;
-  final Json pitch;
-
-  @override
-  Widget build(BuildContext context) {
-    String percent(num of) => '${(of * 100).round()}%';
-    final Json bounce = pitch['bounce'], pace = pitch['pace'], spin = pitch['spin'];
-    final rows = [
-      if (pitch['score'] case final Json score) ('First innings', '${score['value'].round()}', '${score['usual'].round()}'),
-      if (pace['rate'] != null) ('Pace, runs an over', _one(pace['rate']), _one(pace['usualRate'])),
-      if (spin['rate'] != null) ('Spin, runs an over', _one(spin['rate']), _one(spin['usualRate'])),
-      if (pace['moved'] != null) ('Swing and seam, cm', _one(pace['moved']), _one(pace['usualMoved'])),
-      if (spin['moved'] != null) ('Turn, cm', _one(spin['moved']), _one(spin['usualMoved'])),
-      ('Bounce', percent(bounce['value']), percent(bounce['usual'])),
-    ];
-    return FigureTable('How the pitch played', _columns, [
-      for (final (name, here, usual) in rows) FigureRow(name, _columns, [here, usual], main: 0),
-      const SizedBox(height: 10),
-      _Said('${pitches[pitch['pitch']]!.$1}, ${soils[pitch['soil']]!.$1.toLowerCase()} soil.'),
-      for (final s in words.pitch(pitch)) _Said(s),
-      Text('A bounce of 100% is that of an ordinary pitch.', style: _note),
-      const SizedBox(height: 8),
-    ]);
-  }
-
-  static const Columns _columns = [('Match', 56), ('Usual', 56)];
-}
-
-class _Better extends StatelessWidget {
-  const _Better(this.words, this.better);
-  final _Words words;
-  final List better;
-
-  @override
-  Widget build(BuildContext context) => _Part('Could have been done better', [
-    for (final (side, list) in better.indexed) ...[
-      Padding(
-        padding: EdgeInsets.only(top: side == 0 ? 0 : 6, bottom: 4),
-        child: Text(words.game.name(side), style: bold),
-      ),
-      ...switch ([for (final b in _rows(list)) ?words.better(side, b)]) {
-        [] => const [_Said('Nothing in the numbers points to a clear change.')],
-        final said => said.map(_Said.new),
-      },
-    ],
-  ]);
-}
-
 /// Notes beside figures, and the names of columns.
-final _note = sandText.copyWith(fontSize: 13, height: 1.3);
+TextStyle get _note => sandText.copyWith(fontSize: 13, height: 1.3);
 
 class _Part extends StatelessWidget {
   const _Part(this.title, this.children);
@@ -499,67 +427,80 @@ class _Said extends StatelessWidget {
   );
 }
 
-class Analysis extends StatelessWidget {
+class Analysis extends StatefulWidget {
   const Analysis(this.game, this.found, {super.key});
   final Game game;
   final Json found;
 
-  static const _colours = [Shade.dark, _red];
+  static List<Color> get _colours => [Shade.ink, _red];
+
+  @override
+  State<Analysis> createState() => _AnalysisState();
+}
+
+class _AnalysisState extends State<Analysis> {
+  late int _side = widget.game.own ?? 0;
 
   @override
   Widget build(BuildContext context) {
+    final game = widget.game, found = widget.found;
     final innings = [
       for (final one in _rows(found['innings']))
         if (_rows(one['overs']).isNotEmpty) one,
     ];
     if (innings.isEmpty) return const SizedBox.shrink();
     final main = innings.take(2).toList(), words = _Words(game, found, context.who);
-    String team(Json one) => game.name(one['batting']);
+    // One scale for every bar, so that all of them compare.
+    final most = main.expand((i) => _rows(i['phases'])).fold<num>(1, (n, p) => max(n, max(p['rate'] as num, p['average'] as num)));
+    final better = found['better'] as List?;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (found['story'] case final Json story) _Won(words, story),
-        if (found['pitch'] case final Json pitch) _Pitch(words, pitch),
+        if (found['story'] != null) Story(game, found, most),
         _wormPart(game, main),
-        for (final (i, one) in innings.indexed) ...[
-          _Part('${i > 1 ? 'Super Over, ' : ''}${team(one)} by over', [
-            SizedBox(
-              height: 120,
-              child: CustomPaint(size: Size.infinite, painter: _Overs(_rows(one['overs']))),
-            ),
-            const SizedBox(height: 6),
-            Text('Runs in each over. A dot is a wicket.', style: _note),
-            if (_rows(one['stands']).isNotEmpty) ...[
-              const SizedBox(height: 14),
-              Text('Best partnerships', style: bold.copyWith(fontSize: 16, color: Shade.dark)),
-              const SizedBox(height: 8),
-              Partnerships(one, best: 3),
-            ],
-          ]),
-          if (_rows(one['phases']) case final phases when phases.isNotEmpty)
-            FigureTable('${team(one)} by phase', _Phase.columns, [
-              for (final p in phases) _Phase(p),
-              if (one['afterSix'] case final Json six) Fact('${six['runs']}/${six['wickets']}', 'after 6 overs'),
-              const SizedBox(height: 10),
-              Text(
-                'Bowling is by ${game.name(1 - (one['batting'] as int))}. Avg is both teams’ runs per over in that phase. '
-                'Ratings weigh runs and wickets. Batting also accounts for the chase target.',
-                style: _note,
-              ),
-              const SizedBox(height: 8),
-            ]),
-          if (i < 2) _BowlingField(game.name(1 - (one['batting'] as int)), one),
-        ],
-        if (found['better'] case final List better) _Better(words, better),
+        if (found['pitch'] case final Json pitch) PitchTiles(pitch, game.play?.cards ?? const []),
+        Padding(
+          padding: const EdgeInsets.only(top: 22),
+          child: Segments([for (final t in game.teams) t.name], {_side}, (i) => setState(() => _side = i)),
+        ),
+        ..._team(words, main, most, better),
         _MatchUps(innings),
       ],
     );
   }
+
+  /// The same parts for each team.
+  List<Widget> _team(_Words words, List<Json> main, num most, List? better) {
+    final batted = main.where((i) => i['batting'] == _side).firstOrNull, bowled = main.where((i) => i['batting'] != _side).firstOrNull;
+    final said = better == null ? null : [for (final b in _rows(better.elementAtOrNull(_side))) ?words.better(_side, b)];
+    return [
+      _Part('Over by over', [
+        if (batted == null)
+          Text('They did not bat.', style: sandText)
+        else ...[
+          SizedBox(
+            height: 120,
+            child: CustomPaint(size: Size.infinite, painter: _Overs(_rows(batted['overs']))),
+          ),
+          const SizedBox(height: 6),
+          Text('Runs in each over. A dot is a wicket.', style: _note),
+        ],
+      ]),
+      if (batted != null && _rows(batted['stands']).isNotEmpty) _Part('Best partnerships', [Partnerships(batted, best: 3)]),
+      Phases(batted, most, (n) => batting[n]),
+      Phases(bowled, most, _bowled, bowled: true),
+      if (bowled != null) _BowlingField(bowled),
+      if (said != null)
+        _Part('Could have been done better', [
+          if (said.isEmpty) const _Said('Nothing in the numbers points to a clear change.'),
+          for (final s in said) _Said(s),
+        ]),
+    ];
+  }
 }
 
 class _BowlingField extends StatelessWidget {
-  const _BowlingField(this.team, this.innings);
-  final String team;
+  const _BowlingField(this.innings);
   final Json innings;
 
   @override
@@ -572,78 +513,24 @@ class _BowlingField extends StatelessWidget {
       return SandRow(
         context.who(s.player),
         about: [countOvers(s.balls), if (s.balls > 0) '${_one(s.runs * 6 / s.balls)} runs per over'].join(' · '),
-        end: Text('${s.wickets}/${s.runs}', style: bold),
+        end: Text('${s.wickets}/${s.runs}', style: big(20, color: Shade.ink)),
+        last: true,
       );
     }
 
-    return _Part('$team bowlers and field', [
-      if (death.isNotEmpty) ...[Text('Death overs', style: bold), ...death.map(spell)],
-      if (best is Json) ...[Text('Best bowler', style: bold), spell(best)],
-      if (gaps.isNotEmpty) ...[
-        Text('Field gaps', style: bold),
-        for (final g in gaps)
-          SandRow(
-            '${_phases[g['phase']]} · ${places[g['place']]?.$1.toLowerCase() ?? g['place']}',
-            about: "${g['boundaries']} ${g['boundaries'] == 1 ? 'boundary' : 'boundaries'} for ${_count(g['runs'], 'run')}",
-          ),
-      ],
+    return SandPart('Bowlers and field', [
+      if (death.isNotEmpty) CardPart('Death overs', [...death.map(spell)], first: true),
+      if (best is Json) CardPart('Best bowler', [spell(best)], first: death.isEmpty),
+      if (gaps.isNotEmpty)
+        CardPart('Field gaps', first: death.isEmpty && best is! Json, [
+          for (final g in gaps)
+            SandRow(
+              '${phaseNames[g['phase']]} · ${places[g['place']]?.$1.toLowerCase() ?? g['place']}',
+              about: "${g['boundaries']} ${g['boundaries'] == 1 ? 'boundary' : 'boundaries'} for ${_count(g['runs'], 'run')}",
+              last: true,
+            ),
+        ]),
     ]);
-  }
-}
-
-class _Phase extends StatelessWidget {
-  const _Phase(this.phase);
-  final Json phase;
-
-  static const Columns columns = [('Score', 62), ('Rate', 46), ('Avg', 46)];
-
-  /// Overs count from 0, and a Power Surge leaves holes: "1 to 4, 7 to 8".
-  static String _overs(List<int> overs) {
-    final runs = <(int, int)>[];
-    for (final o in overs) {
-      runs.isNotEmpty && runs.last.$2 == o - 1 ? runs.last = (runs.last.$1, o) : runs.add((o, o));
-    }
-    return '${overs.length == 1 ? 'Over' : 'Overs'} ${runs.map((r) => r.$1 == r.$2 ? '${r.$1 + 1}' : '${r.$1 + 1} to ${r.$2 + 1}').join(', ')}';
-  }
-
-  /// In the order they were used.
-  static String _plans(Json use, String Function(int) name) {
-    final [first, ...others] = [for (final n in use['used'] as List) name(n)];
-    return [first, for (final n in others) n.toLowerCase()].join(', then ');
-  }
-
-  static Widget? _verdict(String side, Object? verdict) => switch (verdict) {
-    'worked' => Judged('$side · Strong', good: true),
-    'cost runs' => Judged('$side · Weak', good: false),
-    'neutral' => Judged('$side · Even'),
-    _ => null,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    String rate(String what) => (phase[what] as num).toStringAsFixed(1);
-    return CustomPaint(
-      foregroundPainter: const SandRule(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FigureRow(
-            phase['surge'] == true ? 'Powerplay and Power Surge' : _phases[phase['phase']],
-            columns,
-            ['${phase['runs']}/${phase['wickets']}', rate('rate'), rate('average')],
-            main: 0,
-            about: '${_overs((phase['overs'] as List).cast())}${phase['needed'] == null ? '' : ', ${rate('needed')} an over needed'}',
-            lines: 2,
-            last: true,
-          ),
-          if (phase['plans'] case final Json plans)
-            Text('Bat: ${_plans(plans['bat'], (n) => batting[n])}. Ball: ${_plans(plans['bowl'], _bowled)}.', style: _note),
-          const SizedBox(height: 6),
-          Wrap(spacing: 6, runSpacing: 6, children: [?_verdict('Batting', phase['batting']), ?_verdict('Bowling', phase['bowling'])]),
-          const SizedBox(height: 10),
-        ],
-      ),
-    );
   }
 }
 
@@ -733,7 +620,7 @@ class _Worm extends CustomPainter {
       if (turning case final Json t when t['innings'] == i) {
         final from = at(t['from']['balls'], 0).dx - 0.1, to = at(t['to']['balls'], 0).dx + 0.1;
         final part = [at(t['from']['balls'], t['from']['runs']), ...points.where((p) => p.dx > from && p.dx < to)];
-        for (final (wide, color) in const [(17.0, Shade.dark2), (14.0, Shade.gold)]) {
+        for (final (wide, color) in [(17.0, Shade.dark2), (14.0, Shade.gold)]) {
           canvas.drawPath(
             Path()..addPolygon(part, false),
             Paint()
@@ -778,7 +665,7 @@ class _Overs extends CustomPainter {
       final bar = Rect.fromLTWH(i * width + 1.5, size.height - height, width - 3, height);
       canvas.drawRRect(
         RRect.fromRectAndCorners(bar, topLeft: const Radius.circular(3), topRight: const Radius.circular(3)),
-        fill..color = Shade.dark,
+        fill..color = Shade.ink,
       );
       for (var w = 0; w < (o['wickets'] as int); w++) {
         canvas.drawCircle(Offset((i + 0.5) * width, max(4, size.height - height - 7 - w * 8)), 3, fill..color = _red);

@@ -482,7 +482,7 @@ class _SixDistanceState extends State<_SixDistance> {
             child: Container(
               margin: const EdgeInsets.all(12),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(color: Shade.dark, borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(color: Shade.box, borderRadius: BorderRadius.circular(8)),
               child: Text('Six distance  $_metres m', style: const TextStyle(color: Shade.cream)),
             ),
           ),
@@ -582,7 +582,7 @@ class _ReviewWordsState extends State<_ReviewWords> {
               Opacity(
                 opacity: _seen.contains(m.of) ? 1 : 0,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(color: Shade.dark, borderRadius: BorderRadius.circular(6)),
+                  decoration: BoxDecoration(color: Shade.box, borderRadius: BorderRadius.circular(6)),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     child: Row(

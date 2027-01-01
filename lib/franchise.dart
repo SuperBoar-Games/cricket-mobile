@@ -178,7 +178,8 @@ class _FranchisePageState extends State<FranchisePage> with SingleTickerProvider
   /// The club on the island it is from.
   Widget _home() {
     final name = _name.text.trim(), slogan = _slogan.text.trim();
-    const high = 124.0, small = TextStyle(fontSize: 14, height: 1.25, color: Shade.dark);
+    const high = 124.0;
+    final small = TextStyle(fontSize: 14, height: 1.25, color: Shade.ink);
     return CustomPaint(
       painter: const FarShore(Offset(252, 34), 22),
       child: Padding(
@@ -201,7 +202,7 @@ class _FranchisePageState extends State<FranchisePage> with SingleTickerProvider
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(name.isEmpty ? 'Your franchise' : name, style: big(26, color: Shade.dark)),
+                            Text(name.isEmpty ? 'Your franchise' : name, style: big(26, color: Shade.ink)),
                             Text(slogan.isEmpty ? 'Its slogan' : slogan, style: small),
                             if (_region case final region?) Text('From ${region.name}', style: small),
                           ],
@@ -287,7 +288,7 @@ class _FranchisePageState extends State<FranchisePage> with SingleTickerProvider
       ),
       ClimatePick(_climate, (c) => setState(() => _climate = c), none: 'Not decided'),
       Pick(_philosophy, {for (final p in widget.world.philosophies) p: p}, (p) => setState(() => _philosophy = p), label: 'Philosophy'),
-      const Text('Tournaments are played in the region that holds them, not at your home.', style: sandText),
+      Text('Tournaments are played in the region that holds them, not at your home.', style: sandText),
     ];
     return ListView(
       key: const PageStorageKey('club'),

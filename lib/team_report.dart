@@ -42,7 +42,8 @@ class BarRow extends StatelessWidget {
   final double wide;
   final VoidCallback? onTap;
 
-  static const _average = 30.0, mark = Tone.dangerFill, ground = Color(0xfff5ead2);
+  static const _average = 30.0, mark = Tone.dangerFill;
+  static Color get ground => Shade.card;
 
   @override
   Widget build(BuildContext context) {
@@ -50,8 +51,9 @@ class BarRow extends StatelessWidget {
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: (about == null && !own ? sandText : bold).copyWith(fontSize: 15, color: Shade.dark)),
-        if (about != null) Text(about!, style: sandText.copyWith(fontSize: 13, color: low ? Tone.dangerFill : null)),
+        Text(title, style: (about == null && !own ? sandText : bold).copyWith(fontSize: 15, color: Shade.ink)),
+        if (about != null)
+          Text(about!, style: sandText.copyWith(fontSize: 13, color: low ? (Shade.night ? Shade.wrong : Tone.dangerFill) : null)),
       ],
     );
     final bar = ExcludeSemantics(
@@ -60,7 +62,7 @@ class BarRow extends StatelessWidget {
         child: LinearProgressIndicator(
           value: share.clamp(0, 1).toDouble(),
           minHeight: 9,
-          color: low ? Tone.dangerFill : Shade.dark,
+          color: low ? Tone.dangerFill : Shade.ink,
           backgroundColor: Shade.line,
           borderRadius: BorderRadius.circular(5),
         ),
@@ -76,7 +78,7 @@ class BarRow extends StatelessWidget {
           child: Text(
             value,
             textAlign: TextAlign.end,
-            style: big(18, color: Shade.dark),
+            style: big(18, color: Shade.ink),
           ),
         ),
         if (rival != null)
@@ -226,7 +228,7 @@ class TeamCondition extends StatelessWidget {
           SandPart('Morale ${(morale['rating'] as num).round()} of 100', aside: Text(morale['text']), [
             if (condition.lifts.isNotEmpty) Text(inWords(condition.lifts), style: sandText),
             if (history.isEmpty)
-              const Text('It changes after a match.', style: sandText)
+              Text('It changes after a match.', style: sandText)
             else ...[
               const SizedBox(height: 10),
               Course(history.length > _columns ? 'After the last $_columns matches' : 'After each match', full: 100, [

@@ -12,6 +12,7 @@ import 'api.dart';
 import 'ball_view.dart';
 import 'cup.dart';
 import 'first.dart';
+import 'look.dart';
 import 'match.dart';
 import 'match3d.dart';
 import 'motion.dart';
@@ -75,6 +76,12 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     return true;
   }
 
+  @override
+  void didChangePlatformBrightness() {
+    super.didChangePlatformBrightness();
+    widget.session.look.show();
+  }
+
   /// Watching a cup needs no account.
   bool _alone(Widget? page) => page is WatchPage && widget.session.user == null;
 
@@ -86,6 +93,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       debugShowCheckedModeBanner: false,
       theme: theme,
       navigatorKey: _way,
+      builder: (_, child) => LookFade(child: child!),
       onGenerateInitialRoutes: (name) {
         final (page, invite) = _read(name);
         final alone = _alone(page);
@@ -104,8 +112,10 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   }
   final match = RegExp(r'/matches/(\d+)$').firstMatch(uri.path)?.group(1);
   if (match != null) return (MatchPage(int.parse(match)), null);
-  if (CupLink.read(name) case final cup?) return (CupPage(cup), null);
-  final team = RegExp(r'/cups/(\d+)/takeover$').firstMatch(uri.path)?.group(1);
+  final joins = RegExp(r'/join/(\d+)$').firstMatch(uri.path)?.group(1);
+  if (joins != null && code != null) return (MatchPage(int.parse(joins), invite: code), null);
+  if (CupLink.read(name) case final cup?) return (CupPage(cup, part: cup.part), null);
+  final team = RegExp(r'/cups/(\d+)(?:-[^/]*)?/takeover$').firstMatch(uri.path)?.group(1);
   if (team != null && code != null) return (TakeOverPage(int.parse(team), code), null);
   return (null, uri.path == '/signup' ? Uri.splitQueryString(uri.fragment)['token'] : null);
 }

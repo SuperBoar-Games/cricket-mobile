@@ -416,12 +416,7 @@ class NewVersion extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: bold.copyWith(color: Shade.cream),
-                              ),
+                              Whole(title, lines: 1, style: bold.copyWith(color: Shade.cream)),
                               Text("What's new", style: bold.copyWith(color: Shade.gold)),
                             ],
                           ),
@@ -505,7 +500,7 @@ class UpdatesPanel extends StatelessWidget {
         ],
         Stage.ready => [
           _About(r!),
-          const Text('Installing closes the app. Open it again afterwards.', style: sandText),
+          Text('Installing closes the app. Open it again afterwards.', style: sandText),
           go('Install', u.install),
           again,
         ],

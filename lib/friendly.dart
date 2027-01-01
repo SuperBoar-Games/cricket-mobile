@@ -1,11 +1,10 @@
 /// A new match outside a cup, against the computer or a person.
 library;
 
-import 'dart:convert';
-
 import 'package:material_ui/material_ui.dart';
 
 import 'cup.dart';
+import 'kept_team.dart';
 import 'match.dart';
 import 'models.dart';
 import 'motion.dart';
@@ -17,6 +16,13 @@ import 'team_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+/// Whether [sheet] has eleven players, and says so when not.
+bool elevenReady(BuildContext context, Json sheet) {
+  if ((sheet['xi'] as List).length == Sheet11.most) return true;
+  say(context, 'Pick 11 players first.');
+  return false;
+}
+
 class QuickPage extends StatelessWidget {
   const QuickPage({super.key});
 
@@ -27,10 +33,9 @@ class QuickPage extends StatelessWidget {
       '/v1/matches/squads',
       loading: Loading('Loading the teams', const [Pale.cards], scene: MediaQuery.sizeOf(context).height < 700 ? 0 : 124),
       around: (blank) => Beach(child: blank),
-      // Inside the page the height of the keyboard is gone.
       (_, answer, again) {
         final squads = (answer['squads'] as List).cast<Json>();
-        if (squads.length >= 2) return _New(squads, typing: MediaQuery.viewInsetsOf(context).bottom > 0);
+        if (squads.length >= 2) return _New(squads);
         return Beach(
           child: Nothing(
             'Quick matches are unavailable',
@@ -45,11 +50,8 @@ class QuickPage extends StatelessWidget {
 }
 
 class _New extends StatefulWidget {
-  const _New(this.squads, {required this.typing});
+  const _New(this.squads);
   final List<Json> squads;
-
-  /// The keyboard takes half of the page, so only the button that starts stays below the field.
-  final bool typing;
 
   @override
   State<_New> createState() => _NewState();
@@ -62,7 +64,6 @@ class _NewState extends State<_New> {
 
   /// Whose team the shirts choose.
   bool _forRival = false;
-  final _name = TextEditingController();
 
   /// The other side takes the squad that is given up, so that both never have the same.
   void _pick(String id) => setState(() {
@@ -75,85 +76,81 @@ class _NewState extends State<_New> {
     }
   });
 
-  /// The teams that were changed here, by squad. Any other plays as its squad usually does.
-  final _changed = <String, Json>{};
-
   /// The ground is not known before the match begins, so fields are set on a plain round one.
   static final _edge = List.filled(40, 70);
 
   @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    readKeptTeams().ignore();
   }
 
-  Future<void> _start() async {
-    final Json? sheet = _changed[_own];
-    // Set while another team was across the pitch; the server refuses fields for batters who do not play.
-    final List rivals = _person ? const [] : _squad(_rival)['players'];
+  /// The match that was made, and null while it was refused.
+  Future<int> _make(Json? sheet) async {
     final Json made = await context.session.api.call(
       'POST',
       '/v1/matches',
-      body: {
-        'squad': _own,
-        if (_person) 'against': _name.text.trim() else 'opponent': _rival,
-        if (_pitch.isNotEmpty) 'pitch': _pitch,
-        if (sheet != null)
-          'sheet': {
-            ...sheet,
-            if (sheet['against'] case final List against)
-              'against': [
-                for (final a in against)
-                  if (rivals.contains(a['batter'])) a,
-              ],
-          },
-      },
+      body: {'squad': _own, if (_person) 'link': true else 'opponent': _rival, if (_pitch.isNotEmpty) 'pitch': _pitch, 'sheet': ?sheet},
     );
-    // Not awaited: the button is free again as soon as the match is open.
-    if (mounted) open<void>(context, MatchPage(made['id'])).ignore();
+    return made['id'];
   }
+
+  /// The team is set up on the page of the match, while the link waits.
+  Future<void> _link() async {
+    final kept = keptTeam(_own, _playersOf(_own));
+    final match = await _make(kept == null ? null : sheetAgainst(kept, const []));
+    // Not awaited: the button is free again as soon as the match is open.
+    if (mounted) open<void>(context, MatchPage(match)).ignore();
+  }
+
+  List<String> _playersOf(String id) => (_squad(id)['players'] as List).cast<String>();
 
   Json _squad(String id) => widget.squads.firstWhere((s) => s['id'] == id);
 
-  void _setUp() {
-    final own = _squad(_own), players = (own['players'] as List).cast<String>();
+  Future<void> _setUp() async {
+    final own = _squad(_own), players = _playersOf(_own), rivals = _playersOf(_rival);
     final Json usual = own['sheet'];
-    open<void>(
+    int? match;
+    await open<void>(
       context,
       TeamSheetPage(
-        rival: !_person
-            ? _squad(_rival)['name']
-            : _name.text.trim().isEmpty
-            ? 'another manager'
-            : _name.text.trim(),
+        rival: _squad(_rival)['name'],
         players: players,
         edge: _edge,
-        from: _changed[_own] ?? usual,
+        from: keptTeam(_own, players) ?? usual,
         previous: usual,
-        again: 'Your usual eleven',
-        rivals: _person ? const [] : (_squad(_rival)['players'] as List).cast(),
+        again: 'Back to usual',
+        done: 'Start match',
+        rivals: rivals,
         impact: true,
         surge: true,
         save: (context, sheet) async {
-          if ((sheet['xi'] as List).length < Sheet11.most) {
-            say(context, 'Pick 11 players first.');
-            return false;
-          }
-          final same = jsonEncode(sheet) == jsonEncode(Sheet11.of(usual, players).j);
-          setState(() => same ? _changed.remove(_own) : _changed[_own] = sheet);
+          if (!elevenReady(context, sheet)) return false;
+          keepTeam(_own, sheet);
+          match = await _make(sheetAgainst(sheet, rivals));
           return true;
         },
       ),
-    ).ignore();
+    );
+    if (match case final made? when mounted) open<void>(context, MatchPage(made)).ignore();
   }
 
   @override
   Widget build(BuildContext context) {
     final own = _squad(_own), rival = _squad(_rival);
     const gap = SizedBox(height: 12);
-    final start = Go(_person ? 'Send invitation' : 'Start match', _person && _name.text.trim().isEmpty ? null : _start);
     return Footed(
-      foot: widget.typing ? start : _YourTeam(_changed[_own] ?? own['sheet'], _changed.containsKey(_own), _setUp, start),
+      foot: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          _person
+              ? const FootWords('Play a person', 'Whoever opens your link first plays you')
+              : const FootWords('Your eleven', 'Next, pick who plays'),
+          _person ? Go('Create link', _link) : Go('Set up your team', _setUp),
+        ],
+      ),
       child: Coast(
         'quick',
         refresh: null,
@@ -164,10 +161,6 @@ class _NewState extends State<_New> {
         sand: [
           Segments(const ['Computer', 'Person'], {_person ? 1 : 0}, (i) => setState(() => _person = i == 1)),
           const SizedBox(height: 10),
-          if (_person) ...[
-            Named('Their username', TextField(controller: _name, autocorrect: false, onChanged: (_) => setState(() {}))),
-            const SizedBox(height: 10),
-          ],
           _Whose(own['name'], _person ? null : rival['name'], _forRival && !_person, (rival) => setState(() => _forRival = rival)),
           const SizedBox(height: 8),
           SquadShirts(widget.squads, _forRival && !_person ? _rival : _own, _pick),
@@ -198,7 +191,7 @@ class _Card extends StatelessWidget {
     excludeSemantics: true,
     onTap: pick,
     child: Material(
-      color: on ? Shade.dark : Around.of(context).menu,
+      color: on ? Shade.pick : Around.of(context).menu,
       borderRadius: _round,
       child: InkWell(borderRadius: _round, onTap: pick, child: child),
     ),
@@ -221,8 +214,8 @@ class _Whose extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(label, style: sandText.copyWith(fontSize: 13, height: 1.25, color: on ? Shade.onSea : Shade.onSand)),
-          Text(name, style: bold.copyWith(fontSize: 15, color: on ? Shade.cream : Shade.dark)),
+          Text(label, style: sandText.copyWith(fontSize: 13, height: 1.25, color: on ? Shade.pickSoft : Shade.onSand)),
+          Text(name, style: bold.copyWith(fontSize: 15, color: on ? Shade.pickInk : Shade.ink)),
         ],
       ),
     );
@@ -236,7 +229,7 @@ class _Whose extends StatelessWidget {
                   children: [
                     TextSpan(
                       text: name,
-                      style: bold.copyWith(fontSize: 16, color: Shade.dark),
+                      style: bold.copyWith(fontSize: 16, color: Shade.ink),
                     ),
                   ],
                 ),
@@ -281,7 +274,7 @@ class SquadShirts extends StatelessWidget {
                 Text(
                   s['name'],
                   textAlign: TextAlign.center,
-                  style: tiny.copyWith(fontWeight: FontWeight.w600, color: s['id'] == value ? Shade.cream : Shade.dark),
+                  style: tiny.copyWith(fontWeight: FontWeight.w600, color: s['id'] == value ? Shade.pickInk : Shade.ink),
                 ),
               ],
             ),
@@ -323,7 +316,7 @@ class _Pitches extends StatelessWidget {
           child: Column(
             children: [
               DecoratedBox(
-                decoration: const BoxDecoration(color: Shade.sand, borderRadius: BorderRadius.all(Radius.circular(8))),
+                decoration: BoxDecoration(color: Shade.sand, borderRadius: BorderRadius.all(Radius.circular(8))),
                 child: SizedBox.square(
                   dimension: 36,
                   child: Center(
@@ -331,7 +324,7 @@ class _Pitches extends StatelessWidget {
                         ? Text(
                             '?',
                             textScaler: TextScaler.noScaling,
-                            style: big(25, color: Shade.dark),
+                            style: big(25, color: Shade.ink),
                           )
                         : CustomPaint(size: const Size.square(28), painter: PitchMark(pitch)),
                   ),
@@ -343,14 +336,14 @@ class _Pitches extends StatelessWidget {
                 child: Text(
                   name.replaceFirst(' to ', ' to\n'),
                   textAlign: TextAlign.center,
-                  style: bold.copyWith(fontSize: 12, height: 1.15, color: on ? Shade.cream : Shade.dark),
+                  style: bold.copyWith(fontSize: 12, height: 1.15, color: on ? Shade.pickInk : Shade.ink),
                 ),
               ),
               const SizedBox(height: 2),
               Text(
                 text,
                 textAlign: TextAlign.center,
-                style: sandText.copyWith(fontSize: 12, height: 1.15, color: on ? Shade.onSea : Shade.onSand),
+                style: sandText.copyWith(fontSize: 12, height: 1.15, color: on ? Shade.pickSoft : Shade.onSand),
               ),
             ],
           ),
@@ -370,7 +363,7 @@ class _Pitches extends StatelessWidget {
               children: [
                 TextSpan(
                   text: pitches[value]?.$1 ?? 'Left to chance',
-                  style: bold.copyWith(fontSize: 16, color: Shade.dark),
+                  style: bold.copyWith(fontSize: 16, color: Shade.ink),
                 ),
               ],
             ),
@@ -383,37 +376,6 @@ class _Pitches extends StatelessWidget {
             return Grid(columns: columns, gap: 5, children: [for (final (pitch, name, text) in cards) card(pitch, name, text)]);
           },
         ),
-      ],
-    );
-  }
-}
-
-/// Whether the team is the usual one and who leads it, the way to change it before the match, and the button that starts.
-class _YourTeam extends StatelessWidget {
-  const _YourTeam(this.sheet, this.changed, this.change, this.start);
-  final Json sheet;
-  final bool changed;
-  final VoidCallback change;
-  final Widget start;
-
-  @override
-  Widget build(BuildContext context) {
-    final pool = context.session.players, leaders = sheet['leaders'] as Map? ?? const {};
-    String who(String role) => pool[leaders[role]]?.name ?? 'nobody yet';
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 10,
-      children: [
-        FootWords(changed ? 'Changed by you' : 'Your usual eleven', 'Captain ${who('captain')}, keeper ${who('keeper')}'),
-        Abreast([
-          FilledButton(
-            style: Around.of(context).second,
-            onPressed: change,
-            child: const Text('Set up your team', textAlign: TextAlign.center),
-          ),
-          start,
-        ]),
       ],
     );
   }
@@ -463,7 +425,7 @@ class _Sides extends StatelessWidget {
           height: 74,
           child: Center(
             child: pitch.isEmpty
-                ? Text('v', style: big(30, color: Shade.dark))
+                ? Text('v', style: big(30, color: Shade.ink))
                 : CustomPaint(size: const Size.square(44), painter: PitchMark(pitch)),
           ),
         ),
@@ -471,7 +433,7 @@ class _Sides extends StatelessWidget {
           child: Center(
             heightFactor: 1,
             child: rival == null
-                ? Image.asset('assets/shirts/pines.webp', key: const ValueKey('?'), height: _high, color: Shade.dark)
+                ? Image.asset('assets/shirts/pines.webp', key: const ValueKey('?'), height: _high, color: Shade.ink)
                 : _shirt(rival!, computer: true),
           ),
         ),

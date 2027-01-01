@@ -124,7 +124,7 @@ class _CountdownState extends State<Countdown> with SingleTickerProviderStateMix
             face,
             paused: widget.end == null,
             ink: face == Face.ring ? colours.onSurface : Shade.dark,
-            soft: face == Face.ring ? colours.onSurfaceVariant : Shade.onSand,
+            soft: face == Face.ring ? colours.onSurfaceVariant : Shade.softOnSun,
             gauge: face == Face.ring ? colours.primary : Shade.dark,
             low: light ? const Color(0xffa3182a) : Tone.danger,
             scaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15),

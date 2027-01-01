@@ -53,12 +53,12 @@ class _TrendState extends State<Trend> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(widget.title, style: bold.copyWith(color: Shade.dark)),
+                        Text(widget.title, style: bold.copyWith(color: Shade.ink)),
                         Text(name(at), style: sandText),
                       ],
                     ),
                   ),
-                  Text('${days[at].value}', style: big(28, color: Shade.dark)),
+                  Text('${days[at].value}', style: big(28, color: Shade.ink)),
                 ],
               ),
               const SizedBox(height: 14),
@@ -127,18 +127,18 @@ class _Line extends CustomPainter {
     canvas
       ..drawPath(
         Path()..addPolygon([to(0, 0), ...points, to(values.length - 1, 0)], true),
-        Paint()..color = Shade.dark.withValues(alpha: 0.1),
+        Paint()..color = Shade.ink.withValues(alpha: 0.1),
       )
       ..drawPath(
         Path()..addPolygon(points, false),
         Paint()
-          ..color = Shade.dark
+          ..color = Shade.ink
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2
           ..strokeJoin = StrokeJoin.round,
       )
       ..drawCircle(points[at], 7, Paint()..color = SandCard.ground.color!)
-      ..drawCircle(points[at], 5, Paint()..color = Shade.dark);
+      ..drawCircle(points[at], 5, Paint()..color = Shade.ink);
   }
 
   @override

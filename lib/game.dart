@@ -175,15 +175,19 @@ extension type const Outcome(Json j) implements Object {
   String get kind => j['kind'];
   int? get winner => j['winner'];
 
-  String text(Game g) {
-    if (kind == 'tied') return 'Match tied';
-    if (kind == 'no result') return 'No result';
+  String text(Game g) => switch (kind) {
+    'tied' => 'Match tied',
+    'no result' => 'No result',
+    _ => '${g.name(winner!)} $how',
+  };
+
+  /// "won by 9 wickets", of a match with a winner.
+  String get how {
     final Json by = j['margin'] ?? const <String, dynamic>{};
     final int runs = by['runs'] ?? 0, wickets = by['wickets'] ?? 0;
-    final won = '${g.name(winner!)} won';
-    if (by['by'] == 'super over' || kind == 'won in a super over') return '$won in the Super Over';
-    if (by['by'] == 'runs') return '$won by $runs ${runs == 1 ? 'run' : 'runs'}';
-    return '$won by $wickets ${wickets == 1 ? 'wicket' : 'wickets'}';
+    if (by['by'] == 'super over' || kind == 'won in a super over') return 'won in the Super Over';
+    if (by['by'] == 'runs') return 'won by $runs ${runs == 1 ? 'run' : 'runs'}';
+    return 'won by $wickets ${wickets == 1 ? 'wicket' : 'wickets'}';
   }
 }
 

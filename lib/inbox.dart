@@ -6,13 +6,17 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'cup.dart';
 import 'cup_matches.dart' show StageCard;
+import 'frame.dart';
 import 'game.dart';
 import 'letters.dart';
 import 'match.dart';
+import 'mine.dart';
 import 'models.dart';
 import 'motion.dart';
 import 'people.dart';
+import 'room.dart';
 import 'scene.dart';
+import 'scoreboard.dart';
 import 'session.dart';
 import 'settings.dart';
 import 'stumps.dart';
@@ -25,21 +29,125 @@ class InboxButton extends StatelessWidget {
   const InboxButton({super.key});
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: context.session.link.unread,
-    builder: (context, unread, _) => IconButton.filled(
-      style: IconButton.styleFrom(backgroundColor: Shade.dark, fixedSize: const Size.square(48)),
-      tooltip: unread == 0 ? 'Inbox' : 'Inbox, $unread unread',
-      icon: Badge(
-        isLabelVisible: unread > 0,
-        backgroundColor: Tone.dangerFill,
-        textColor: Tone.onNight,
-        label: Text(unread > 99 ? '99+' : '$unread'),
-        child: const CustomPaint(size: Size.square(26), painter: Bell()),
+  Widget build(BuildContext context) {
+    final link = context.session.link, mine = Frame.around(context)?.mine;
+    return ListenableBuilder(
+      listenable: Listenable.merge([link.unread, mine]),
+      builder: (context, _) {
+        final unread = link.unread.value, live = mine?.live ?? 0;
+        return Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: [
+            IconButton.filled(
+              style: IconButton.styleFrom(backgroundColor: Shade.box, fixedSize: const Size.square(48)),
+              tooltip: ['Inbox', if (live > 0) '$live live', if (unread > 0) '$unread unread'].join(', '),
+              icon: Badge(
+                isLabelVisible: unread > 0,
+                backgroundColor: Tone.dangerFill,
+                textColor: Tone.onNight,
+                label: Text(unread > 99 ? '99+' : '$unread'),
+                child: const CustomPaint(size: Size.square(26), painter: Bell()),
+              ),
+              onPressed: () => open<void>(context, const InboxPage()),
+            ),
+            if (live > 0)
+              const Positioned(
+                bottom: -5,
+                child: IgnorePointer(child: ExcludeSemantics(child: LiveChip(small: true))),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Above the messages: everything this person takes part in that is on now, each with the way back to it.
+class _LiveNow extends StatelessWidget {
+  const _LiveNow(this.mine);
+  final Mine mine;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([mine, mine.bids]),
+    builder: (context, _) {
+      final Mine(:playing, :auctions, :watching, :scores) = mine;
+      if (mine.live == 0) return const SizedBox.shrink();
+      return KeepScores(
+        mine,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SandHead('Live now'),
+            for (final m in playing) _item('Go to the match', () => openMatch(context, m['id']), OwnScore(m, mine)),
+            for (final a in auctions)
+              _item(
+                'Go to the auction',
+                () => open<void>(context, CupPage(CupLink(a.id), room: mine.rooms[a.id], part: Part.auction)).ignore(),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    const Row(
+                      spacing: 8,
+                      children: [
+                        LiveChip(),
+                        Text('Auction', style: seaText),
+                      ],
+                    ),
+                    Text(a.name, style: big(20, color: Shade.cream)),
+                    if (_lotOf(context, mine.rooms[a.id]) case final lot?) Text(lot, style: seaText),
+                  ],
+                ),
+              ),
+            if (watching case final match?)
+              _item(
+                'Go to the match',
+                () => openMatch(context, match),
+                Scoreboard('You were watching', scores[match]?.names ?? const ['', ''], scores[match]),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+
+  static Widget _item(String label, VoidCallback go, Widget child) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: OnSea(
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: Shade.box, borderRadius: const BorderRadius.all(Radius.circular(18))),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              child,
+              Give(
+                FilledButton(
+                  onPressed: go,
+                  child: Text(label, textAlign: TextAlign.center),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-      onPressed: () => open<void>(context, const InboxPage()),
     ),
   );
+
+  /// Who is under the hammer, and for how much.
+  static String? _lotOf(BuildContext context, Room? room) {
+    final lot = room != null && room.loaded ? room.cup.auction : null;
+    if (lot == null) return null;
+    if (lot.paused) return 'Paused';
+    final player = lot.phase == 'bidding' ? context.session.players[lot.player] : null;
+    if (player == null) return 'Between two players';
+    final price = lot.price ?? lot.nextBid;
+    return price == null ? player.name : '${player.name}, ${shortMoney(price)}';
+  }
 }
 
 class InboxPage extends StatefulWidget {
@@ -109,7 +217,7 @@ class _InboxPageState extends State<InboxPage> {
       actions: [
         if (_messages.isNotEmpty)
           IconButton.filled(
-            style: IconButton.styleFrom(backgroundColor: Shade.dark, foregroundColor: Shade.cream, fixedSize: const Size.square(48)),
+            style: IconButton.styleFrom(backgroundColor: Shade.box, foregroundColor: Shade.cream, fixedSize: const Size.square(48)),
             tooltip: 'Clear read',
             icon: const Icon(Icons.delete_sweep_outlined),
             onPressed: () => attempt(context, () async {
@@ -131,6 +239,7 @@ class _InboxPageState extends State<InboxPage> {
         // Room for the foot of the bottle.
         sand: const [SizedBox(height: 8)],
         rest: [
+          if (Frame.around(context)?.mine case final mine?) _LiveNow(mine),
           if (!_loaded)
             _error == null ? const Loading.part('Loading your inbox', [Pale.match, Pale.list]) : Nothing.failed(_error!, again: _load)
           else if (_messages.isEmpty)
@@ -351,7 +460,7 @@ class _NewestState extends State<_Newest> {
           ],
         ],
         size: 0.74,
-        wicket: _shown.isEmpty && !_waits ? Wicket(Shade.gold, down: _gone) : null,
+        wicket: _shown.isEmpty && !_waits ? Wicket(Shade.night ? Shade.sand : Shade.gold, down: _gone) : null,
         signs: [
           if (_shown.any((s) => s.score != null))
             for (final s in _shown) s.score == null ? null : Sign(s.score!),
@@ -371,7 +480,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final e = entry, m = e.last;
     final title = Text(e.title, style: bold.copyWith(fontSize: 16, fontWeight: e.read ? FontWeight.w600 : FontWeight.w700));
-    final time = Text(timeText(context, m.at), style: const TextStyle(fontSize: 13, color: Shade.dark));
+    final time = Text(timeText(context, m.at), style: TextStyle(fontSize: 13, color: Shade.ink));
     return SandLine(
       onTap: _wayOf(context, e),
       fresh: !e.read,

@@ -7,6 +7,7 @@ import 'calendar.dart';
 import 'cup_teams.dart';
 import 'room.dart';
 import 'scene.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 class SignOff extends StatefulWidget {
@@ -79,20 +80,92 @@ class Slogans extends StatelessWidget {
     final teams = [...room.cup.teams.where((t) => !t.removed)];
     return SandPart(title, aside: aside == null ? null : Text(aside!), [
       for (final t in teams)
-        SandRow(
-          t.name,
-          own: t.id == room.you.team,
-          lead: Shirt(t.jersey, t.emblem, size: 45),
-          about: !t.signed
-              ? 'Not signed yet'
-              : [
-                  if (t.slogan case final slogan? when slogan.isNotEmpty) slogan,
-                  if (t.statement case final statement? when statement.isNotEmpty) statement,
-                  if (t.signedAt case final at?) 'Signed by ${t.manager ?? 'the computer'}, ${whenMid(context, at)}',
-                ].join('\n'),
+        SandLine(
           onTap: () => showSquad(context, room, t.id),
           last: t == teams.last,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                spacing: 12,
+                children: [
+                  Shirt(t.jersey, t.emblem, size: 45, computer: t.computer),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(t.name, style: bold.copyWith(fontSize: 16, color: Shade.ink)),
+                        Text(t.id == room.you.team ? 'You' : t.manager ?? 'Computer', style: sandText),
+                      ],
+                    ),
+                  ),
+                  if (t.signed)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        const Sign('Signed'),
+                        if (t.signedAt case final at?) Text(when(context, at), style: sandText.copyWith(fontSize: 13)),
+                      ],
+                    )
+                  else if (room.cup.status == 'signing')
+                    const Sign('Not signed yet', gold: true),
+                ],
+              ),
+              if ([t.slogan ?? '', t.statement ?? ''] case final words when words.any((w) => w.isNotEmpty)) _Words(words),
+            ],
+          ),
         ),
     ]);
   }
+}
+
+/// What a team signed, its slogan and its aims, as words that come from the shirt above.
+class _Words extends StatelessWidget {
+  const _Words(this.words);
+  final List<String> words;
+
+  @override
+  Widget build(BuildContext context) {
+    final [slogan, aims] = words;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 4),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(color: Shade.field, shape: const _Bubble()),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 15, 12, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              if (slogan.isNotEmpty) Text(slogan, style: big(17, color: Shade.ink)),
+              if (aims.isNotEmpty) Text(aims, style: sandText.copyWith(fontSize: 15)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Bubble extends OutlinedBorder {
+  const _Bubble();
+  static const _tail = 8.0;
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) => Path()
+    ..addRRect(RRect.fromLTRBR(rect.left, rect.top + _tail, rect.right, rect.bottom, const Radius.circular(12)))
+    ..addPolygon([
+      Offset(rect.left + 12, rect.top + _tail),
+      Offset(rect.left + 20, rect.top),
+      Offset(rect.left + 28, rect.top + _tail),
+    ], true);
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) => getOuterPath(rect);
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {}
+  @override
+  OutlinedBorder copyWith({BorderSide? side}) => this;
+  @override
+  ShapeBorder scale(double t) => this;
 }

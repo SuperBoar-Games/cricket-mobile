@@ -4,6 +4,41 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- From the second season of a cup on, your team with "I am ready" comes first.
+- As soon as a team has reached the final or the second qualifier, it stands there with its shirt.
+- The bar of the auction always shows your squad: keepers, bowlers, players and overseas, as 1/5. What the player on the block would fill is marked.
+- Players in the auction have their figures in a strip with names, each those of their own kind. The lists above them show their numbers large.
+- The small buttons of the bid have a sign, and the extra times left stand beside it. The price of the highest bid keeps its place whoever leads.
+- Every cup has a share sign at the top of its pages, at any stage, and its watch link is shared the same way.
+- The playoffs of a cup show who will meet in them before the teams are known.
+- The next match of a cup has a v between its two teams, and says in one line how it starts.
+- The organiser of a cup can give a team to somebody else or to the computer at any time until the cup is over, once its manager has been away for a while. The page says when somebody is still there.
+- While the squads are signed off, each team shows whether it has signed, with its slogan and aims as its own words below.
+- An offer to trade shows each team in a panel of its own, with its shirt and the players it gives.
+- The number on the back of a shirt is smaller, with room around it.
+- When every team of a cup is ready, its organiser finds "Start the auction" at the top of the page.
+- A match need not wait for its hour: its page says so, and an organiser can also send the invitation for their own match before it has a date.
+- The Tournament's islands are joined by one dotted way, and the places nobody has yet stand on them as dark shapes.
+- The groups of the Tournament are tables on every screen: those who go on stand in a card of their own, with their place in a disc. A team opened from there leads back there.
+- Names and other words are no longer cut off with dots: they take a second line or get a little smaller.
+- The kinds of players in a squad stand in tiles, each with its own sign, number and name.
+- A Gully Cup has seasons: after the final its organiser starts the next one, with the same people, teams, code and chat. The cup shows its past champions, opens every earlier season and has statistics over all of them.
+- What was called Season is now the Tournament for everyone. Its earlier seasons can be opened again, and the list of cups has only Gully Cups.
+- Links to a cup open with its name in them, and at the section they name, like /cups/50-hakuna/table. The two looks fade into each other.
+- Fields, drop-downs, switches, tick boxes and rows of choices share one look on all pages: a light ground with one edge while empty, dark with a light mark once chosen. The name of a field stands above it.
+- A dark look: the moon at the foot of the menu turns it on and the sun off, or choose Light, Dark or As device under Settings, Display. The places of the map are then shown by night.
+- To play a person you no longer need their username: a quick match gives you a link, and whoever opens it first plays you.
+- A quick match goes one step at a time: first the teams and the pitch, then your eleven, then the start. Whoever is invited accepts first, then chooses a team and sets up the eleven.
+- On a live match the bar keeps the next player and Tactics in reach, and the rest is under More, which opens in the bar. Your own side is marked in the title, the bar and the innings.
+- The report of a match says how it was won right under the winner's name. The analysis shows the phases, the turning point and the chance of winning as figures and bars in place of paragraphs.
+- Who has not batted stands below the batters in rows, with what each of them does.
+- What the bowling plans, the leaders and the fields do is told where you choose them.
+- A new Gully Cup goes in order: the code to share, your team, the teams, the invitation, then the auction. Creating one says what each choice means.
+- The list of cups is shorter: finished cups take one line, and cups with a free place come first.
+- The stages of a season stand below each other, each with its name and teams beside its island.
+- Immortal shows the eight islands and the crowns already won, under both ways to play it. Conquest and Dominion show your crowns below the map.
+- The rocks of the hall of fame say what puts a franchise first: its division, then its titles and wins.
+
 ## 0.0.21 (2027-01-01)
 
 - Keep Glory navigation in its own mode and clarify season entry, training and market bids.

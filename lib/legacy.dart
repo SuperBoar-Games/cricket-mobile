@@ -176,8 +176,8 @@ class _PlacesState extends State<_Places> {
   /// How many later ones are out of sight.
   int _later = 0;
 
-  /// The lowest place the line has room for, as many as a group has teams.
-  static const _least = 8, _high = 92.0, _stop = 42.0;
+  /// The lowest place the line has room for at least, so that a second place is not drawn as a last one.
+  static const _least = 4, _high = 92.0, _stop = 42.0;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -190,9 +190,9 @@ class _PlacesState extends State<_Places> {
       final shown = all.sublist(first, first + fit);
       Widget turn(String name, IconData sign, int? to) => IconButton(
         style: IconButton.styleFrom(
-          backgroundColor: Shade.dark,
+          backgroundColor: Shade.box,
           foregroundColor: Shade.cream,
-          disabledBackgroundColor: const Color(0x292f2531),
+          disabledBackgroundColor: Shade.ink.withValues(alpha: 0.16),
           disabledForegroundColor: Shade.onSand,
           fixedSize: const Size.square(40),
           padding: EdgeInsets.zero,
@@ -255,7 +255,7 @@ class _PlacesState extends State<_Places> {
                   child: Padding(
                     padding: EdgeInsets.only(top: down),
                     child: DecoratedBox(
-                      decoration: BoxDecoration(color: t.champion ? Shade.gold : Shade.dark, shape: BoxShape.circle),
+                      decoration: BoxDecoration(color: t.champion ? Shade.gold : Shade.box, shape: BoxShape.circle),
                       child: SizedBox.square(
                         dimension: _stop,
                         child: Center(
@@ -274,7 +274,7 @@ class _PlacesState extends State<_Places> {
               Text(
                 t.kind == 'division' ? 'Division ${t.division}' : t.name,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w600, color: Shade.dark),
+                style: TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w600, color: Shade.ink),
               ),
               Text(
                 [
@@ -477,10 +477,10 @@ class _HallOfFamePageState extends State<HallOfFamePage> {
   int _done(Json f, String key) => (f['tiers'] as List).cast<Json>().where((t) => t['difficulty'] == _level).firstOrNull?[key] ?? 0;
 
   static String _reached(Json f) =>
-      ['Division ${f['division']}', if (f['championsLeagues'] > 0) count(f['championsLeagues'], 'Champions League')].join('\n');
+      [if (f['championsLeagues'] > 0) count(f['championsLeagues'], 'Champions League'), count(f['won'], 'win')].join('\n');
 
   Best _best(BuildContext context, int rank, Json f) {
-    final level = _level, figure = level == null ? count(f['won'], 'win') : count(_done(f, 'crowns'), 'crown');
+    final level = _level, figure = level == null ? 'Division ${f['division']}' : count(_done(f, 'crowns'), 'crown');
     final about = level == null ? _reached(f) : levels[level] ?? level;
     return Best(
       rank: rank,

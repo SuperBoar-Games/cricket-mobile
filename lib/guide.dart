@@ -405,9 +405,9 @@ class _Peak extends CustomPainter {
   void paint(Canvas canvas, Size size) => canvas
     ..scale(size.width / 390)
     ..drawCircle(const Offset(330, 70), 44, Paint()..color = Shade.sun)
-    ..drawPath(_rock, Paint()..color = const Color(0xff7a3a55))
-    ..drawPath(_shade, Paint()..color = const Color(0xff54284a))
-    ..drawPath(_snow, Paint()..color = const Color(0xfffff4e0));
+    ..drawPath(_rock, Paint()..color = Shade.rock)
+    ..drawPath(_shade, Paint()..color = Shade.rockSide)
+    ..drawPath(_snow, Paint()..color = Shade.snow);
 
   @override
   bool shouldRepaint(_Peak old) => false;
@@ -563,34 +563,34 @@ class _BugPageState extends State<BugPage> {
         else ...[
           SandPart('What went wrong?', [
             const SizedBox(height: 6),
-            TextField(
-              controller: _title,
-              maxLength: 80,
-              buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
-              textCapitalization: TextCapitalization.sentences,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                labelText: 'Title',
-                floatingLabelBehavior: FloatingLabelBehavior.always,
-                hintText: 'Title, in a few words',
+            Named(
+              'Title',
+              TextField(
+                controller: _title,
+                maxLength: 80,
+                buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(hintText: 'In a few words'),
               ),
             ),
             const SizedBox(height: 10),
-            TextField(
-              controller: _text,
-              minLines: 5,
-              maxLines: 12,
-              maxLength: 6000,
-              buildCounter: (_, {required currentLength, required isFocused, maxLength}) =>
-                  currentLength < 5000 ? null : Text('$currentLength of $maxLength', style: sandText),
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                labelText: 'What went wrong?',
-                floatingLabelBehavior: FloatingLabelBehavior.always,
-                hintText: 'What you did, what you saw, and what you expected instead',
-                helperText: 'Email addresses are removed from your report.',
-                helperStyle: sandText,
-                helperMaxLines: 3,
+            Named(
+              'What happened?',
+              TextField(
+                controller: _text,
+                minLines: 5,
+                maxLines: 12,
+                maxLength: 6000,
+                buildCounter: (_, {required currentLength, required isFocused, maxLength}) =>
+                    currentLength < 5000 ? null : Text('$currentLength of $maxLength', style: sandText),
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  hintText: 'What you did, what you saw, and what you expected instead',
+                  helperText: 'Email addresses are removed from your report.',
+                  helperStyle: sandText,
+                  helperMaxLines: 3,
+                ),
               ),
             ),
             const SizedBox(height: 14),
@@ -663,7 +663,7 @@ class _Fact extends StatelessWidget {
   Widget build(BuildContext context) {
     final label = Text(name, style: sandText);
     final Widget what = picture == null
-        ? Text(value, style: sandText.copyWith(color: Shade.dark, fontSize: 15))
+        ? Text(value, style: sandText.copyWith(color: Shade.ink, fontSize: 15))
         : Align(
             alignment: Alignment.centerLeft,
             child: ClipRRect(
@@ -693,7 +693,7 @@ class _NeverSent extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(top: 8, bottom: 6),
     padding: const EdgeInsets.all(12),
-    decoration: const BoxDecoration(color: Shade.sand, borderRadius: BorderRadius.all(Radius.circular(12))),
+    decoration: BoxDecoration(color: Shade.sand, borderRadius: BorderRadius.all(Radius.circular(12))),
     child: Row(
       spacing: 12,
       children: [
@@ -703,7 +703,7 @@ class _NeverSent extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Never sent', style: bold.copyWith(fontSize: 16)),
-              const Text('Chat, email address, codes', style: sandText),
+              Text('Chat, email address, codes', style: sandText),
             ],
           ),
         ),

@@ -57,7 +57,7 @@ void main() {
       expect(contrast(Shade.dark, background), greaterThanOrEqualTo(4.5));
       expect(contrast(Shade.onSand, background), greaterThanOrEqualTo(4.5));
     }
-    expect(contrast(Shade.card, Shade.primary), greaterThanOrEqualTo(4.5));
+    expect(contrast(Shade.card, Shade.pick), greaterThanOrEqualTo(4.5));
     expect(contrast(Shade.dark, Shade.accent), greaterThanOrEqualTo(4.5));
     expect(big(23).fontFamily, 'InstrumentSans');
   });

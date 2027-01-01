@@ -21,18 +21,18 @@ export 'map.dart' show largeText;
 export 'theme.dart' show Shade;
 
 /// Under the names of sections, on the sky and on sand.
-const nameGround = BoxDecoration(color: Shade.line, borderRadius: BorderRadius.all(Radius.circular(14)));
+BoxDecoration get nameGround => BoxDecoration(color: Shade.line, borderRadius: BorderRadius.all(Radius.circular(14)));
 
 /// Running text on sand, and on the sea or a dark card. On the sky it is dark. On sand its strokes are a little thicker:
 /// thinner ones are drawn paler than their colour.
-const sandText = TextStyle(fontSize: 14, height: 1.45, color: Shade.onSand, fontWeight: FontWeight.w500);
+TextStyle get sandText => TextStyle(fontSize: 14, height: 1.45, color: Shade.onSand, fontWeight: FontWeight.w500);
 const seaText = TextStyle(fontSize: 14, height: 1.45, color: Shade.onSea);
 
 // ---------- The two grounds ----------
 
 /// The button beside the main one. On sand it only looks different while it cannot be used.
-final second = _button(Shade.dark2, Shade.cream, Shade.dark2.withValues(alpha: 0.6), Shade.onSea);
-final secondOnSand = _button(Shade.dark2, Shade.cream, Shade.dark.withValues(alpha: 0.16), Shade.onSand);
+ButtonStyle get second => _button(Shade.dark2, Shade.cream, Shade.dark2.withValues(alpha: 0.6), Shade.onSea);
+ButtonStyle get secondOnSand => _button(Shade.dark2, Shade.cream, Shade.ink.withValues(alpha: 0.16), Shade.onSand);
 
 ButtonStyle _button(Color ground, Color ink, Color off, Color offInk) => FilledButton.styleFrom(
   backgroundColor: ground,
@@ -44,7 +44,8 @@ ButtonStyle _button(Color ground, Color ink, Color off, Color offInk) => FilledB
   textStyle: theme.filledButtonTheme.style!.textStyle!.resolve({})!.copyWith(fontSize: 15),
 ).merge(theme.filledButtonTheme.style);
 
-ThemeData _look(Brightness brightness, Color ground, Color ink, Color soft, ButtonStyle main, Color menu) {
+ThemeData _look(bool sand, Color ground, Color ink, Color soft, ButtonStyle main, Color menu) {
+  final brightness = sand && !Shade.night ? Brightness.light : Brightness.dark;
   final on = main.backgroundColor!.resolve({})!, text = main.foregroundColor!.resolve({})!;
   final look = theme.copyWith(
     brightness: brightness,
@@ -56,33 +57,35 @@ ThemeData _look(Brightness brightness, Color ground, Color ink, Color soft, Butt
       surface: ground,
       onSurface: ink,
       onSurfaceVariant: soft,
-      error: brightness == Brightness.light ? const Color(0xff8f1d2c) : null,
+      error: sand ? Shade.wrong : null,
       outlineVariant: Shade.line,
     ),
     textTheme: theme.textTheme.apply(bodyColor: ink, displayColor: ink),
     iconTheme: IconThemeData(color: ink),
     highlightColor: ink.withValues(alpha: 0.08),
     filledButtonTheme: FilledButtonThemeData(style: main),
-    switchTheme: brightness == Brightness.light ? switches(menu, soft, soft, active: on, onInk: text, onEdge: on) : null,
     expansionTileTheme: ExpansionTileThemeData(textColor: ink, collapsedTextColor: ink),
-    inputDecorationTheme: theme.inputDecorationTheme.copyWith(hintStyle: TextStyle(color: soft)),
+    inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+      hintStyle: TextStyle(color: soft, fontWeight: FontWeight.w400),
+    ),
     tabBarTheme: theme.tabBarTheme.copyWith(indicator: Pill(on, 11, const EdgeInsets.all(3)), labelColor: text, unselectedLabelColor: ink),
-    extensions: [Around(second: brightness == Brightness.light ? secondOnSand : second, menu: menu)],
+    extensions: [Around(second: sand ? secondOnSand : second, menu: menu, sand: sand)],
   );
   return dressed(look, on: on, onInk: text, ink: ink, menu: menu);
 }
 
-final _sand = _look(
-  Brightness.light,
+final _looks = <(bool, bool), ThemeData>{};
+ThemeData get _sand => _looks[(Shade.night, true)] ??= _look(
+  true,
   Shade.sand,
-  Shade.dark,
+  Shade.ink,
   Shade.onSand,
-  _button(Shade.primary, Shade.cream, Shade.dark.withValues(alpha: 0.16), Shade.onSand),
+  _button(Shade.pick, Shade.pickInk, Shade.ink.withValues(alpha: 0.16), Shade.onSand),
   Shade.field,
 );
-final _sea = _look(
-  Brightness.dark,
-  Shade.dark,
+ThemeData get _sea => _looks[(Shade.night, false)] ??= _look(
+  false,
+  Shade.box,
   Shade.cream,
   Shade.onSea,
   _button(Shade.accent, Shade.dark, Shade.dark2.withValues(alpha: 0.6), Shade.onSea),
@@ -131,9 +134,10 @@ class ScenePage extends StatelessWidget {
     super.key,
     required String this.title,
     this.about,
+    this.sign,
     this.actions = const [InboxButton()],
     this.bar,
-    this.foot = const ColoredBox(color: Shade.sand),
+    this.foot = const _Sand(),
     this.evening,
     required Widget this.body,
   }) : parts = const {},
@@ -142,12 +146,16 @@ class ScenePage extends StatelessWidget {
   /// With sections under their names. Without a [title] it is the name of the one shown.
   const ScenePage.parts(this.parts, {super.key, this.title, this.actions = const [InboxButton()], this.first = 0})
     : about = null,
+      sign = null,
       bar = null,
       foot = null,
       evening = null,
       body = null;
 
   final String? title, about;
+
+  /// Before [about].
+  final Widget? sign;
   final List<Widget> actions;
 
   /// How far the sky behind the bar is that of an evening, from 0 to 1: the words are cream there.
@@ -167,12 +175,19 @@ class ScenePage extends StatelessWidget {
       child: Floating(
         bar: bar,
         foot: foot,
-        top: _Bar(title, about, actions, [...parts.keys], evening),
+        top: _Bar(title, about, sign, actions, [...parts.keys], evening),
         child: body ?? SideBySide([...parts.values]),
       ),
     );
     return body != null ? page : DefaultTabController(length: parts.length, initialIndex: first, child: page);
   }
+}
+
+class _Sand extends StatelessWidget {
+  const _Sand();
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(color: Shade.sand);
 }
 
 /// Something that floats over the foot of what scrolls behind it, which gets its height as padding at the bottom.
@@ -204,8 +219,9 @@ class Floating extends StatelessWidget {
 }
 
 class _Bar extends StatelessWidget implements PreferredSizeWidget {
-  const _Bar(this.title, this.about, this.actions, this.names, this.evening);
+  const _Bar(this.title, this.about, this.sign, this.actions, this.names, this.evening);
   final String? title, about;
+  final Widget? sign;
   final List<Widget> actions;
   final List<String> names;
   final Animation<double>? evening;
@@ -251,10 +267,10 @@ class _Bar extends StatelessWidget implements PreferredSizeWidget {
                 top: top,
                 height: _high,
                 child: evening == null
-                    ? _title(context, Shade.dark)
+                    ? _title(context, Shade.ink)
                     : AnimatedBuilder(
                         animation: evening!,
-                        builder: (context, _) => _title(context, Color.lerp(Shade.dark, Shade.cream, evening!.value)!),
+                        builder: (context, _) => _title(context, Color.lerp(Shade.ink, Shade.cream, evening!.value)!),
                       ),
               ),
               if (back)
@@ -262,11 +278,7 @@ class _Bar extends StatelessWidget implements PreferredSizeWidget {
                   left: 12,
                   top: top + 8,
                   child: IconButton(
-                    style: IconButton.styleFrom(
-                      backgroundColor: Shade.dark,
-                      foregroundColor: Shade.cream,
-                      fixedSize: const Size.square(48),
-                    ),
+                    style: IconButton.styleFrom(backgroundColor: Shade.box, foregroundColor: Shade.cream, fixedSize: const Size.square(48)),
                     tooltip: MaterialLocalizations.of(context).backButtonTooltip,
                     onPressed: () => Navigator.maybePop(context),
                     icon: const Icon(Icons.chevron_left_rounded, size: 34),
@@ -292,7 +304,7 @@ class _Bar extends StatelessWidget implements PreferredSizeWidget {
         fit: BoxFit.scaleDown,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: box.maxWidth * max(1, MediaQuery.textScalerOf(context).scale(style.fontSize!) / least)),
-          child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+          child: Text(text, style: style),
         ),
       ),
     );
@@ -309,7 +321,14 @@ class _Bar extends StatelessWidget implements PreferredSizeWidget {
             Flexible(
               child: tabs == null ? name(title!) : ListenableBuilder(listenable: tabs, builder: (_, _) => name(names[tabs.index])),
             ),
-            if (about case final about?) line(about, TextStyle(fontSize: 13, height: 1.3, color: ink), 13),
+            if (about case final about?)
+              Row(
+                spacing: 7,
+                children: [
+                  ?sign,
+                  Flexible(child: line(about, TextStyle(fontSize: 13, height: 1.3, color: ink), sign == null ? 13 : 11)),
+                ],
+              ),
           ],
         ),
       ),
@@ -351,7 +370,7 @@ class Sky extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const sky = [Color(0xfff08a4e), Color(0xfff9c77e), Color(0xfff7dca4)];
+    final sky = Shade.sky;
     final horizon = min(this.horizon, size.height);
     canvas.drawRect(
       Rect.fromLTRB(0, 0, size.width, horizon),
@@ -373,7 +392,7 @@ class Sky extends CustomPainter {
       canvas.drawRect(Rect.fromLTRB(0, horizon, size.width, size.height), Paint()..color = sky.last);
       return;
     }
-    const sea = [Color(0xff1f7389), Color(0xff155a75), Color(0xff0d3a56)];
+    final sea = Shade.seas;
     canvas.drawRect(
       Rect.fromLTRB(0, horizon, size.width, size.height),
       Paint()..shader = ui.Gradient.linear(Offset(0, horizon), Offset(0, size.height), sea, const [0, 0.35, 1]),
@@ -403,7 +422,7 @@ class FarShore extends CustomPainter {
       ..scale(wide, 1)
       ..drawPath(Sky._hills, Paint()..color = Shade.hills)
       ..restore()
-      ..drawRect(Rect.fromLTRB(0, horizon, size.width, size.height + 4), Paint()..color = const Color(0xff1f7389));
+      ..drawRect(Rect.fromLTRB(0, horizon, size.width, size.height + 4), Paint()..color = Shade.seas.first);
   }
 
   @override
@@ -553,7 +572,7 @@ class Coast extends StatelessWidget {
             ),
             if (rest.isNotEmpty)
               DecoratedSliver(
-                decoration: const BoxDecoration(color: Shade.sand),
+                decoration: BoxDecoration(color: Shade.sand),
                 sliver: SliverPadding(
                   padding: EdgeInsets.fromLTRB(16, 0, 16, nothing == null ? 24 + foot : 0),
                   sliver: SliverList.builder(
@@ -587,11 +606,11 @@ class Coast extends StatelessWidget {
 
 /// Sand that stays where it is below a strip of sky, for what scrolls by itself. What floats at the foot covers its end.
 class Beach extends StatelessWidget {
-  const Beach({super.key, this.refresh, this.color = Shade.sand, this.above, this.afloat = false, required this.child});
+  const Beach({super.key, this.refresh, this.color, this.above, this.afloat = false, required this.child});
 
   /// Without it the page cannot be pulled down.
   final Future<void> Function()? refresh;
-  final Color color;
+  final Color? color;
 
   /// Stands in the sky.
   final Widget? above;
@@ -607,7 +626,7 @@ class Beach extends StatelessWidget {
     final body = Padding(padding: const EdgeInsets.only(top: 6), child: child);
     final ground = Shore(
       color: color,
-      child: color == Shade.sand ? OnSand(child: body) : OnSea(child: body),
+      child: color == null ? OnSand(child: body) : OnSea(child: body),
     );
     final (high, drawn) = switch (child) {
       Loading(:final scene, :final drawn) when scene > 0 => (scene, drawn),
@@ -728,7 +747,7 @@ class Guard extends StatelessWidget {
     alignment: Alignment.bottomLeft,
     child: CustomPaint(
       size: down ? const Size(128, 104) : const Size(112, 84),
-      painter: Wicket(Shade.gold, down: down, sky: true),
+      painter: Wicket(Shade.night ? Shade.sand : Shade.gold, down: down, sky: true),
     ),
   );
 }
@@ -752,13 +771,13 @@ class Strand extends StatelessWidget {
 
 /// Ground whose upper edge is a shoreline, a few pixels over what lies above it.
 class Shore extends StatelessWidget {
-  const Shore({super.key, this.color = Shade.sand, this.line = 4, required this.child});
-  final Color color;
+  const Shore({super.key, this.color, this.line = 4, required this.child});
+  final Color? color;
   final double line;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(painter: _Shoreline(color, line), child: child);
+  Widget build(BuildContext context) => CustomPaint(painter: _Shoreline(color ?? Shade.sand, line), child: child);
 }
 
 class _Shoreline extends CustomPainter {
@@ -785,7 +804,7 @@ class _Shoreline extends CustomPainter {
       ..drawPath(
         edge(),
         Paint()
-          ..color = Shade.cream
+          ..color = Shade.foam
           ..style = PaintingStyle.stroke
           ..strokeWidth = line,
       );
@@ -987,7 +1006,7 @@ class SandHead extends StatelessWidget {
   Widget build(BuildContext context) {
     final name = Semantics(
       header: true,
-      child: Text(title, style: big(23, color: Shade.dark)),
+      child: Text(title, style: big(23, color: Shade.ink)),
     );
     final side = aside == null ? null : DefaultTextStyle.merge(style: sandText, child: aside!);
     return Padding(
@@ -1032,7 +1051,7 @@ class SandRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = own ? Shade.cream : Shade.dark, soft = own ? Shade.onSea : Shade.onSand;
+    final ink = own ? Shade.cream : Shade.ink, soft = own ? Shade.onSea : Shade.onSand;
     return SandLine(
       onTap: onTap,
       own: own,
@@ -1080,9 +1099,9 @@ class Cells extends StatelessWidget {
   const Cells(this.cells, this.columns, this.style, {super.key, this.spoken = true});
 
   /// The names themselves, to stand over the figures. A screen reader hears each with its figure instead.
-  Cells.names(this.columns, {super.key, Color color = Shade.onSand})
+  Cells.names(this.columns, {super.key, Color? color})
     : cells = [for (final (name, _) in columns) name],
-      style = ((_) => sandText.copyWith(fontSize: 13, color: color)),
+      style = ((_) => sandText.copyWith(fontSize: 13, color: color ?? Shade.onSand)),
       spoken = false;
 
   final List<String> cells;
@@ -1201,7 +1220,7 @@ class FigureHead extends StatelessWidget {
           text: title,
           children: [if (count != null) TextSpan(text: '  $count', style: sandText.copyWith(fontSize: 15))],
         ),
-        style: big(size, color: Shade.dark),
+        style: big(size, color: Shade.ink),
       ),
     );
     final below = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [name, _atRight(names)]);
@@ -1245,6 +1264,7 @@ class FigureRow extends StatelessWidget {
     this.aboutLabel,
     this.lines = 1,
     this.more,
+    this.strip,
     this.after = const [],
     this.onTap,
     this.own = false,
@@ -1259,6 +1279,9 @@ class FigureRow extends StatelessWidget {
 
   /// Stands before the words. [mark] is right behind the name, [beside] at the end of its line, and [more] under all of it.
   final Widget? lead, mark, beside, more;
+
+  /// Below the whole row, [after] too.
+  final Widget? strip;
 
   /// Before [about].
   final List<Widget> tags;
@@ -1287,7 +1310,7 @@ class FigureRow extends StatelessWidget {
 
   Widget _row(BuildContext context, bool under) {
     final last = this.last || LastRow.of(context);
-    final ink = own ? Shade.cream : Shade.dark, soft = own ? Shade.onSea : Shade.onSand;
+    final ink = own ? Shade.cream : Shade.ink, soft = own ? Shade.onSea : Shade.onSand;
     final below = _figuresBelow(context), alone = about == null && tags.isEmpty;
     // Larger than this a long word breaks in the middle.
     final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.75);
@@ -1338,8 +1361,6 @@ class FigureRow extends StatelessWidget {
           Expanded(
             child: Text(
               about ?? '',
-              maxLines: lines,
-              overflow: TextOverflow.ellipsis,
               semanticsLabel: aboutLabel,
               style: sandText.copyWith(fontSize: 13, height: 1.25, color: soft),
             ),
@@ -1411,16 +1432,31 @@ class FigureRow extends StatelessWidget {
     );
     return CustomPaint(
       foregroundPainter: own || last ? null : const SandRule(),
-      child: after.isEmpty
-          ? row
-          : Row(
+      child: strip == null
+          ? _beside(row)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(child: row),
-                ...after,
+                _beside(row),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onTap,
+                  child: Padding(padding: const EdgeInsets.only(bottom: 12), child: strip),
+                ),
               ],
             ),
     );
   }
+
+  Widget _beside(Widget row) => after.isEmpty
+      ? row
+      : Row(
+          children: [
+            Expanded(child: row),
+            ...after,
+          ],
+        );
 }
 
 /// Lists under each other, each in its card, with a head that stays at the top while the rows pass below it.
@@ -1506,7 +1542,7 @@ class Disc extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(color: won ? Shade.gold : Shade.dark, shape: BoxShape.circle),
+    decoration: BoxDecoration(color: won ? Shade.gold : Shade.box, shape: BoxShape.circle),
     child: SizedBox.square(
       dimension: 36,
       child: Center(
@@ -1603,7 +1639,7 @@ class SandCard extends StatelessWidget {
   /// Between the side of any card and its rows, those of [RowCard] too. With more, names in the scorecard break at 360 wide.
   static const margin = 12.0;
   static const _corner = Radius.circular(18);
-  static const ground = BoxDecoration(
+  static BoxDecoration get ground => BoxDecoration(
     color: Shade.card,
     border: Border.fromBorderSide(BorderSide(color: Shade.line)),
     borderRadius: BorderRadius.all(_corner),
@@ -1657,12 +1693,12 @@ class SandLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = own ? Shade.cream : Shade.dark;
+    final ink = own ? Shade.cream : Shade.ink;
     final row = CustomPaint(
       painter: own
           ? const _Own()
           : fresh
-          ? const _Own(Color(0xfff7dfa9), 2)
+          ? _Own(Shade.fresh, 2)
           : null,
       foregroundPainter: own || fresh || last ? null : const SandRule(),
       child: ConstrainedBox(
@@ -1703,8 +1739,9 @@ class SandRule extends CustomPainter {
 
 /// The ground of your own row. It reaches over the margin of the page, so that the words stay in line with the other rows.
 class _Own extends CustomPainter {
-  const _Own([this.color = Shade.dark, this.gap = 0]);
-  final Color color;
+  const _Own([this._color, this.gap = 0]);
+  final Color? _color;
+  Color get color => _color ?? Shade.box;
   final double gap;
 
   @override
@@ -1728,7 +1765,7 @@ class Night extends StatelessWidget {
   Widget build(BuildContext context) => OnSea(
     child: DecoratedBox(
       decoration: BoxDecoration(
-        color: Shade.dark,
+        color: Shade.box,
         borderRadius: const BorderRadius.all(Radius.circular(18)),
         boxShadow: floats ? const [BoxShadow(color: Color(0x66000000), offset: Offset(0, 6), blurRadius: 16)] : null,
       ),
@@ -1809,7 +1846,7 @@ class Sign extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(color: gold ? Shade.gold : Shade.dark, borderRadius: const BorderRadius.all(Radius.circular(99))),
+    decoration: BoxDecoration(color: gold ? Shade.gold : Shade.box, borderRadius: const BorderRadius.all(Radius.circular(99))),
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 11),
       child: SizedBox(

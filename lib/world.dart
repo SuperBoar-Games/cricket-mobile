@@ -270,10 +270,10 @@ class _WorldMapState extends State<WorldMap> {
         key: _mark(context, Mode.glory, 0),
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Glory', style: big(32, color: Shade.dark)),
+          Text('Glory', style: big(32, color: Shade.ink)),
           // Beside the mountain the division has a line of its own.
           for (final (i, line) in (large ? glory : twoLines(glory)).split('\n').indexed)
-            Text(line, style: (i == 0 ? bold : const TextStyle()).copyWith(color: Shade.dark, height: 1.35)),
+            Text(line, style: (i == 0 ? bold : const TextStyle()).copyWith(color: Shade.ink, height: 1.35)),
         ],
       ),
     );
@@ -302,7 +302,7 @@ class _WorldMapState extends State<WorldMap> {
                       child: Text(
                         widget.title,
                         textAlign: TextAlign.center,
-                        style: big(25, color: Shade.dark, height: 1),
+                        style: big(25, color: Shade.ink, height: 1),
                       ),
                     ),
                   ),

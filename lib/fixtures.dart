@@ -67,6 +67,7 @@ class MatchRow extends StatelessWidget {
     this.of,
     this.inRound = false,
     this.timed = false,
+    this.staged = false,
     this.last = false,
     this.note,
     this.watch,
@@ -83,14 +84,17 @@ class MatchRow extends StatelessWidget {
 
   /// The name of its round or its time stand above the row already.
   final bool inRound, timed;
+
+  /// Which match of the playoffs it is stands over the teams.
+  final bool staged;
   final bool last;
 
   @override
   Widget build(BuildContext context) {
     final f = fixture, r = f.result, at = f.startsAt, asked = f.askedBy, live = r == null && f.startedAt != null;
-    final own = of == null && f.has(room.you.team), ink = own ? Shade.cream : Shade.dark, soft = own ? Shade.onSea : Shade.onSand;
+    final own = of == null && f.has(room.you.team), ink = own ? Shade.cream : Shade.ink, soft = own ? Shade.onSea : Shade.onSand;
     final about = [
-      if (!inRound) stageText(f),
+      if (!inRound && !staged) stageText(f),
       if (r != null)
         howOf(room.cup, r, team: of ?? (own ? room.you.team : r.winner))
       else if (!live && !timed && f.calendar == null)
@@ -108,6 +112,10 @@ class MatchRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 4,
           children: [
+            if (staged) ...[
+              Text(stageText(f), style: bold.copyWith(fontSize: 16, color: ink)),
+              if (about.isNotEmpty) Text(about[0].toUpperCase() + about.substring(1), style: sandText.copyWith(color: soft)),
+            ],
             for (final (i, k) in kitsOf(room.cup, f).indexed) _side(i, k, ink, soft, largeText(context)),
             if (f.calendar case final day?)
               Text(
@@ -122,7 +130,7 @@ class MatchRow extends StatelessWidget {
                 style: sandText.copyWith(color: soft),
               ),
             if (live) Sign('Being played now', gold: own),
-            for (final text in [if (about.isNotEmpty) about[0].toUpperCase() + about.substring(1), ?note])
+            for (final text in [if (!staged && about.isNotEmpty) about[0].toUpperCase() + about.substring(1), ?note])
               Text(text, style: sandText.copyWith(color: soft)),
           ],
         ),

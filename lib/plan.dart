@@ -64,7 +64,7 @@ class BowlingTab extends StatefulWidget {
 
 class _BowlingTabState extends State<BowlingTab> with AutomaticKeepAliveClientMixin {
   static const _names = ['Control', 'Threat'];
-  static final Columns _columns = [...columnsOf(_names), ('Overs', 58)];
+  static final Columns _columns = [...columnsOf(_names), ('Overs', 66)];
 
   late int _phase = widget.phase;
 
@@ -104,7 +104,7 @@ class _BowlingTabState extends State<BowlingTab> with AutomaticKeepAliveClientMi
         if (id != sheet.leaders['keeper'] && (widget.remaining == null || (widget.remaining![id] ?? 0) > 0))
           if (pool[id] case final p? when p.bowl != null) p,
     ];
-    const hint = Text('Empty overs: your captain decides', style: sandText);
+    final hint = Text('Empty overs: your captain decides', style: sandText);
     final reset = FilledButton(
       style: secondOnSand,
       onPressed: _plan.skip(widget.firstOver).take(widget.overs - widget.firstOver).every((b) => b == '')
@@ -139,7 +139,7 @@ class _BowlingTabState extends State<BowlingTab> with AutomaticKeepAliveClientMi
                 reset,
               ],
             ),
-          if (bowlers.isEmpty) const SandCard([Text('Pick your eleven first. Its bowlers show here.', style: sandText)]),
+          if (bowlers.isEmpty) SandCard([Text('Pick your eleven first. Its bowlers show here.', style: sandText)]),
           if (widget.autoPick != null || bowlers.isNotEmpty && (widget.saveDraft != null || previous?.any((id) => id.isNotEmpty) == true))
             Abreast([
               ?widget.autoPick,
@@ -164,7 +164,7 @@ class _BowlingTabState extends State<BowlingTab> with AutomaticKeepAliveClientMi
                 Padding(
                   padding: const EdgeInsets.fromLTRB(SandCard.margin, 4, SandCard.margin, 0),
                   child: DecoratedBox(
-                    decoration: const BoxDecoration(color: Shade.dark, borderRadius: BorderRadius.all(Radius.circular(9))),
+                    decoration: BoxDecoration(color: Shade.box, borderRadius: BorderRadius.all(Radius.circular(9))),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Row(
@@ -296,8 +296,8 @@ class _OversState extends State<_Overs> {
   static const _round = BorderRadius.all(Radius.circular(9));
 
   Widget _cell(BuildContext context, _Over state) => switch (state) {
-    _Over.own => const DecoratedBox(
-      decoration: BoxDecoration(color: Shade.dark, borderRadius: _round),
+    _Over.own => DecoratedBox(
+      decoration: BoxDecoration(color: Shade.box, borderRadius: _round),
       child: Center(
         child: CustomPaint(size: Size.square(24), painter: LeatherBall()),
       ),
@@ -309,11 +309,11 @@ class _OversState extends State<_Overs> {
         borderRadius: _round,
       ),
     ),
-    _Over.taken => const DecoratedBox(
+    _Over.taken => DecoratedBox(
       decoration: BoxDecoration(color: Shade.line, borderRadius: _round),
       child: Icon(Icons.person, size: 16, color: Shade.onSand),
     ),
-    _Over.closed => const Center(
+    _Over.closed => Center(
       child: SizedBox(width: 12, height: 2.5, child: ColoredBox(color: Shade.line)),
     ),
   };
@@ -379,22 +379,13 @@ class _TacticsTabState extends State<TacticsTab> with AutomaticKeepAliveClientMi
             for (final MapEntry(:key, value: (name, brings, _)) in bowling.entries)
               _Plan(key, name, brings, on: bowl[_phase] == key, pick: () => change(() => bowl[_phase] = key)),
             SandMore('What the plans mean', last: true, [
-              for (final (name, _, means) in bowling.values)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text.rich(
-                    TextSpan(
-                      text: '$name  ',
-                      style: bold,
-                      children: [TextSpan(text: means, style: sandText)],
-                    ),
-                  ),
-                ),
+              for (final MapEntry(:key, value: (name, _, means)) in bowling.entries)
+                Meaning(CustomPaint(size: const Size.square(38), painter: _Length(key, false)), name, means),
             ]),
           ]),
         if (widget.surge)
           SandPart('Power Surge', [
-            const Text('Two overs with only two fielders outside the circle, when you bat.', style: sandText),
+            Text('Two overs with only two fielders outside the circle, when you bat.', style: sandText),
             const SizedBox(height: 10),
             for (final (i, row) in _surges.indexed)
               Padding(
@@ -408,7 +399,7 @@ class _TacticsTabState extends State<TacticsTab> with AutomaticKeepAliveClientMi
           ]),
         if (playing == null)
           SandPart('If you win the toss', [
-            const Text('Who or what decides when you are not there.', style: sandText),
+            Text('Who or what decides when you are not there.', style: sandText),
             const SizedBox(height: 10),
             Segments(
               const ['Captain', 'Bat first', 'Bowl first'],
@@ -472,7 +463,7 @@ class _Scale extends StatelessWidget {
                 onTapUp: (d) => at(d.localPosition.dx),
                 onHorizontalDragUpdate: (d) => at(d.localPosition.dx),
                 child: DecoratedBox(
-                  decoration: const BoxDecoration(color: Shade.dark, borderRadius: BorderRadius.all(Radius.circular(14))),
+                  decoration: BoxDecoration(color: Shade.box, borderRadius: BorderRadius.all(Radius.circular(14))),
                   child: Padding(
                     padding: const EdgeInsets.all(6),
                     child: Row(
@@ -500,7 +491,7 @@ class _Scale extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(batting[level], style: big(22, color: Shade.dark)),
+              Text(batting[level], style: big(22, color: Shade.ink)),
               Text(battingBrings[level], style: sandText),
             ],
           ),
@@ -508,6 +499,35 @@ class _Scale extends StatelessWidget {
       ],
     );
   }
+}
+
+/// What something means, beside a picture of it. [cream] is for words on the sea or the night.
+class Meaning extends StatelessWidget {
+  const Meaning(this.mark, this.title, this.text, {super.key, this.cream = false});
+  final Widget mark;
+  final String title, text;
+  final bool cream;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 12,
+      children: [
+        ExcludeSemantics(child: mark),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: bold.copyWith(fontSize: 15, color: cream ? Shade.cream : Shade.ink)),
+              Text(text, style: (cream ? seaText : sandText).copyWith(height: 1.3)),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _Plan extends StatelessWidget {
@@ -555,7 +575,7 @@ class _Length extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final ink = on ? Shade.cream : Shade.dark, fill = Paint();
+    final ink = on ? Shade.pickInk : Shade.ink, fill = Paint();
     final line = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.2

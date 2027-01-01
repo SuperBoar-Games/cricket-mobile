@@ -97,7 +97,7 @@ class Rise<T> extends PopupRoute<T> with Held<T> {
             key: _box,
             constraints: BoxConstraints(maxWidth: 640, maxHeight: screen - top - 24),
             child: Material(
-              color: Shade.dark,
+              color: Shade.box,
               borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
               clipBehavior: Clip.antiAlias,
               child: OnSea(

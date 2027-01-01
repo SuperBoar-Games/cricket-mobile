@@ -234,7 +234,7 @@ class _MovableState extends State<Movable> {
           ],
         );
 
-  static const _grip = SizedBox(
+  static Widget get _grip => SizedBox(
     width: Movable.grip,
     height: 48,
     child: ExcludeSemantics(child: Icon(Icons.drag_handle, color: Shade.onSand)),

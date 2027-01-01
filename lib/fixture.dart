@@ -104,6 +104,7 @@ class FixturePage extends StatelessWidget {
               textAlign: TextAlign.center,
               style: sandText,
             ),
+          if (f.early(room.cup, room.you.team) case final words? when open) Text(words, textAlign: TextAlign.center, style: sandText),
           if (open) ..._time(context, p),
           if (open && room.you.organiser && f.startsAt != null && f.startsAt!.isBefore(DateTime.now())) ...[
             const SizedBox(height: 8),
@@ -235,7 +236,7 @@ class FixturePage extends StatelessWidget {
             padding: const EdgeInsets.only(top: 8),
             child: Notice('${pool[s['in']]?.name ?? ''} comes in for ${pool[s['out']]?.name ?? ''}. ${s['text']}', warn: true),
           ),
-        if (p.can('chooseStrip')) const Text('Choose the strip before you sign off your team.', style: sandText),
+        if (p.can('chooseStrip')) Text('Choose the strip before you sign off your team.', style: sandText),
         const SizedBox(height: 10),
         if (p.can('chooseStrip'))
           FilledButton(style: secondOnSand, onPressed: () => open<void>(context, _Strips(room, id)), child: const Text('Choose the strip')),
@@ -334,7 +335,7 @@ class _Strips extends StatelessWidget {
             SandCard([
               Center(child: SizedBox(width: 250, child: Field(p.ground))),
               const SizedBox(height: 10),
-              const Text('Each home match wears its strip, which then rests.', style: sandText),
+              Text('Each home match wears its strip, which then rests.', style: sandText),
             ]),
             for (final s in p.ground.strips)
               StripCard(

@@ -153,6 +153,11 @@ extension type const Cup(Json j) implements Object {
   int get through => j['season']?['qualify'] ?? 4;
   int? get champion => j['champion'];
 
+  /// Which season of the cup this is. An older server has no seasons, and then [seasons] is empty.
+  int get number => j['number'] ?? 1;
+  bool get lastSeason => j['lastSeason'] ?? true;
+  List<CupSeason> get seasons => _list(j['seasons'] ?? const []);
+
   /// Players that are not in the common pool.
   bool get ownPlayers => j['ownPlayers'] ?? false;
 
@@ -236,6 +241,8 @@ extension type const You(Json j) implements Object {
 extension type const Managed(Json j) implements Object {
   String? get handoverCode => j['handoverCode'];
   bool can(String action) => _can(j, action);
+  String? why(String action) => j['actions'] == null ? null : _why(j, action);
+  String? codeOf(String action) => j['actions']?[action]?['code'];
 }
 
 // ---------- Trades ----------
@@ -314,6 +321,20 @@ extension type const Fixture(Json j) implements Object {
   /// Whether the team has to be signed off before [label], what [playLabel] says, can be done.
   bool waitsForTeam(String? label, Preparation p) =>
       !p.signedOff && (label == 'Send invitation' || label == 'Play this match' && calendar != null && !calendar!.signed);
+
+  /// The manager whose yes is enough to play your match before its hour, if it can be.
+  String? earlyWith(Cup cup, int? team) {
+    final rival = cup.team(team == home ? away : home)?.manager;
+    if (!has(team) || rival == null || match != null || startedAt != null || result != null || invitedBy != null) return null;
+    if ((startsAt?.isBefore(DateTime.now()) ?? false) || (calendar?.locked ?? false) || cup.j['status'] == 'signing') return null;
+    return rival;
+  }
+
+  /// That your match need not wait for its hour: another manager only has to accept.
+  String? early(Cup cup, int? team) => switch (earlyWith(cup, team)) {
+    null => null,
+    final rival => 'No need to wait: invite $rival, and it starts as soon as they accept.',
+  };
 
   String? playLabel(Cup cup, int? team) {
     if ((calendar?.locked ?? false) || cup.j['status'] == 'signing') return null;
@@ -765,7 +786,32 @@ extension type const CupSummary(Json j) implements Object {
   bool get organising => j['organising'];
   Json? get team => j['team'];
   bool get yours => organising || team != null;
+
+  /// Which part of a season the cup is. An older server does not tell.
+  Json? get season => j['season'];
+  bool get group => season != null && !(season!['playoffs'] as bool);
+  String get letter => groupLetter(season!['group']);
+
+  /// A group of the tournament goes by that, and [part] says which season and which part of it it is.
+  String get title => season == null ? name : 'Tournament';
+  String? get part => season == null
+      ? (number > 1 ? 'Season $number' : null)
+      : 'Season ${season!['number']}, ${group ? 'stage ${season!['stage']}, group $letter' : 'playoffs'}';
+
+  /// Which season of the cup is on. An older server has no seasons.
+  int get number => j['number'] ?? 1;
 }
+
+/// One season of a cup, and who won it.
+extension type const CupSeason(Json j) implements Object {
+  int get id => j['id'];
+  int get number => j['number'];
+  String get status => j['status'];
+  Json? get champion => j['champion'];
+}
+
+/// A to Z, then AA, AB and so on, as the server names them.
+String groupLetter(int group) => '${group < 26 ? '' : groupLetter(group ~/ 26 - 1)}${String.fromCharCode(65 + group % 26)}';
 
 /// A match of yours in any cup, still to play or over.
 extension type const MyFixture(Json j) implements Object {
@@ -791,6 +837,10 @@ extension type const MyFixture(Json j) implements Object {
   /// Who has to come before it can start: you, them, or nobody any more.
   String? get waitingFor => j['waitingFor'];
   bool get over => j['result'] != null;
+
+  /// It is being played.
+  bool get live => match != null && !over;
+  String? get competition => j['cup']['competition'];
   String? get text => j['result']?['text'];
   String? get outcome => j['result']?['outcome'];
   bool get scorecard => j['result']?['scorecard'] ?? false;
