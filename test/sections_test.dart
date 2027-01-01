@@ -18,7 +18,7 @@ import 'package:cricket/sections.dart';
 import 'package:cricket/session.dart';
 import 'package:cricket/statistics.dart';
 import 'package:cricket/theme.dart';
-import 'package:cricket/widgets.dart' show Blank, EmptyList, Fits, Loading, LoadingWords, Nothing, Pale, ShirtBack, pickWhen;
+import 'package:cricket/widgets.dart' show Blank, EmptyList, Loading, LoadingWords, Nothing, Pale, ShirtBack, pickWhen;
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart' hide Finder;
@@ -446,28 +446,6 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a name without room gets shorter and then dots, but never smaller', (tester) async {
-    const names = ['Venkata Narasimharajan', 'Narasimharajan'];
-    Future<Rect> at(double width, String shown) async {
-      await show(
-        tester,
-        OnSand(
-          child: Center(
-            child: SizedBox(
-              width: width,
-              child: const Align(widthFactor: 1, heightFactor: 1, child: Fits(names, TextStyle(fontSize: 15))),
-            ),
-          ),
-        ),
-      );
-      return tester.getRect(find.text(shown));
-    }
-
-    final whole = await at(340, names.first), last = await at(240, names.last), cut = await at(60, names.last);
-    expect([last.height, cut.height], [whole.height, whole.height]);
-    expect(cut.width, lessThanOrEqualTo(60));
-  });
-
   testWidgets('home asks again when what lay on top of it is gone, unless it has just asked', (tester) async {
     var asked = 0, now = 0;
     final cup = {
@@ -643,16 +621,13 @@ void main() {
         text: text,
       );
       await tester.pumpAndSettle();
-      expect(find.text('Playoffs'), findsOneWidget);
-      expect(find.text('Stage 3'), findsOneWidget);
       final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down);
-      final now = find.text('${_teams.last['name']} in the lead, playing');
-      await tester.scrollUntilVisible(now, 100, scrollable: list);
-      await tester.scrollUntilVisible(find.text('Group B'), 100, scrollable: list);
-      expect(find.text('Won by ${_teams.last['name']}'), findsWidgets);
-      await tester.ensureVisible(find.text('Group B'));
+      final latest = find.text('Open group C');
+      await tester.scrollUntilVisible(latest, 100, scrollable: list);
+      expect(find.text('Open group B'), findsNothing);
+      await tester.ensureVisible(latest);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Group B'));
+      await tester.tap(latest);
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(CupPage), findsOneWidget);

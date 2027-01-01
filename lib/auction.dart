@@ -534,11 +534,14 @@ class _Highest extends StatelessWidget {
   final Lot lot;
   final Player player;
 
+  /// The longest sentence with which the server refuses a bid.
+  static const _longest = 'This bid would leave too little money for a team to complete its squad.';
+
   @override
   Widget build(BuildContext context) {
     final leader = room.cup.team(lot.leader), own = room.own;
     const wide = 74.0, high = wide * 310 / 272;
-    final large = largeText(context), scaler = MediaQuery.textScalerOf(context), figure = big(42, height: 1.08);
+    final scaler = MediaQuery.textScalerOf(context), figure = big(42, height: 1.08);
     final (what, whose) = leader == null
         ? ('Starting price', 'No bids yet')
         : leader.id == room.you.team
@@ -572,7 +575,10 @@ class _Highest extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(what, style: TextStyle(fontSize: 15, height: 1.2, color: Shade.ink)),
+              Text(
+                what,
+                style: TextStyle(fontSize: 15, height: 1.2, fontWeight: FontWeight.w500, color: Shade.ink),
+              ),
               SizedBox(
                 key: const ValueKey('highest'),
                 width: double.infinity,
@@ -584,24 +590,34 @@ class _Highest extends StatelessWidget {
                 ),
               ),
               // Below the price, so that a long name does not move it.
-              ConstrainedBox(
-                constraints: BoxConstraints(minHeight: scaler.scale(15) * 1.2 * (large ? 2 : 1)),
-                child: Text(
-                  whose,
-                  style: TextStyle(fontSize: 15, height: 1.2, color: Shade.ink, fontWeight: FontWeight.w600),
-                ),
-              ),
+              _AsHighAs(whose, ['Yours', for (final t in room.cup.teams) t.name], fontWeight: FontWeight.w600),
               if (own != null)
-                ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: scaler.scale(14) * 1.2 * (large ? 4 : 2)),
-                  child: Text(
-                    whyNoBid(room, lot) ?? 'You can bid up to ${mostText(own.mostToBid ?? own.left)}',
-                    style: sandText.copyWith(height: 1.2),
-                  ),
-                ),
+                _AsHighAs(whyNoBid(room, lot) ?? 'You can bid up to ${mostText(own.mostToBid ?? own.left)}', const [
+                  _longest,
+                ], fontSize: 14),
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// Words with the room of the longest of [others], so that nothing below them moves when they change.
+class _AsHighAs extends StatelessWidget {
+  const _AsHighAs(this.text, this.others, {this.fontSize = 15, this.fontWeight});
+  final String text;
+  final List<String> others;
+  final double fontSize;
+  final FontWeight? fontWeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(fontSize: fontSize, height: 1.2, color: Shade.ink, fontWeight: fontWeight);
+    return Stack(
+      children: [
+        for (final other in others) Visibility.maintain(visible: false, child: Text(other, style: style)),
+        Text(text, style: style),
       ],
     );
   }

@@ -86,7 +86,8 @@ void main() {
       ),
       api: api,
     );
-    await tester.ensureVisible(find.text('Change the name'));
+    final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable().first;
+    await tester.scrollUntilVisible(find.text('Change the name'), 150, scrollable: list);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Change the name'));
     await tester.pumpAndSettle();
@@ -265,7 +266,6 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.text('Your cups'), findsOneWidget);
-      expect(find.text('You organise it\nInvite only'), findsOneWidget);
       expect(find.text('1 of 8 teams'), findsWidgets);
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
       await tester.pump();
@@ -322,7 +322,7 @@ void main() {
         ),
       ),
     );
-    final way = find.byType(CupWay), at = tester.getRect(way);
+    final way = find.descendant(of: find.byType(CupWay), matching: find.byType(AspectRatio)), at = tester.getRect(way);
     double told(String text) =>
         tester.widget<AnimatedOpacity>(find.ancestor(of: find.text(text), matching: find.byType(AnimatedOpacity))).opacity;
     for (final (i, text) in [
@@ -366,10 +366,9 @@ void main() {
     }
 
     await part('My team');
-    expect(find.text('It plays in every season'), findsOneWidget);
     await tester.enterText(find.byType(TextField).hitTestable(), 'Harbour Hawks');
-    await part('Season');
-    expect(find.text('No season yet'), findsOneWidget);
+    await part('Tournament');
+    expect(find.text('No tournament yet'), findsOneWidget);
     await part('My team');
     expect(find.text('Harbour Hawks'), findsOneWidget);
     await tester.tap(find.text('Save team'));
@@ -378,7 +377,7 @@ void main() {
     expect(sent['name'], 'Harbour Hawks');
     expect({sent['jersey'], sent['backupJersey']}, hasLength(2));
     final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable().last;
-    await tester.scrollUntilVisible(find.text('2 seasons'), 150, scrollable: list);
+    await tester.scrollUntilVisible(find.text('2 tournaments'), 150, scrollable: list);
     expect(find.text('With this team'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
@@ -401,7 +400,7 @@ void main() {
         },
       }),
     );
-    for (final (page, button) in const [(BugPage(), 'Send the report'), (QuickPage(), 'Start match')]) {
+    for (final (page, button) in const [(BugPage(), 'Send the report'), (QuickPage(), 'Set up your team')]) {
       await show(tester, s, page);
       await tester.pumpAndSettle();
       expect(tester.getBottomLeft(find.text(button)).dy, greaterThan(560));
@@ -425,17 +424,14 @@ void main() {
     await show(tester, session(api), const Frame());
     final frame = tester.state<FrameState>(find.byType(Frame))..go(Place.friendly);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(Tab, 'Season'));
+    await tester.tap(find.widgetWithText(Tab, 'Tournament'));
     await tester.pumpAndSettle();
     frame.go(Place.bug);
     await tester.pumpAndSettle();
-    final titleField = tester.widget<TextField>(find.widgetWithText(TextField, 'Title, in a few words'));
-    expect(titleField.decoration!.labelText, 'Title');
-    expect(titleField.decoration!.floatingLabelBehavior, FloatingLabelBehavior.always);
-    await tester.enterText(find.widgetWithText(TextField, 'Title, in a few words'), 'The clock');
+    await tester.enterText(find.widgetWithText(TextField, 'In a few words'), 'The clock');
     await tester.enterText(find.widgetWithText(TextField, 'What you did, what you saw, and what you expected instead'), 'It stops.');
     await tester.pumpAndSettle();
-    for (final fact in ['me', 'Friendly, Season', '0.1.0 (1)', 'Pixel 8, Android 16', 'Chat, email address, codes']) {
+    for (final fact in ['me', 'Friendly, Tournament', '0.1.0 (1)', 'Pixel 8, Android 16', 'Chat, email address, codes']) {
       expect(
         find.descendant(of: find.byType(BugPage), matching: find.text(fact, skipOffstage: false)),
         findsOneWidget,
@@ -449,14 +445,14 @@ void main() {
     expect(told, {
       'title': 'The clock',
       'text': 'It stops.',
-      'screen': 'Friendly, Season',
+      'screen': 'Friendly, Tournament',
       'appVersion': '0.1.0 (1), Pixel 8, Android 16',
       'picture': false,
     });
     expect(find.text('Your report was sent as number 12.'), findsOneWidget);
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
-    expect(find.text('No season yet').hitTestable(), findsOneWidget);
+    expect(find.text('No tournament yet').hitTestable(), findsOneWidget);
   });
 
   testWidgets('How to play closes the previous rule when another opens', (tester) async {

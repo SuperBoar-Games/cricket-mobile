@@ -112,7 +112,13 @@ class NameBar extends StatelessWidget {
   final BoxDecoration? ground;
   final double height;
 
-  static const _round = BorderRadius.all(Radius.circular(10)), _marker = 2.0;
+  static const _round = BorderRadius.all(Radius.circular(10)), _marker = 2.0, _figure = (20.0, 1.1), _below = (13.0, 1.2);
+
+  /// How high it is with figures, which need more in large text.
+  static double highWithFigures(BuildContext context) {
+    final text = MediaQuery.textScalerOf(context);
+    return max(54, (text.scale(_figure.$1) * _figure.$2 + text.scale(_below.$1) * _below.$2).ceilToDouble() + 6);
+  }
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -154,10 +160,15 @@ class NameBar extends StatelessWidget {
                             builder: (context) => Text(
                               figures[i],
                               textScaler: scaler,
-                              style: big(20, height: 1.1, color: DefaultTextStyle.of(context).style.color),
+                              style: big(_figure.$1, height: _figure.$2, color: DefaultTextStyle.of(context).style.color),
                             ),
                           ),
-                          Text(name, softWrap: false, textScaler: scaler, style: const TextStyle(fontSize: 13, height: 1.2)),
+                          Text(
+                            name,
+                            softWrap: false,
+                            textScaler: scaler,
+                            style: TextStyle(fontSize: _below.$1, height: _below.$2),
+                          ),
                         ],
                       ),
                     },

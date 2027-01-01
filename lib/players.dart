@@ -860,7 +860,7 @@ class _PlayersPageState extends State<PlayersPage> with SingleTickerProviderStat
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              height: _bay,
+              height: _bay - 54 + NameBar.highWithFigures(context),
               child: CustomPaint(
                 painter: const FarShore(Offset(258, -26), 20),
                 child: Padding(
@@ -871,7 +871,7 @@ class _PlayersPageState extends State<PlayersPage> with SingleTickerProviderStat
                       const ['To come', 'Sold', 'Unsold'],
                       figures: [for (final l in _List.values) '${counts[l]}'],
                       controller: _tabs,
-                      height: 54,
+                      height: NameBar.highWithFigures(context),
                       ground: nameGround,
                     ),
                   ),
@@ -974,7 +974,7 @@ class _PlayersPageState extends State<PlayersPage> with SingleTickerProviderStat
   }
 }
 
-/// How high the strip of the [FarShore] is above the sand of the players.
+/// How high the strip of the [FarShore] is above the sand of the players, in letters of usual size.
 const _bay = 98.0;
 
 String mostText(int most) => most == 0 ? 'nothing' : shortMoney(most);

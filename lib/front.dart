@@ -355,6 +355,8 @@ class _Bar extends StatelessWidget {
         ],
       ),
     };
+    // A match in larger letters would leave a low phone no room for the map.
+    final tight = now.rank == 0 && !large && MediaQuery.sizeOf(context).height < 700;
     final bar = SafeArea(
       top: false,
       minimum: const EdgeInsets.only(bottom: 12),
@@ -363,21 +365,19 @@ class _Bar extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(maxWidth: 560),
           margin: const EdgeInsets.symmetric(horizontal: 12),
-          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+          padding: tight ? const EdgeInsets.fromLTRB(14, 8, 12, 8) : const EdgeInsets.fromLTRB(14, 12, 12, 12),
           decoration: card,
           child: below
               ? Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 10,
+                  spacing: tight ? 6 : 10,
                   children: [row, ?button],
                 )
               : row,
         ),
       ),
     );
-    // Two long names in larger letters would leave a low phone no room for the map.
-    final tight = now.rank == 0 && !large && MediaQuery.sizeOf(context).height < 700;
     return tight ? MediaQuery.withClampedTextScaling(maxScaleFactor: 1, child: bar) : bar;
   }
 }

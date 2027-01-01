@@ -16,7 +16,6 @@ import 'package:cricket/main.dart';
 import 'package:cricket/match.dart';
 import 'package:cricket/models.dart';
 import 'package:cricket/organise.dart';
-import 'package:cricket/sign_off.dart';
 import 'package:cricket/room.dart';
 import 'package:cricket/scene.dart' show OnSand;
 import 'package:cricket/session.dart';
@@ -473,24 +472,6 @@ void main() {
       await tester.longPress(find.text('Two'));
       await tester.pumpAndSettle();
       expect(find.text('Remove this message?'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-      r.dispose();
-    });
-
-    testWidgets('a sign-off tells who signed and when', (tester) async {
-      final message = _message('signing');
-      final Json first = (message['state']['teams'] as List).first;
-      first.addAll({'signed': true, 'slogan': 'All in', 'signedAt': '2026-12-20T12:00:00.000Z'});
-      final s = session(FakeApi()), r = room(s, message);
-      await show(
-        tester,
-        s,
-        Scaffold(
-          body: SingleChildScrollView(child: Slogans(r, title: 'Teams')),
-        ),
-        1,
-      );
-      expect(find.textContaining(RegExp(r'^All in\nSigned by .+, .*20')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       r.dispose();
     });

@@ -176,7 +176,10 @@ void main() {
 
   test('Android hands over the addresses that have a page here', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
-    expect([for (final m in RegExp('android:pathPrefix="(.+?)"').allMatches(manifest)) m[1]], ['/cups/', '/matches/', '/watch/']);
+    expect(
+      [for (final m in RegExp('android:pathPrefix="(.+?)"').allMatches(manifest)) m[1]],
+      ['/cups/', '/glory/cups/', '/matches/', '/watch/', '/join/'],
+    );
   });
 
   testWidgets('a link that is copied is the address on the website', (tester) async {

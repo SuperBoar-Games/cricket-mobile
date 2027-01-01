@@ -242,7 +242,7 @@ class Menu extends StatelessWidget {
   Widget _foot(BuildContext context) {
     final name = SessionScope.of(context).user?.name ?? '', here = frame.beside == AccountPage, ink = here ? Shade.dark : Tone.onNight;
     Widget button(IconData icon, String label, VoidCallback go, {bool here = false}) => IconButton(
-      constraints: const BoxConstraints.tightFor(width: 42, height: 48),
+      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
       style: IconButton.styleFrom(
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,

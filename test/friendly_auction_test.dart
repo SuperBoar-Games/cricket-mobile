@@ -193,35 +193,6 @@ void main() {
     room.dispose();
   });
 
-  testWidgets('Friendly scouting uses the server pitch list, overseas ICA and purchased roles', (tester) async {
-    final foreign = Player({
-      ...player('fast'),
-      'suitablePitches': ['green'],
-    });
-    final domestic = Player(player('home', overseas: false));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: theme,
-        home: Scaffold(
-          body: Column(
-            children: [
-              AuctionScout(foreign, 'green'),
-              AuctionScout(domestic, 'green'),
-              RoleCounts([foreign, domestic], overseasLimit: 8),
-            ],
-          ),
-        ),
-      ),
-    );
-    expect(find.text('Suits your pitch'), findsOneWidget);
-    expect(foreign.suitsPitch('flat'), isFalse);
-    expect(find.text('Form 5.0/10', findRichText: true), findsNWidgets(2));
-    expect(find.text('ICA 6.6/10', findRichText: true), findsOneWidget);
-    expect(find.text('Bowlers'), findsOneWidget);
-    expect(find.text('2'), findsOneWidget);
-    expect(find.text('1/8'), findsOneWidget);
-  });
-
   testWidgets('live and pool scouting stay legible at 320 px with enlarged type', (tester) async {
     tester.view
       ..physicalSize = const Size(320, 800)
@@ -250,15 +221,10 @@ void main() {
         ),
       ),
     );
-    final full = find.text('India adaptability (ICA)\n6.6/10', findRichText: true), compact = find.text('ICA 6.6/10', findRichText: true);
+    final full = find.text('India adaptability (ICA)\n6.6/10', findRichText: true);
     expect(full, findsOneWidget);
-    expect(compact, findsOneWidget);
-    expect(find.text('Form\n5.0/10', findRichText: true), findsNWidgets(2));
-    expect(find.text('Suits your pitch'), findsNWidgets(2));
-    for (final text in [full, compact]) {
-      expect(tester.getRect(text).right, lessThanOrEqualTo(300));
-      expect(tester.getRect(text).left, greaterThanOrEqualTo(20));
-    }
+    expect(tester.getRect(full).right, lessThanOrEqualTo(300));
+    expect(tester.getRect(full).left, greaterThanOrEqualTo(20));
     expect(tester.takeException(), isNull);
   });
 

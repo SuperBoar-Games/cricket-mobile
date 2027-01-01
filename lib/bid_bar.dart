@@ -145,7 +145,7 @@ class _AuctionBarState extends State<AuctionBar> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _Fading(said().title, title),
+                      _Fading(said().title, title, lines: 1),
                       // The title keeps its place whether one line follows or two.
                       SizedBox(
                         height: 2 * OneLine.highOf(context, told),

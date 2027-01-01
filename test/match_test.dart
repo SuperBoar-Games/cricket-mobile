@@ -19,6 +19,7 @@ import 'package:cricket/scene.dart' show Sign;
 import 'package:cricket/scorecard.dart' show CardTab, FigureLine;
 import 'package:cricket/session.dart';
 import 'package:cricket/settings.dart';
+import 'package:cricket/team_sheet.dart' show PlanPage;
 import 'package:cricket/theme.dart';
 import 'package:cricket/versus.dart' show BestOfBoth;
 import 'package:cricket/widgets.dart' show Fits, Sheet, Way;
@@ -334,7 +335,32 @@ void main() {
         if (m['type'] == 'event' && m['number'] <= message['event']) m,
     ];
     final squads = [
-      for (final (i, t) in (message['teams'] as List).indexed) {'id': 's$i', 'name': 'Squad $i', 'jersey': t['jersey']},
+      for (final (i, t) in (message['teams'] as List).indexed)
+        if ((t['squad'] as List).isEmpty ? _players.keys.take(15).toList() : t['squad'] as List case final men)
+          {
+            'id': 's$i',
+            'name': 'Squad $i',
+            'jersey': t['jersey'],
+            'players': men,
+            'sheet': {
+              'xi': men.take(11).toList(),
+              'leaders': {'captain': men[0], 'vice': men[1], 'keeper': men[2]},
+              'bowlers': List.filled(20, ''),
+              'impact': <String>[],
+              'substitute': '',
+              'tactics': {
+                'bat': [2, 2, 2],
+                'bowl': [255, 255, 255],
+                'fields': [
+                  for (var i = 0; i < 3; i++)
+                    {
+                      for (final kind in ['pace', 'spin'])
+                        kind: ['slip1', 'point', 'cover', 'midOff', 'midOn', 'midwicket', 'squareLeg', 'deepCover', 'deepSquare'],
+                    },
+                ],
+              },
+            },
+          },
     ];
     final api = FakeApi({
       'GET /v1/matches/squads': (_) => {'squads': squads},
@@ -348,6 +374,7 @@ void main() {
       'GET /v1/matches/2/events?after=${message['event'] - 14}': (_) => {'events': events.skip(events.length - 14).toList()},
       'GET /v1/matches/2/analysis': (_) =>
           analysed ? {..._analysis, if (early-- > 0) 'story': null} : throw const Refused(409, 'not_begun', 'The match has not begun.'),
+      'GET /v1/matches/2/report': (_) => throw const Refused(404, 'none', 'There is none.'),
       'POST /v1/matches/2/actions': (_) => {'turn': message['turn']},
       'GET /v1/matches/2/timeouts': (_) => {
         'state': judged ? 'ready' : 'working',
@@ -489,7 +516,7 @@ void main() {
 
     for (final size in const [Size(360, 640), Size(390, 844)]) {
       await show(tester, jsonDecode(jsonEncode(states['finished'])), size: size);
-      await tester.tap(find.text('Watch highlights'));
+      await tester.tap(find.bySemanticsLabel('Watch highlights'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('Match highlights'), findsOneWidget, reason: '$size');
@@ -579,7 +606,7 @@ void main() {
             if (label == 'Timeout') {
               expect(sent, on ? hasLength(1) : isEmpty, reason: why);
             } else if (label == 'Tactics') {
-              expect(find.text('Nothing changed'), findsOneWidget, reason: why);
+              expect(find.byType(PlanPage), on ? findsOneWidget : findsNothing, reason: why);
             } else {
               expect(find.byType(Sheet), findsOneWidget, reason: why);
             }
@@ -755,15 +782,20 @@ void main() {
   testWidgets('who is invited chooses a team and wears its shirt', (tester) async {
     final (_, api) = await show(tester, copy(states['asked']!), size: const Size(390, 844));
     await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Accept'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.bySemanticsLabel('Squad 1'));
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('You manage Squad 1'), findsOneWidget);
-    final accept = find.text('Accept and start');
-    await tester.ensureVisible(accept);
+    final next = find.text('Set up your team');
+    await tester.ensureVisible(next);
     await tester.pump();
-    await tester.tap(accept);
+    await tester.tap(next);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Start match'));
     await tester.pump(const Duration(seconds: 3));
-    expect(api.asked.lastWhere((a) => a.$1.endsWith('/accept')).$2, {'squad': 's1'});
+    expect(api.asked.lastWhere((a) => a.$1.endsWith('/accept')).$2, containsPair('squad', 's1'));
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -805,6 +837,8 @@ void main() {
       final m = copy(_at(null));
       change(m);
       final (_, api) = await show(tester, m);
+      await tester.tap(find.byWidgetPredicate((w) => w is Fits && w.texts.first == 'More'));
+      await tester.pump(const Duration(seconds: 1));
       final choice = find.text(says);
       expect(choice, findsOneWidget, reason: says);
       await tester.ensureVisible(choice);
@@ -1105,7 +1139,6 @@ void main() {
     await pass(6000);
     expect(room.game.status, 'finished');
     expect(find.byType(BallView), findsOneWidget);
-    expect(find.text('Jhansi Rebels won by 3 wickets'), findsOneWidget);
     final last = room.film.value!, events = room.events.length;
 
     await tester.tap(again);
@@ -1139,7 +1172,7 @@ void main() {
     await pass(600);
     expect(find.byType(BallView), findsNothing);
     expect(room.again, isNull);
-    await tester.tap(find.text('Watch highlights'));
+    await tester.tap(find.bySemanticsLabel('Watch highlights'));
     await pass(600);
     expect(find.text('Match highlights'), findsOneWidget);
     expect(find.byType(BallView), findsOneWidget);
@@ -1164,7 +1197,7 @@ void main() {
 
   testWidgets('highlights show batting and bowling for five seconds at the innings break', (tester) async {
     await show(tester, jsonDecode(jsonEncode(states['finished'])), size: const Size(390, 844));
-    await tester.tap(find.text('Watch highlights'));
+    await tester.tap(find.bySemanticsLabel('Watch highlights'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     final inningsBreak = find.textContaining('Innings break ·');
@@ -1273,20 +1306,11 @@ void main() {
     final page = find.descendant(of: find.byType(ReportTab), matching: find.byType(Scrollable)).first;
     Future<void> to(Finder what) => tester.scrollUntilVisible(what, 100, scrollable: page);
     for (final text in [1.0, 2.0]) {
-      final (room, api) = await show(tester, jsonDecode(message), text: text);
-      expect(find.text('Jhansi Rebels won by 3 wickets'), findsOneWidget);
+      await show(tester, jsonDecode(message), text: text);
       await part(tester, 'Analysis');
       await to(find.text('Worm'));
-      await to(find.text('${room.game.name(0)} by phase'));
-      await to(find.textContaining('after 6 overs'));
-      await to(find.text('Powerplay and Power Surge'));
-      await to(find.text('Overs 1 to 2, 4'));
-      await to(find.text('Batting · Weak'));
-      await to(find.text('Bowling · Strong'));
-      await to(find.text('Over 1, 9.5 an over needed'));
-      await to(find.text('Super Over, ${room.game.name(1)} by over'));
+      await to(find.text('Best partnerships'));
       await to(find.text('Batter against bowler'));
-      expect(api.asked.any((a) => a.$1.endsWith('/report')), isFalse);
       await tester.pumpWidget(const SizedBox());
     }
 

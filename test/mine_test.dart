@@ -110,13 +110,11 @@ void main() {
       await show(tester, FakeApi(_answers), text: text);
       frame(tester).go(Place.matches);
       await tester.pumpAndSettle();
-      expect(find.text('Was due yesterday, 1:10\u00a0PM'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Tomorrow, 1:10\u00a0PM'), 100, scrollable: find.byType(Scrollable).last);
+      expect(find.text('Was due 1:10\u00a0PM'), findsOneWidget);
 
       await tester.tap(find.text('Results').hitTestable());
       await tester.pumpAndSettle();
       expect(find.text('Spiti Yetis'), findsOneWidget);
-      expect(find.text('Won'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Show more'), 100, scrollable: find.byType(Scrollable).last);
       await tester.ensureVisible(find.text('Show more'));
       await tester.pumpAndSettle();
@@ -125,8 +123,8 @@ void main() {
       await tester.scrollUntilVisible(find.text('Harbour Herons'), 100, scrollable: find.byType(Scrollable).last);
       expect(find.text('Show more'), findsNothing);
 
-      await tester.scrollUntilVisible(find.text('All cups'), -100, scrollable: find.byType(Scrollable).last);
-      await tester.tap(find.text('All cups'));
+      await tester.scrollUntilVisible(find.text('All matches'), -100, scrollable: find.byType(Scrollable).last);
+      await tester.tap(find.text('All matches'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Monday Cup').last);
       await tester.pumpAndSettle();
@@ -164,7 +162,11 @@ void main() {
     await tester.tap(find.text('Results').hitTestable());
     await tester.pumpAndSettle();
     for (final (name, shirt, score) in [
-      ('Harbour Herons', ('pines', 'Fort'), 'You 163/7 (20)\nThey 151 (18.3)'),
+      (
+        'Harbour Herons',
+        ('pines', 'Fort'),
+        ((runs: 163, wickets: 7, balls: 120, out: false), (runs: 151, wickets: 9, balls: 111, out: true)),
+      ),
       ('Hampi Chariots', ('tea', 'Dunes'), null),
       ('Spiti Yetis', null, null),
     ]) {

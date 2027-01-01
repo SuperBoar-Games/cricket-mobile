@@ -95,7 +95,7 @@ class ResultScene extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 side(sides[0].$1, sides[0].$2, false),
-                if (highlights != null) _Sun(highlights!),
+                if (highlights != null) Flexible(child: _Sun(highlights!)),
                 side(sides[1].$1, sides[1].$2, true),
               ],
             ),

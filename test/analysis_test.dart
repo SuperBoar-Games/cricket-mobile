@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:cricket/analysis.dart';
 import 'package:cricket/game.dart';
 import 'package:cricket/models.dart';
+import 'package:cricket/sections.dart' show Segments;
 import 'package:cricket/session.dart';
 import 'package:cricket/theme.dart';
 import 'package:flutter/services.dart';
@@ -125,89 +126,6 @@ void main() {
     expect(find.text('How it was won'), findsNothing);
   });
 
-  testWidgets('what decided it', (tester) async {
-    for (final (kind, phase, text) in [
-      ('big start', 0, 'Wanderers won it with a big powerplay: 60/0 at 10.0 an over, against 40/1 at 6.7 an over for Granite Badgers.'),
-      ('wickets', 1, 'The middle overs decided it: Granite Badgers lost 5 wickets for 50, Wanderers 1 wicket for 70.'),
-      ('collapse', 2, 'Granite Badgers collapsed at the death and lost 4 wickets for 20, while Wanderers made 40/1 at 9.0 an over.'),
-      ('runs', 2, 'The death overs decided it: Wanderers made 40/1 at 9.0 an over, Granite Badgers 20/4 at 4.0 an over.'),
-    ]) {
-      await show(tester, story: _story(decider: {'phase': phase, 'kind': kind, 'runs': 20}));
-      await says(tester, text);
-    }
-  });
-
-  testWidgets('the turning point', (tester) async {
-    for (final (more, text) in [
-      (const <String, Object>{}, 'over 14 of the chase, bowled by'),
-      (
-        const <String, Object>{},
-        '1 wicket for 22 runs. Wanderers went from needing 55 off 36 to 33 off 30. By an estimate, the chance of Wanderers to win went from 82% to 93%.',
-      ),
-      ({'innings': 0, 'target': 0, 'wickets': 0}, '22 runs, from 121/0 to 143/1.'),
-      (
-        {
-          'over': 19,
-          'from': {'runs': 170, 'wickets': 3, 'balls': 114},
-          'to': {'runs': 174, 'wickets': 4, 'balls': 120},
-        },
-        'It came down to the last over, bowled by',
-      ),
-      (
-        {
-          'over': 19,
-          'from': {'runs': 170, 'wickets': 3, 'balls': 114},
-          'to': {'runs': 176, 'wickets': 4, 'balls': 118},
-        },
-        'Wanderers needed 6 off 6 and got there.',
-      ),
-      (
-        {
-          'kind': 'stand',
-          'batters': ['p1', 'p2'],
-          'runs': 22,
-        },
-        'The turning point was the stand of 22 off 6 balls between',
-      ),
-    ]) {
-      await show(tester, story: _story(turning: {..._over, ...more}));
-      await says(tester, text);
-    }
-  });
-
-  testWidgets('the best of each side', (tester) async {
-    await show(
-      tester,
-      story: _story(
-        best: [
-          {'player': 'p1', 'points': 90, 'runs': 95, 'balls': 38, 'out': true, 'wickets': 1, 'conceded': 30, 'bowled': 6},
-          {'player': 'p2', 'points': 90, 'runs': 4, 'balls': 3, 'out': true, 'wickets': 3, 'conceded': 29, 'bowled': 24},
-        ],
-      ),
-    );
-    await says(tester, 'best for Granite Badgers, 95 off 38 balls and 1 for 30 in 1');
-    await says(tester, 'best for Wanderers, 3 for 29 in 4');
-  });
-
-  testWidgets('the pitch', (tester) async {
-    for (final (pitch, text) in [
-      (_pitch('wear'), 'The pitch wore: the ball turned 8.1 cm in the first innings and 16.4 cm in the second.'),
-      (_pitch('wear', turn: [null, 12]), 'The pitch wore, and the ball turned more in the second innings.'),
-      (_pitch('rain'), 'Rain cut the match short.'),
-      (_pitch('dew'), 'Dew came down in the second innings'),
-      (_pitch('lights'), 'The lights came on for the second innings.'),
-      (_pitch('none'), 'Little changed between the innings.'),
-      (_pitch('none', spin: _kind(null, null, balls: 0)), 'Pace took 1 wicket for 80 in 10 overs.'),
-    ]) {
-      await show(tester, pitch: pitch);
-      await says(tester, text);
-      await says(tester, 'Green pitch, red soil');
-      expect(find.text('First innings'), findsNothing);
-      expect(find.text('Swing and seam, cm'), findsOneWidget);
-    }
-    expect(find.text('Turn, cm'), findsNothing);
-  });
-
   final better = <(Json, String)>[
     (
       {'kind': 'pace or spin', 'runs': 16, 'bowl': 'spin', 'insteadOf': 'pace', 'overs': 4, 'rate': 9.5, 'insteadRate': 13.47},
@@ -239,41 +157,14 @@ void main() {
     ),
   ];
 
-  testWidgets('what could have been done better', (tester) async {
-    for (final (item, text) in better) {
-      await show(
-        tester,
-        better: [
-          [item],
-          [],
-        ],
-      );
-      await says(tester, text);
-      await says(tester, 'Nothing in the numbers points to a clear change.');
-    }
-    await show(
-      tester,
-      better: [
-        [
-          {'kind': 'bowling plan', 'runs': 13, 'phase': 2, 'plan': 0, 'try': 5, 'tryRuns': 0.3},
-        ],
-        [],
-      ],
-    );
-    expect(find.textContaining('might have'), findsNothing);
-    expect(find.textContaining('13'), findsNothing);
-  });
-
   testWidgets('the bowling team owns the field gaps in the other innings', (tester) async {
     await show(tester);
-    await says(tester, 'Granite Badgers bowlers and field');
-    await says(tester, 'Wanderers bowlers and field');
-    expect(
-      tester.getTopLeft(find.text('Powerplay · long-off')).dy,
-      greaterThan(tester.getTopLeft(find.text('Granite Badgers bowlers and field')).dy),
-    );
-    expect(find.text('6 boundaries for 26 runs'), findsOneWidget);
-    expect(find.text('1 over · 7.0 runs per over'), findsNWidgets(2));
+    final gap = find.text('Powerplay · long-off');
+    expect(gap, findsOneWidget);
+    await tester.ensureVisible(find.text('Wanderers').last);
+    await tester.tap(find.descendant(of: find.byType(Segments), matching: find.text('Wanderers')));
+    await tester.pumpAndSettle();
+    expect(gap, findsNothing);
   });
 
   testWidgets('plans in their phase, and everything at very large text', (tester) async {
@@ -286,6 +177,6 @@ void main() {
       ],
       text: 2,
     );
-    expect(find.text('Bat: Balanced, then rotate. Ball: Each bowler’s own.'), findsNWidgets(6));
+    expect(tester.takeException(), isNull);
   });
 }

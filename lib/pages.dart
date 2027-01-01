@@ -428,11 +428,11 @@ class _Standings extends StatelessWidget {
     Widget row(int i, Json s) {
       final Json? team = teams[s['team']];
       if (team == null) return const SizedBox();
-      final own = team['you'] == true, rate = (s['netRunRate'] as num).toDouble();
+      final own = team['you'] == true, rate = (s['netRunRate'] as num?)?.toDouble();
       return FigureRow(
         team['name'],
         _columns,
-        ['${s['played']}', '${s['points']}'],
+        ['${s['played'] ?? 0}', '${s['points'] ?? 0}'],
         main: 1,
         own: own,
         onTap: () => open<void>(context, CupPage(CupLink(group['id']), part: Part.squads)),
@@ -441,11 +441,12 @@ class _Standings extends StatelessWidget {
           team['manager'] ?? 'No manager',
           if (team['through'] == true) 'through',
           if (team['removed'] == true) 'removed',
-          'NRR ${rate > 0
-              ? '+'
-              : rate < 0
-              ? '−'
-              : ''}${rate.abs().toStringAsFixed(2)}',
+          if (rate != null)
+            'NRR ${rate > 0
+                ? '+'
+                : rate < 0
+                ? '−'
+                : ''}${rate.abs().toStringAsFixed(2)}',
         ].join(', '),
         lines: 2,
       );

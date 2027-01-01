@@ -4,6 +4,9 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- With large letters or on a small phone nothing runs over an edge any more: the tabs with figures in the auction, the top of a match report, a long player's name in the auction's bar and Home during a match.
+- The auction stands still when the lead goes to a team with a long name or a bid is refused.
+- The three small buttons at the foot of the menu are wider, so a thumb hits them.
 - From the second season of a cup on, your team with "I am ready" comes first.
 - As soon as a team has reached the final or the second qualifier, it stands there with its shirt.
 - The bar of the auction always shows your squad: keepers, bowlers, players and overseas, as 1/5. What the player on the block would fill is marked.
