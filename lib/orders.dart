@@ -603,8 +603,10 @@ class _Left extends StatelessWidget {
     listenable: room,
     builder: (_, _) => room.game.stop == null
         ? const SizedBox()
-        : Row(
+        : Wrap(
             spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Countdown(link: room.link, end: room.game.endsAt, size: 48),
               Text(_stop(room.game), style: big(18, color: Shade.cream)),

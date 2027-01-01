@@ -1,4 +1,5 @@
 import 'package:cricket/auction.dart';
+import 'package:cricket/bid_bar.dart';
 import 'package:cricket/friendly_shortlist.dart';
 import 'package:cricket/models.dart';
 import 'package:cricket/players.dart';
@@ -13,7 +14,54 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fixtures.dart';
 
+class _Connection extends DeadLink {
+  bool _offline = false;
+
+  @override
+  bool get offline => _offline;
+
+  void offlineForTest(bool value) {
+    _offline = value;
+    notifyListeners();
+  }
+}
+
 void main() {
+  testWidgets('reconnecting disables nomination while preserving the selected players', (tester) async {
+    final link = _Connection(), signed = session(FakeApi());
+    final room = Room(signed.api, link, 1, me: 1)
+      ..receive(
+        cupMessage(
+          auction: lot(phase: 'nominating', player: null, round: 1),
+          me: you(can: ['nominate']),
+        ),
+      );
+    room.nominees.value = (1, {'p2'});
+    await tester.pumpWidget(
+      SessionScope(
+        session: signed,
+        child: MaterialApp(
+          theme: theme,
+          home: Scaffold(body: AuctionBar(room)),
+        ),
+      ),
+    );
+    FilledButton button(String name) => tester.widget(find.widgetWithText(FilledButton, name));
+    expect(button('Nominate').onPressed, isNotNull);
+    link.offlineForTest(true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(button('Reconnecting').onPressed, isNull);
+    expect(room.chosen(room.cup.auction!), {'p2'});
+    link.offlineForTest(false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(button('Nominate').onPressed, isNotNull);
+    await tester.pumpWidget(const SizedBox());
+    room.dispose();
+    link.dispose();
+  });
+
   testWidgets('ratings are visible below bidding and purchases can be filtered without leaving the auction', (tester) async {
     tester.view
       ..physicalSize = const Size(320, 3800)

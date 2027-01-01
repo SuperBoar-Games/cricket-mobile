@@ -496,7 +496,8 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
       about: 'Against ${widget.rival}',
       clock: widget.clock,
       parts: {
-        'Eleven': _eleven(context, sheet),
+        // Read the scaffold's footer inset here, not above PlanPage's sign-off bar.
+        'Eleven': Builder(builder: (context) => _eleven(context, sheet)),
         'Bowling': BowlingTab(
           sheet,
           _change,
