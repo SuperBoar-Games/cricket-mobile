@@ -211,12 +211,22 @@ class PlannedRow extends StatelessWidget {
 
 /// A page to plan on, before the match and in its breaks: the parts of the plan under their names, and what to do with it.
 class PlanPage extends StatelessWidget {
-  const PlanPage({super.key, required this.title, this.about, this.clock, this.initialTab = 0, required this.parts, required this.buttons});
+  const PlanPage({
+    super.key,
+    required this.title,
+    this.about,
+    this.clock,
+    this.footerHint,
+    this.initialTab = 0,
+    required this.parts,
+    required this.buttons,
+  });
   final String title;
   final String? about;
 
   /// The time left, where there is a limit.
   final Widget? clock;
+  final String? footerHint;
   final Map<String, Widget> parts;
   final int initialTab;
   final List<Widget> buttons;
@@ -232,7 +242,15 @@ class PlanPage extends StatelessWidget {
       bar: Night(
         floats: true,
         padding: const EdgeInsets.all(12),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [Abreast(buttons)]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 6,
+          children: [
+            if (footerHint case final hint?) Text(hint, style: seaText.copyWith(color: Tone.onNight)),
+            Abreast(buttons),
+          ],
+        ),
       ),
       body: OpenSky(
         child: Column(
@@ -490,13 +508,16 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
         body: Beach(child: _error == null ? const Loading('Loading your team', [Pale.list], scene: 72) : Blank(_error!, retry: _begin)),
       );
     }
+    final missing = Sheet11.most - sheet.xi.length;
     return PlanPage(
       initialTab: widget.initialTab,
+      footerHint: widget.keep != null && missing > 0 ? 'Pick ${count(missing, 'more player')} in Eleven to sign off.' : null,
       title: 'Your team',
       about: 'Against ${widget.rival}',
       clock: widget.clock,
       parts: {
-        'Eleven': _eleven(context, sheet),
+        // Read the scaffold's footer inset here, not above PlanPage's sign-off bar.
+        'Eleven': Builder(builder: (context) => _eleven(context, sheet)),
         'Bowling': BowlingTab(
           sheet,
           _change,
@@ -526,7 +547,7 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
             }),
             child: Text(widget.again, textAlign: TextAlign.center),
           ),
-        Go(widget.keep == null ? 'Save team' : 'Sign off team', widget.keep != null && sheet.xi.length < Sheet11.most ? null : _save),
+        Go(widget.keep == null ? 'Save team' : 'Sign off team', widget.keep != null && missing > 0 ? null : _save),
       ],
     );
   }

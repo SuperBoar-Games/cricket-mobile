@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- Keep Glory navigation in its own mode and clarify season entry, training and market bids.
+
 ## 0.0.20 (2026-12-31)
 
 - Show keeper and bowler run-outs in 3D, including throws to either end and kicks at the striker's wicket.

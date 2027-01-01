@@ -256,7 +256,10 @@ class _Season extends StatelessWidget {
       'Season ${c.franchise!.season}',
       [
         '${count(verse.world.divisionMatches, 'match', 'matches')} at home and away. Your squad carries over.',
-        if (!may && c.why('enterSeason').isNotEmpty) c.why('enterSeason'),
+        if (may)
+          'Join the queue for your division. While waiting, you can fill the remaining places with computer teams.'
+        else if (c.why('enterSeason').isNotEmpty)
+          c.why('enterSeason'),
       ].join('\n'),
       buttons: [
         Go(
@@ -282,19 +285,27 @@ class _Waiting extends StatelessWidget {
     final c = verse.career, w = verse.world, f = c.franchise!;
     return _Step(
       'Waiting for the draw',
-      'Since ${whenMid(context, c.since!)}',
+      [
+        'Since ${whenMid(context, c.since!)}',
+        if (!c.can('enterSeason') && c.why('enterSeason').isNotEmpty) c.why('enterSeason'),
+      ].join('\n'),
       aside: '${c.waiting} of ${w.groupSize} managers',
       buttons: [
-        Go('Start with computer teams', () async {
-          final now = await verse.act('POST', 'season', {
-            'keep': [
-              for (final p in f.squad)
-                if (p.kept) p.id,
-            ],
-            'fill': true,
-          });
-          if (now.glory case final t?) verse.open(t.cup);
-        }),
+        Go(
+          'Start with computer teams',
+          !c.can('enterSeason')
+              ? null
+              : () async {
+                  final now = await verse.act('POST', 'season', {
+                    'keep': [
+                      for (final p in f.squad)
+                        if (p.kept) p.id,
+                    ],
+                    'fill': true,
+                  });
+                  if (now.glory case final t?) verse.open(t.cup);
+                },
+        ),
         Abreast([
           if (f.squad.isNotEmpty)
             Give(
@@ -304,7 +315,7 @@ class _Waiting extends StatelessWidget {
                 child: const Text('View squad'),
               ),
             ),
-          Go('Stop waiting', () => verse.act('DELETE', 'season'), primary: false),
+          if (c.can('leaveSeason')) Go('Stop waiting', () => verse.act('DELETE', 'season'), primary: false),
         ]),
       ],
     );
@@ -326,7 +337,7 @@ class _Champions extends StatelessWidget {
       buttons: [
         if (in_) ...[
           Go('Draw now', c.champions < w.championsLeast ? null : () => verse.act('POST', 'champions', {'now': true})),
-          Go('Take the registration back', () => verse.act('DELETE', 'champions'), primary: false),
+          if (c.can('leaveChampions')) Go('Take the registration back', () => verse.act('DELETE', 'champions'), primary: false),
         ] else
           Go('Register', () => verse.act('POST', 'champions', {'now': false})),
       ],
@@ -350,11 +361,11 @@ class _PortalState extends State<_Portal> {
   Widget build(BuildContext context) {
     final seasons = [...widget.career.tournaments.where((t) => t.glory)];
     final t = seasons.where((t) => t.cup == (_chosen ?? widget.career.glory?.cup)).firstOrNull ?? seasons.first;
-    SandRow way(String title, String about, Part part, {bool last = false}) => SandRow(
+    SandRow way(String title, String about, Part part, {bool last = false, bool ownSquad = false}) => SandRow(
       title,
       about: about,
       last: last,
-      onTap: () => open<void>(context, CupPage(CupLink(t.cup), part: part)).ignore(),
+      onTap: () => open<void>(context, CupPage(CupLink(t.cup), part: part, ownSquad: ownSquad)).ignore(),
     );
     return SandPart('Manager portal', [
       const SizedBox(height: 4),
@@ -367,7 +378,7 @@ class _PortalState extends State<_Portal> {
         ),
       ],
       const SizedBox(height: 4),
-      way('Squad and home ground', 'Player profiles, fitness, ground records and finals', Part.squads),
+      way('Squad and home ground', 'Player profiles, fitness, ground records and finals', Part.squads, ownSquad: true),
       way('Match centre', 'Fixtures, sign-off, training and scorecards', Part.matches),
       way('Standings and progression', t.name, Part.table, last: true),
     ]);

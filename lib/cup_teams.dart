@@ -41,14 +41,24 @@ void showSquad(BuildContext context, Room room, int team, {bool flies = false}) 
         ),
       );
     }
-    return ScenePage(
-      title: shown.name,
-      about: room.cup.name,
-      bar: room.cup.auction == null ? null : AuctionBar(room),
-      body: WithGrades(room, (context, grades) => _TeamPage(room, shown, grades, flies: flies)),
-    );
+    return SquadDetails(room, shown, flies: flies);
   }),
 ).ignore();
+
+class SquadDetails extends StatelessWidget {
+  const SquadDetails(this.room, this.team, {super.key, this.flies = false});
+  final Room room;
+  final Team team;
+  final bool flies;
+
+  @override
+  Widget build(BuildContext context) => ScenePage(
+    title: team.name,
+    about: room.cup.name,
+    bar: room.cup.auction == null ? null : AuctionBar(room),
+    body: WithGrades(room, (context, grades) => _TeamPage(room, team, grades, flies: flies)),
+  );
+}
 
 /// The players of [team] that are known, with what each cost.
 List<(Player, int)> boughtBy(BuildContext context, Team team) {

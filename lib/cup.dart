@@ -75,12 +75,13 @@ enum Part {
 }
 
 class CupPage extends StatefulWidget {
-  const CupPage(this.link, {super.key, this.room, this.part});
+  const CupPage(this.link, {super.key, this.room, this.part, this.ownSquad = false});
   final CupLink link;
 
   /// The cup as the page before follows it already, so that it is there at once. That page disposes it.
   final Room? room;
   final Part? part;
+  final bool ownSquad;
 
   @override
   State<CupPage> createState() => _CupPageState();
@@ -258,6 +259,9 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
       );
     }
     _learn();
+    if (widget.ownSquad) {
+      if (room.own case final team?) return SquadDetails(room, team);
+    }
     final cup = room.cup, you = room.you;
     final tabs = _sections(), parts = _parts;
     final body = TabBarView(

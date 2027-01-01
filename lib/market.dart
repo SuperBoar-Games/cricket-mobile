@@ -42,6 +42,7 @@ class Market extends StatelessWidget {
             lot.leading || free < lot.next ? null : () => verse.act('POST', 'market/bid', {'player': p.id, 'price': lot.next}),
             primary: false,
           ),
+          if (!lot.leading && free < lot.next) const Text('Not enough available to bid.', style: sandText),
           const SizedBox(height: 10),
         ],
     ]);
@@ -56,10 +57,7 @@ class GlorySquadPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final f = career.franchise!, squad = [...f.squad]..sort((a, b) => b.price - a.price), across = largeText(context) ? 1 : 2;
-    final playing = [
-      for (final (title, t) in [('Squad of this season', career.glory), ('Squad of the campaign', career.immortal)])
-        if (t != null) (title, t.cup),
-    ];
+    final season = career.glory;
     return ScenePage(
       title: 'Glory squad',
       about: count(squad.length, 'player'),
@@ -69,15 +67,18 @@ class GlorySquadPage extends StatelessWidget {
           Text(
             [
               if (career.why('enterSeason') case final why when why.isNotEmpty) why,
-              'Players train on the page of a match, where you pick the team.',
+              if (season != null)
+                'Open a fixture and go to team selection to train your players.'
+              else
+                'Join Glory to get fixtures. Once your season starts, you can train from team selection.',
             ].join(' '),
             style: sandText.copyWith(fontSize: 15),
           ),
-          for (final (title, cup) in playing)
+          if (season != null)
             SandRow(
-              title,
-              last: cup == playing.last.$2,
-              onTap: () => open<void>(context, CupPage(CupLink(cup), part: Part.squads)).ignore(),
+              'Squad of this season',
+              last: true,
+              onTap: () => open<void>(context, CupPage(CupLink(season.cup), ownSquad: true)).ignore(),
             ),
         ]),
         if (squad.isEmpty) const Nothing('No players yet', 'Players bought in Glory stay with your franchise when the season ends.'),
