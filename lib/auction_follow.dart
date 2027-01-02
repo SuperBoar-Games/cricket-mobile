@@ -108,7 +108,7 @@ class _FollowedAuctionsState extends State<FollowedAuctions> {
         ),
         if (current != null)
           Material(
-            color: Shade.dark,
+            color: Shade.box,
             child: SafeArea(
               top: false,
               child: MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: _bar(current.$1, current.$2, shown)),
@@ -130,7 +130,7 @@ class _FollowedAuctionsState extends State<FollowedAuctions> {
   Widget _bar(CupLink link, Room room, List<(CupLink, Room)> shown) {
     final lot = room.cup.auction!;
     final narrow = MediaQuery.sizeOf(context).width < (shown.length > 1 ? 460 : 350) || MediaQuery.textScalerOf(context).scale(14) > 17;
-    Widget line(String text, TextStyle style) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    Widget line(String text, TextStyle style) => Whole(text, lines: 1, style: style);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
       child: Row(

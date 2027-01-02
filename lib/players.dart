@@ -126,12 +126,7 @@ class Ratings extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: small.copyWith(color: soft, height: 1.2),
-                        ),
+                        child: Whole(label, lines: 1, style: small.copyWith(color: soft, height: 1.2)),
                       ),
                       Text('${value.round()}', style: big(19, color: colours.onSurface)),
                     ],
@@ -172,8 +167,11 @@ class AverageMark extends CustomPainter {
 
 /// How something went from one time to the next: a column for each with its figure on top, the latest at the right.
 class Course extends StatelessWidget {
-  const Course(this.about, this.times, {super.key, required this.full});
+  const Course(this.about, this.times, {super.key, required this.full, this.latest = true});
   final String about;
+
+  /// Whether the last column is the newest of all.
+  final bool latest;
   final List<({num value, String text, Widget? foot})> times;
 
   /// The least that fills the height.
@@ -185,7 +183,7 @@ class Course extends StatelessWidget {
   Widget build(BuildContext context) {
     final colours = Theme.of(context).colorScheme, most = times.fold(full, (n, t) => max(n, t.value));
     return Semantics(
-      label: '$about, the latest last: ${times.map((t) => t.text).join(', ')}',
+      label: '$about, ${latest ? 'the latest' : 'the newest of them'} last: ${times.map((t) => t.text).join(', ')}',
       excludeSemantics: true,
       child: Column(
         spacing: 4,
@@ -222,7 +220,7 @@ class Course extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(child: Text(about)),
-                const Text('Latest'),
+                if (latest) const Text('Latest'),
               ],
             ),
           ),
@@ -542,6 +540,7 @@ class PlayerRow extends StatelessWidget {
     this.about,
     this.lines = 1,
     this.more,
+    this.strip,
     this.after = const [],
     this.onTap,
     this.last = false,
@@ -555,6 +554,7 @@ class PlayerRow extends StatelessWidget {
     this.lines = 1,
     this.tags = const [],
     this.more,
+    this.strip,
     this.after = const [],
     this.onTap,
   }) : columns = priced,
@@ -582,13 +582,16 @@ class PlayerRow extends StatelessWidget {
 
   /// Under the row.
   final Widget? more;
+
+  /// Below the whole row.
+  final Widget? strip;
   final List<Widget> after;
 
   /// Without it the player opens.
   final VoidCallback? onTap;
   final bool last;
 
-  static const _overseas = Icon(Icons.flight, size: 15, color: Shade.onSand, semanticLabel: 'Overseas');
+  static Widget get _overseas => Icon(Icons.flight, size: 15, color: Shade.onSand, semanticLabel: 'Overseas');
 
   @override
   Widget build(BuildContext context) => FigureRow(
@@ -608,16 +611,73 @@ class PlayerRow extends StatelessWidget {
     ].join(', '),
     lines: lines,
     more: more,
+    strip: strip,
     after: after,
     last: last,
     onTap: onTap ?? () => showPlayer(context, player),
   );
 }
 
+/// Every rating of a player, each under its name.
+class AllRatings extends StatelessWidget {
+  const AllRatings(this.player, {super.key});
+  final Player player;
+
+  static const _names = {
+    'Form': 'Form',
+    'Timing': 'Timing',
+    'Power': 'Power',
+    'v pace': 'v pace',
+    'v spin': 'v spin',
+    'Rotation': 'Rotation',
+    'Defence': 'Defence',
+    'Threat': 'Threat',
+    'Control': 'Control',
+    'Variety': 'Variations',
+    'Keeping': 'Keeping',
+    'Catching': 'Catching',
+    'Ground': 'Ground',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final ica = !player.overseas ? null : player.details['conditions']?['indianConditionsAdaptability'];
+    final cells = [
+      for (final MapEntry(key: name, value: said) in _names.entries)
+        if (measured(name, player) case final text when text.isNotEmpty) (said, text, said),
+      if (ica is num && ica > 0) ('ICA', ica.toStringAsFixed(1), 'Indian Conditions Adaptability out of 10'),
+    ];
+    return Grid(
+      columns: largeText(context) ? 3 : 5,
+      gap: 6,
+      children: [
+        for (final (name, text, said) in cells)
+          Semantics(
+            label: '$said $text',
+            excludeSemantics: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(name, style: sandText.copyWith(fontSize: 12.5, height: 1.25)),
+                ),
+                Text(text, style: figures.copyWith(fontSize: 15, height: 1.3, color: Shade.ink)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// Scouting information applies to the manager's chosen home pitch.
 class AuctionScout extends StatelessWidget {
-  const AuctionScout(this.player, this.pitch, {super.key, this.featured = false});
+  const AuctionScout(this.player, this.pitch, {super.key, this.by = 'Price', this.featured = false});
   final Player player;
+
+  /// What the list is sorted by, which is then one of the figures.
+  final String by;
   final String? pitch;
   final bool featured;
 
@@ -629,8 +689,9 @@ class AuctionScout extends StatelessWidget {
       if (player.overseas && ica is num)
         _ScoutRating(featured ? 'India adaptability (ICA)' : 'ICA', ica, featured: featured, explanation: 'Indian Conditions Adaptability'),
     ];
-    final fits = player.suitsPitch(pitch) ? const Tag('Suits your pitch', color: Color(0xff14532d)) : null;
-    if (!featured) return Wrap(spacing: 12, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [...metrics, ?fits]);
+    final suits = player.suitsPitch(pitch);
+    if (!featured) return _Strip(player, by, form, ica, suits: suits);
+    final fits = suits ? const Tag('Suits your pitch', color: Color(0xff14532d)) : null;
     return LayoutBuilder(
       builder: (context, box) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -643,6 +704,63 @@ class AuctionScout extends StatelessWidget {
             ),
           ?fits,
         ],
+      ),
+    );
+  }
+}
+
+/// The figures that say most about a player, each under its name. Five places, so that the same one stands at the same place in
+/// every row.
+class _Strip extends StatelessWidget {
+  const _Strip(this.player, this.by, this.form, this.ica, {required this.suits});
+  final Player player;
+  final String by;
+  final Object? form, ica;
+  final bool suits;
+
+  @override
+  Widget build(BuildContext context) {
+    final own = figuresFor([player.kind], by).where((name) => name != 'Form' && name != 'Price').take(2);
+    final caption = sandText.copyWith(fontSize: 12, height: 1.25);
+    Widget cell(String name, String value, {bool marked = false, String? said}) => Semantics(
+      label: '${said ?? name}, $value',
+      excludeSemantics: true,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(name, style: caption),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: marked ? const Color(0xffd8edcb) : null,
+                borderRadius: const BorderRadius.all(Radius.circular(6)),
+              ),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: marked ? 5 : 0),
+                child: Text(
+                  value,
+                  style: figures.copyWith(fontSize: marked ? 13 : 15, height: 1.3, color: marked ? const Color(0xff234a27) : Shade.ink),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    String points(Object? value) => value is num ? value.toStringAsFixed(1) : '';
+    final cells = [
+      if (form is num) cell('Form', points(form), said: 'Form out of 10') else null,
+      for (final name in own) cell(name, measured(name, player)),
+      if (player.overseas && ica is num) cell('ICA', points(ica), said: 'Indian Conditions Adaptability out of 10') else null,
+      if (suits) cell('Pitch', 'Suits', marked: true, said: 'Your pitch') else null,
+    ];
+    return DecoratedBox(
+      decoration: BoxDecoration(color: Shade.ink.withValues(alpha: 0.07), borderRadius: const BorderRadius.all(Radius.circular(10))),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 5, 8, 5),
+        child: Row(spacing: 6, children: [for (final c in cells) Expanded(child: c ?? const SizedBox())]),
       ),
     );
   }
@@ -661,7 +779,7 @@ class _ScoutRating extends StatelessWidget {
     final caption = sandText.copyWith(fontSize: featured ? 13 : 12);
     final points = TextSpan(
       text: score,
-      style: featured ? big(23, color: Shade.dark) : figures.copyWith(color: Shade.dark),
+      style: featured ? big(23, color: Shade.ink) : figures.copyWith(color: Shade.ink),
     );
     final metric = Text.rich(
       TextSpan(
@@ -704,32 +822,29 @@ class RoleCounts extends StatelessWidget {
       children: [
         for (final (kind, name) in (overseasLimit == null ? _names : ['Batters', 'Keepers', 'All-rounders', 'Bowlers', 'Overseas']).indexed)
           MergeSemantics(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 3,
-              children: [
-                // Apart, so that a long name leaves the signs of one size.
-                for (final part in [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 6,
-                    children: [
-                      if (kind == 4 && overseasLimit != null)
-                        const Icon(Icons.flight, semanticLabel: 'Overseas')
-                      else
-                        RoleDisc(kind, size: 36),
-                      Text(
-                        kind == 4 && overseasLimit != null
-                            ? '${players.where((p) => p.overseas).length}/$overseasLimit'
-                            : '${players.where((p) => kind == 3 && overseasLimit != null ? p.kind >= 3 : p.kind == kind).length}',
-                        style: big(25),
-                      ),
-                    ],
+            // A tile for each: in one line nobody could tell whose number is whose.
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(2, 8, 2, 6),
+              decoration: BoxDecoration(color: Color.lerp(SandCard.ground.color, Shade.sand, 0.6), borderRadius: BorderRadius.circular(10)),
+              child: Column(
+                spacing: 4,
+                children: [
+                  if (kind == 4 && overseasLimit != null)
+                    const SizedBox(height: 30, child: Icon(Icons.flight, semanticLabel: 'Overseas'))
+                  else
+                    RoleDisc(kind, size: 30),
+                  Text(
+                    kind == 4 && overseasLimit != null
+                        ? '${players.where((p) => p.overseas).length}/$overseasLimit'
+                        : '${players.where((p) => kind == 3 && overseasLimit != null ? p.kind >= 3 : p.kind == kind).length}',
+                    style: big(24, height: 1),
                   ),
-                  Text(name, softWrap: false, style: sandText.copyWith(fontSize: 13)),
-                ])
-                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.topLeft, child: part),
-              ],
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(name, softWrap: false, style: sandText.copyWith(fontSize: 12)),
+                  ),
+                ],
+              ),
             ),
           ),
       ],
@@ -801,7 +916,7 @@ class _PlayersPageState extends State<PlayersPage> with SingleTickerProviderStat
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              height: _bay,
+              height: _bay - 54 + NameBar.highWithFigures(context),
               child: CustomPaint(
                 painter: const FarShore(Offset(258, -26), 20),
                 child: Padding(
@@ -809,12 +924,10 @@ class _PlayersPageState extends State<PlayersPage> with SingleTickerProviderStat
                   child: Align(
                     alignment: Alignment.topCenter,
                     child: NameBar(
-                      [
-                        for (final (l, name) in const [(_List.coming, 'To come'), (_List.sold, 'Sold'), (_List.unsold, 'Unsold')])
-                          '$name ${counts[l]}',
-                      ],
+                      const ['To come', 'Sold', 'Unsold'],
+                      figures: [for (final l in _List.values) '${counts[l]}'],
                       controller: _tabs,
-                      height: 46,
+                      height: NameBar.highWithFigures(context),
                       ground: nameGround,
                     ),
                   ),
@@ -875,11 +988,18 @@ class _PlayersPageState extends State<PlayersPage> with SingleTickerProviderStat
                                       about: cup.team(results[group[i].id]!.team)?.name,
                                     ),
                                   )
-                                else if (figuresFor(
-                                      group.map((p) => p.kind),
-                                      _finder.by,
-                                    ).where((name) => !cup.friendly || name != 'Form').toList()
-                                    case final names)
+                                else if (cup.friendly)
+                                  (
+                                    FigureHead(name, priced, count: group.length, size: 20, above: 12, after: allowBookmarks ? 48 : 0),
+                                    group.length,
+                                    (i) => PlayerRow.price(
+                                      group[i],
+                                      group[i].basePrice,
+                                      strip: AuctionScout(group[i], widget.room.own?.pitch, by: _finder.by),
+                                      after: [if (allowBookmarks) ShortlistButton(widget.room, group[i])],
+                                    ),
+                                  )
+                                else if (figuresFor(group.map((p) => p.kind), _finder.by) case final names)
                                   (
                                     FigureHead(
                                       name,
@@ -894,7 +1014,6 @@ class _PlayersPageState extends State<PlayersPage> with SingleTickerProviderStat
                                       group[i],
                                       names,
                                       _finder.by,
-                                      more: cup.friendly ? AuctionScout(group[i], widget.room.own?.pitch) : null,
                                       after: [if (allowBookmarks) ShortlistButton(widget.room, group[i])],
                                     ),
                                   ),
@@ -911,7 +1030,7 @@ class _PlayersPageState extends State<PlayersPage> with SingleTickerProviderStat
   }
 }
 
-/// How high the strip of the [FarShore] is above the sand of the players.
-const _bay = 90.0;
+/// How high the strip of the [FarShore] is above the sand of the players, in letters of usual size.
+const _bay = 98.0;
 
 String mostText(int most) => most == 0 ? 'nothing' : shortMoney(most);

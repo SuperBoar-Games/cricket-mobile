@@ -144,7 +144,7 @@ void main() {
 
   testWidgets('the place in front is marked in sand', (tester) async {
     final frame = await show(tester, const Size(411.4, 914.3));
-    Color of(String label) => tester.widget<Press>(press(label)).color;
+    Color? of(String label) => tester.widget<Press>(press(label)).color;
     expect(of('Home'), Chart.sand);
     frame.go(Place.guide);
     await tester.pumpAndSettle();

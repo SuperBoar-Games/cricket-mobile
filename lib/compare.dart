@@ -21,10 +21,22 @@ final measures = <String, Measure>{
   'Power': (p) => p.bat['power'],
   'v pace': (p) => p.bat['pace'],
   'v spin': (p) => p.bat['spin'],
+  'Rotation': (p) => p.bat['rotation'],
+  'Defence': (p) => p.bat['defence'],
   'Threat': (p) => p.bowl?['wicketThreat'],
   'Control': (p) => p.bowl?['control'],
+  'Variety': (p) => p.bowl?['variations'],
+  'Pace': (p) => p.spins ? null : p.bowl?['pace'],
+  'Swing': (p) => p.spins ? null : p.bowl?['swing'],
+  'Seam': (p) => p.spins ? null : p.bowl?['seam'],
+  'Turn': (p) => !p.spins ? null : p.bowl?['turn'],
+  'Flight': (p) => !p.spins ? null : p.bowl?['flight'],
+  'Drift': (p) => !p.spins ? null : p.bowl?['drift'],
   'Keeping': (p) => p.role == 'Keeper' ? p.details['fielding']['keeping'] : null,
   'Catching': (p) => p.details['fielding']['catching'],
+  'Ground': (p) => p.details['fielding']['ground'],
+  'Composure': (p) => p.details['composure'],
+  'Leadership': (p) => p.details['leadership'],
 };
 
 String measured(String name, Player p) => switch (measures[name]!(p)) {
@@ -63,13 +75,16 @@ PlayerRow compared(Player p, List<String> names, String by, {Widget? more, List<
 
 /// What a list of players is narrowed to, and its order.
 class Finder {
-  Finder(this.by, {this.also = const []});
+  Finder(this.by, {this.also = const [], this.only});
   String find = '', by;
 
   /// More to sort by than what every list has. The youngest are the first by age.
   final List<String> also;
   static const _always = ['Form', 'Price', 'Timing', 'Power', 'v pace', 'v spin', 'Threat', 'Control', 'Keeping', 'Catching'];
-  List<String> get names => [...also, ..._always];
+
+  /// All there is to sort by, in place of what every list has.
+  final List<String>? only;
+  List<String> get names => only ?? [...also, ..._always];
   int? kind;
 
   /// Whether the lines to search and to sort are there.
@@ -157,7 +172,8 @@ class FinderBar extends StatelessWidget {
   );
 
   Widget _button(BuildContext context, String name, bool on, VoidCallback act, {String? art, IconData? icon}) {
-    final colours = Theme.of(context).colorScheme, ink = on ? colours.onPrimary : colours.onSurface;
+    final theme = Theme.of(context), colours = theme.colorScheme, field = theme.inputDecorationTheme;
+    final ink = on ? colours.onPrimary : colours.onSurface;
     return Expanded(
       child: Semantics(
         button: true,
@@ -177,7 +193,8 @@ class FinderBar extends StatelessWidget {
                 alignment: Alignment.center,
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 decoration: BoxDecoration(
-                  color: on ? colours.primary : colours.onSurface.withValues(alpha: 0.12),
+                  color: on ? colours.primary : field.fillColor,
+                  border: Border.fromBorderSide(field.enabledBorder!.borderSide.copyWith(color: on ? colours.primary : null)),
                   borderRadius: BorderRadius.circular(art == null && icon == null ? 14 : 22),
                 ),
                 child: art != null

@@ -3,6 +3,8 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'cup_teams.dart';
+
 import 'legacy.dart';
 import 'models.dart';
 import 'room.dart';
@@ -71,5 +73,126 @@ class GradeCard extends StatelessWidget {
           ),
       ]),
     ]);
+  }
+}
+
+/// The best squad first, each with its grade and, below it, the parts that the grade is made of.
+class SquadGrades extends StatelessWidget {
+  const SquadGrades(this.room, {super.key});
+  final Room room;
+
+  /// The names of the parts in a word, as they stand beside each other.
+  static const _short = {
+    'Home pitch': 'Pitch',
+    'Batting strength and depth': 'Batting',
+    'Bowling strength and variety': 'Bowling',
+    'Squad balance': 'Balance',
+    'Proven skill': 'Skill',
+    'Experience and leadership': 'Experience',
+    'Squad depth': 'Depth',
+    'Use of the budget': 'Budget',
+    'Fielding and wicketkeeping': 'Fielding',
+  };
+
+  @override
+  Widget build(BuildContext context) => WithGrades(room, (context, grades) {
+    final all = [...grades.of.values]..sort((a, b) => a.place - b.place);
+    final rows = [
+      for (final g in all)
+        if (room.cup.team(g.team) case final team?) (g, team),
+    ];
+    return SandPart('Squads after the auction', aside: const Text('Grade and rating'), [
+      if (grades.error case final error?)
+        Notice(error, warn: true)
+      else if (rows.isEmpty)
+        const SizedBox(height: 120, child: Loading.rows('Loading the squads')),
+      for (final (g, team) in rows) _row(context, g, team, g == rows.last.$1),
+    ]);
+  });
+
+  Widget _row(BuildContext context, SquadGrade g, Team team, bool last) {
+    final own = team.id == room.you.team, ink = own ? Shade.cream : Shade.ink, soft = own ? Shade.onSea : Shade.onSand;
+    final squad = [for (final (p, _) in boughtBy(context, team)) p];
+    final words = sandText.copyWith(color: soft);
+    return SandLine(
+      own: own,
+      last: last,
+      onTap: () => showSquad(context, room, team.id),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          Row(
+            spacing: 10,
+            children: [
+              Text('${g.place}', style: big(18, color: ink)),
+              Shirt(team.jersey, team.emblem, size: 42, computer: team.computer),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(team.name, style: bold.copyWith(fontSize: 16, color: ink)),
+                    Text(own ? 'You' : team.manager ?? 'Computer', style: words),
+                    Text('${count(squad.length, 'player')}, ${squad.where((p) => p.overseas).length} overseas', style: words),
+                  ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    g.grade,
+                    semanticsLabel: 'Grade ${g.grade}',
+                    style: big(28, color: ink),
+                  ),
+                  Text(
+                    g.rating.toStringAsFixed(1),
+                    semanticsLabel: 'Rating ${g.rating.toStringAsFixed(1)}',
+                    style: bold.copyWith(color: ink),
+                  ),
+                  if (g.beforeTrades case final before?) Text('Was ${before.toStringAsFixed(1)}', style: words),
+                ],
+              ),
+            ],
+          ),
+          Grid(
+            columns: 3,
+            gap: 8,
+            children: [
+              for (final p in g.parts)
+                MergeSemantics(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 3,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(_short[p.name] ?? p.name, style: words.copyWith(fontSize: 13)),
+                            ),
+                          ),
+                          Text('${p.score}', style: figures.copyWith(fontSize: 14, color: ink)),
+                        ],
+                      ),
+                      ExcludeSemantics(
+                        child: LinearProgressIndicator(
+                          value: (p.score / 100).clamp(0, 1),
+                          minHeight: 5,
+                          color: own ? Shade.gold : Shade.ink,
+                          backgroundColor: own ? Shade.dark2 : Shade.line,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }

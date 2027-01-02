@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'api.dart' show newId;
 import 'compare.dart';
 import 'countdown.dart';
 import 'cup.dart' show pitches;
@@ -13,6 +14,7 @@ import 'game.dart';
 import 'ground.dart';
 import 'highlights.dart';
 import 'inbox.dart';
+import 'kept_team.dart';
 import 'link.dart';
 import 'live.dart';
 import 'live_facts.dart';
@@ -33,7 +35,7 @@ import 'versus.dart' show BestOfBoth, Played;
 import 'widgets.dart';
 
 class MatchPage extends StatefulWidget {
-  const MatchPage(this.match, {super.key, this.link, this.code, this.cup});
+  const MatchPage(this.match, {super.key, this.link, this.code, this.cup, this.invite});
   final int match;
 
   /// The connection, code and cup of a watch link.
@@ -41,39 +43,46 @@ class MatchPage extends StatefulWidget {
   final String? code;
   final int? cup;
 
+  /// The code of an invitation by link.
+  final String? invite;
+
   @override
   State<MatchPage> createState() => _MatchPageState();
 }
 
-/// Hands on the address of the match on the website: in the phone's own sheet where there is one, or copied.
+/// Hands on the address of the match on the website.
 class _Share extends StatelessWidget {
   const _Share(this.room);
   final MatchRoom room;
 
   @override
-  Widget build(BuildContext context) => IconButton.filled(
-    style: IconButton.styleFrom(backgroundColor: Shade.dark, foregroundColor: Shade.cream, fixedSize: const Size.square(48)),
-    tooltip: 'Share',
-    icon: const Icon(Icons.ios_share_rounded, size: 24),
-    onPressed: () async {
-      final path = room.code == null ? '/matches/${room.id}' : '/watch/${room.code}?match=${room.id}';
-      final url = '${room.api.base.resolve(path)}';
-      if (!await context.session.share(url) && context.mounted) copy(context, url, 'Match link copied.');
-    },
+  Widget build(BuildContext context) => ShareButton(
+    '${room.api.base.resolve(room.code == null ? '/matches/${room.id}' : '/watch/${room.code}?match=${room.id}')}',
+    'Match link copied.',
   );
 }
 
 class _MatchPageState extends State<MatchPage> {
   late final _session = context.session;
-  late final _room = widget.link == null && widget.code == null ? _session.matches.enter('${widget.match}', _make) : _make();
-  MatchRoom _make() => MatchRoom(_session.api, widget.link ?? _session.link, widget.match, code: widget.code, cup: widget.cup);
+  late final _room = _plain ? _session.matches.enter('${widget.match}', _make) : _make();
+  MatchRoom _make() =>
+      MatchRoom(_session.api, widget.link ?? _session.link, widget.match, code: widget.code, cup: widget.cup, invite: widget.invite);
+
+  /// Without any link, so that others who show this match share what is known of it.
+  bool get _plain => widget.link == null && widget.code == null && widget.invite == null;
 
   /// The players of a cup may come later than the match.
   late final _news = Listenable.merge([_room, _session]);
   late final _awards = awardsOf(_room, () => mounted);
 
-  /// The jersey of the squad chosen while the invitation is open.
-  String? _squad;
+  /// The squad chosen while the invitation is open: its name, its jersey and its players.
+  Json? _squad;
+
+  /// Whether an invitation was accepted, so that the teams are to choose from.
+  bool _choosing = false;
+
+  /// The team the host set up while their link waits.
+  Json? _sheet;
 
   /// Whoever saw the last ball stays on the ground until they ask for the report.
   bool _stays = false;
@@ -82,6 +91,7 @@ class _MatchPageState extends State<MatchPage> {
   void initState() {
     super.initState();
     _session.keepAwake(this, true);
+    readKeptTeams().ignore();
     _room.moment.addListener(_ended);
   }
 
@@ -96,7 +106,7 @@ class _MatchPageState extends State<MatchPage> {
   void dispose() {
     _session.keepAwake(this, false);
     _room.moment.removeListener(_ended);
-    widget.link == null && widget.code == null ? _session.matches.leave(_room) : _room.dispose();
+    _plain ? _session.matches.leave(_room) : _room.dispose();
     super.dispose();
   }
 
@@ -120,7 +130,9 @@ class _MatchPageState extends State<MatchPage> {
       title: 'Match',
       body: Beach(child: blank),
     );
-    if (_room.error case final error? when _room.gone) return only(Blank.broken(error));
+    if (_room.error case final error? when _room.gone) {
+      return only(Blank.broken(widget.invite == null ? error : 'This link no longer works. Ask for a new one.'));
+    }
     if (_room.error case final error? when !_room.loaded) return only(Blank(error, retry: () => _session.link.catchUp(_room)));
     if (!_room.loaded) return only(const Loading('Loading the match', [Pale.table], scene: Meeting.height));
     final g = _room.game, known = _session.players;
@@ -146,7 +158,11 @@ class _MatchPageState extends State<MatchPage> {
 
   Widget _over(Game g) => ScenePage.parts(
     {
-      'Scorecard': CardTab(_room, scene: ResultScene(g), said: [_Offline(_room.link), Verdict(g, _awards), ?_highlights(g), ?_best(g)]),
+      'Scorecard': CardTab(
+        _room,
+        scene: ResultScene(g, highlights: _highlights(g)),
+        said: [_Offline(_room.link), Verdict(g, _awards), ?_best(g), if (_best(g) != null) HowItWent(_room)],
+      ),
       'Analysis': ReportTab(_room, _awards),
       'Commentary': CommentaryTab(_room),
       'Shots': ShotsTab(_room),
@@ -155,18 +171,9 @@ class _MatchPageState extends State<MatchPage> {
     actions: _actions(g),
   );
 
-  Widget? _highlights(Game game) => !(game.play?.cards.any((card) => card.deliveries > 0) ?? false)
+  VoidCallback? _highlights(Game game) => !(game.play?.cards.any((card) => card.deliveries > 0) ?? false)
       ? null
-      : Padding(
-          padding: const EdgeInsets.only(bottom: 18),
-          child: Center(
-            child: FilledButton(
-              style: secondOnSand,
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MatchHighlights(_room))),
-              child: const Text('Watch highlights'),
-            ),
-          ),
-        );
+      : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MatchHighlights(_room)));
 
   void _report() {
     _room.replay();
@@ -176,16 +183,15 @@ class _MatchPageState extends State<MatchPage> {
   Widget? _best(Game g) {
     final cards = (g.play?.cards ?? const <Innings>[]).take(2).where((c) => c.deliveries > 0);
     if (cards.isEmpty) return null;
+    final order = [cards.first.batting, 1 - cards.first.batting];
     return Padding(
       padding: const EdgeInsets.only(bottom: 18),
       child: BestOfBoth(
         'Best of both sides',
         [
-          for (final t in g.teams) (team: Team({'name': t.name}), jersey: t.jersey),
+          for (final side in order) (team: Team({'name': g.name(side)}), jersey: g.teams[side].jersey),
         ],
-        [
-          for (final side in [0, 1]) Played.bestOf(cards, side),
-        ],
+        [for (final side in order) Played.bestOf(cards, side)],
       ),
     );
   }
@@ -208,7 +214,11 @@ class _MatchPageState extends State<MatchPage> {
       length: parts.length,
       child: ScenePage(
         title: g.name(batting),
-        about: 'Against ${g.name(1 - batting)}',
+        about: g.own == null
+            ? 'Against ${g.name(1 - batting)}'
+            : g.own == batting
+            ? 'You bat against ${g.name(1 - batting)}'
+            : 'You bowl for ${g.name(1 - batting)}',
         actions: _actions(g),
         bar: g.status == 'finished'
             ? NightBar(
@@ -220,7 +230,7 @@ class _MatchPageState extends State<MatchPage> {
             : g.you == null || g.play == null
             ? null
             : Told(_room, () => (_room.figures, _room.game.j, _room.sending.length), (_) => Orders(_room)),
-        foot: const ColoredBox(color: Shade.sand),
+        foot: ColoredBox(color: Shade.sand),
         body: Builder(builder: (context) => _live(context, g, parts)),
       ),
     );
@@ -272,7 +282,7 @@ class _MatchPageState extends State<MatchPage> {
                         child: NameBar(
                           [...parts.keys],
                           height: 46,
-                          ground: const BoxDecoration(color: Shade.dark, borderRadius: BorderRadius.all(Radius.circular(14))),
+                          ground: BoxDecoration(color: Shade.box, borderRadius: BorderRadius.all(Radius.circular(14))),
                         ),
                       ),
                     ],
@@ -303,7 +313,7 @@ class _MatchPageState extends State<MatchPage> {
   Widget _before(Game g) {
     final may = g.you?.may ?? (_) => false;
     return ScenePage(
-      title: g.cup == null ? 'Friendly match' : 'Match',
+      title: g.cup == null ? 'Quick match' : 'Match',
       actions: _actions(g),
       bar: _next(g),
       body: Coast(
@@ -311,7 +321,7 @@ class _MatchPageState extends State<MatchPage> {
         refresh: null,
         high: Meeting.height - 20,
         scene: (_, _) => Meeting(
-          [for (final (i, t) in g.teams.indexed) (i == g.own ? _squad ?? t.jersey : t.jersey, t.computer)],
+          [for (final (i, t) in g.teams.indexed) ((i == g.own ? _squad : null)?['jersey'] ?? t.jersey, t.computer)],
           clock: g.endsAt == null
               ? null
               : Countdown(
@@ -327,8 +337,14 @@ class _MatchPageState extends State<MatchPage> {
           Opponents([
             for (final (i, t) in g.teams.indexed)
               (
-                name: t.name,
-                about: i == g.own ? 'You' : t.runner,
+                name: i == g.own && _squad != null
+                    ? _squad!['name']
+                    : t.name.isNotEmpty
+                    ? t.name
+                    : i == g.own
+                    ? ''
+                    : t.manager ?? 'Nobody yet',
+                about: i == g.own ? 'You' : (t.name.isEmpty ? '' : t.runner),
                 mark: g.ready.length > i && g.ready[i] ? const Judged('Ready', good: true) : null,
               ),
           ], between: g.status == 'toss' ? _Coin(heads: g.tossWinner == null || g.tossWinner == g.own) : null),
@@ -417,6 +433,68 @@ class _MatchPageState extends State<MatchPage> {
     ),
   ).ignore();
 
+  /// The team of the host, while nobody has opened their link yet.
+  void _setUp(Game g, Own you) => open<void>(
+    context,
+    TeamSheetPage(
+      rival: 'another manager',
+      players: g.teams[you.side].squad,
+      edge: g.edge,
+      from: _sheet ?? you.sheet,
+      done: 'Done',
+      impact: true,
+      surge: true,
+      save: (context, sheet) async {
+        if (!elevenReady(context, sheet)) return false;
+        await _session.api.surely('/v1/matches/${_room.id}/actions', {
+          'id': newId(),
+          'turn': 0,
+          'kind': 'sheet',
+          'sheet': sheet,
+        }, () => mounted);
+        _sheet = sheet;
+        if (context.mounted) say(context, 'Team saved');
+        return true;
+      },
+    ),
+  ).ignore();
+
+  /// Whoever was invited sets up their eleven without a clock, and the match starts last.
+  Future<void> _join(Game g, Json squad, Side rival) async {
+    final players = (squad['players'] as List).cast<String>(), navigator = Navigator.of(context);
+    final Json usual = squad['sheet'];
+    var joined = false;
+    await open<void>(
+      context,
+      TeamSheetPage(
+        rival: rival.name,
+        players: players,
+        edge: g.edge,
+        from: keptTeam(squad['id'], players) ?? usual,
+        previous: usual,
+        again: 'Back to usual',
+        done: 'Start match',
+        rivals: rival.squad,
+        impact: true,
+        surge: true,
+        save: (context, sheet) async {
+          if (!elevenReady(context, sheet)) return false;
+          keepTeam(squad['id'], sheet);
+          await _session.api.call(
+            'POST',
+            '/v1/matches/${_room.id}/accept',
+            body: {'squad': squad['id'], 'sheet': sheetAgainst(sheet, rival.squad), 'code': ?widget.invite},
+          );
+          return joined = true;
+        },
+      ),
+    );
+    // The link is used up: from here on it is a match like any other.
+    if (joined && widget.invite != null && mounted) {
+      navigator.pushReplacement(Turn<void>((_) => MatchPage(widget.match))).ignore();
+    }
+  }
+
   List<Widget> _invited(Game g) {
     final own = g.own;
     final rival = g.teams[own == null ? 1 : 1 - own], who = rival.manager ?? rival.name;
@@ -434,14 +512,45 @@ class _MatchPageState extends State<MatchPage> {
           Go('Withdraw invitation', _leave, primary: false),
         ];
       }
+      if (!_choosing) {
+        return [
+          _Say('$who invited you', 'Accept, then choose your team.'),
+          Go('Accept', () async => setState(() => _choosing = true)),
+          if (g.you!.may('withdraw')) Go('Decline', _leave, primary: false),
+        ];
+      }
       return [
-        _Say('$who invited you', 'Choose the team you manage. You can change who plays after the toss.'),
-        Fetch(
-          '/v1/matches/squads',
-          loading: const Loading.part('Loading the teams', [Pale.cards]),
-          (_, answer, _) => _Accept(_room, g, (answer['squads'] as List).cast(), (jersey) => setState(() => _squad = jersey)),
-        ),
-        Go('Decline', _leave, primary: false),
+        const _Say('Choose your team', 'Then set up your eleven.'),
+        Fetch('/v1/matches/squads', loading: const Loading.part('Loading the teams', [Pale.cards]), (_, answer, _) {
+          final free = [
+            for (final s in (answer['squads'] as List).cast<Json>())
+              if (s['name'] != rival.name) s,
+          ];
+          final chosen = _squad ?? free.first;
+          if (_squad == null) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? setState(() => _squad ??= free.first) : null);
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 14,
+            children: [
+              SquadShirts(free, chosen['id'], (id) => setState(() => _squad = free.firstWhere((s) => s['id'] == id))),
+              Go('Set up your team', () => _join(g, chosen, rival)),
+            ],
+          );
+        }),
+      ];
+    }
+    if (g.you?.j['code'] case final String code) {
+      final url = '${_session.api.base.resolve('/join/${_room.id}?code=$code')}';
+      return [
+        const _Say('Send this link', 'Whoever opens it first plays you. It works once, for one day.'),
+        SandCard([SelectableText(url, maxLines: 1, style: sandText.copyWith(color: Shade.ink))]),
+        Go('Share link', () async {
+          if (!await _session.share(url) && mounted) copy(context, url, 'Link copied. Send it to your friend.');
+        }),
+        Go('Set up your team', () async => _setUp(g, g.you!), primary: false),
+        if (g.you!.may('withdraw')) Go('Withdraw invitation', _leave, primary: false),
       ];
     }
     return [
@@ -632,61 +741,6 @@ class _Eleven extends StatelessWidget {
             ].join(', '),
           ),
     ]);
-  }
-}
-
-class _Accept extends StatefulWidget {
-  const _Accept(this.room, this.game, this.squads, this.wear);
-  final MatchRoom room;
-  final Game game;
-  final List<Json> squads;
-
-  /// Shows the shirt of the squad that is chosen.
-  final void Function(String jersey) wear;
-
-  @override
-  State<_Accept> createState() => _AcceptState();
-}
-
-class _AcceptState extends State<_Accept> {
-  late final _taken = widget.game.teams[1 - widget.game.own!].name;
-  late final _free = [
-    for (final s in widget.squads)
-      if (s['name'] != _taken) s,
-  ];
-  late String _own = _free.first['id'];
-
-  /// Whoever agreed before has a team in it already.
-  bool get _again => widget.game.teams[widget.game.own!].squad.isNotEmpty;
-
-  @override
-  void initState() {
-    super.initState();
-    if (!_again) WidgetsBinding.instance.addPostFrameCallback((_) => _wear());
-  }
-
-  void _wear() {
-    if (mounted) widget.wear(_free.firstWhere((s) => s['id'] == _own)['jersey']);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 14,
-      children: [
-        if (!_again) ...[
-          Text('You manage ${_free.firstWhere((s) => s['id'] == _own)['name']}', style: big(20)),
-          SquadShirts(_free, _own, (id) {
-            setState(() => _own = id);
-            _wear();
-          }),
-        ],
-        Go('Accept and start', () async {
-          await widget.room.api.call('POST', '/v1/matches/${widget.room.id}/accept', body: {if (!_again) 'squad': _own});
-        }),
-      ],
-    );
   }
 }
 

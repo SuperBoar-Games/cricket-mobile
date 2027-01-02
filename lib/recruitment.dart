@@ -75,7 +75,7 @@ class _RecruitmentPageState extends State<RecruitmentPage> {
               style: sandText,
             )
           else ...[
-            const Text('Choose five foundation players, then complete a 20-player squad in 15 snake rounds.', style: sandText),
+            Text('Choose five foundation players, then complete a 20-player squad in 15 snake rounds.', style: sandText),
             if (you.organiser) ...[const SizedBox(height: 12), Go('Start Foundation Draft', _draft)],
           ],
           const SizedBox(height: 4),
@@ -88,7 +88,7 @@ class _RecruitmentPageState extends State<RecruitmentPage> {
           for (final t in others)
             SandMore(t.name, name: 'kept ${t.id}', about: t.runner, lead: Shirt(t.jersey, t.emblem, size: 45), last: t == others.last, [
               const Text('Retained players', style: bold),
-              if (t.squad.isEmpty) const Text('None', style: sandText),
+              if (t.squad.isEmpty) Text('None', style: sandText),
               for (final s in t.squad)
                 if (context.session.players[s.player] case final p?)
                   SandRow(p.name, about: roleText(p), last: s == t.squad.last, onTap: () => showPlayer(context, p)),
@@ -228,7 +228,7 @@ class DraftPicks extends StatelessWidget {
   Widget build(BuildContext context) {
     final picks = cup.recruitment?.picks ?? const [], pool = context.session.players;
     return SandPart('Draft picks', [
-      if (picks.isEmpty) const Text('No picks yet.', style: sandText),
+      if (picks.isEmpty) Text('No picks yet.', style: sandText),
       for (final (i, p) in picks.indexed.toList().reversed)
         SandRow(
           pool[p.player]?.name ?? 'Unknown player',
@@ -336,7 +336,7 @@ class _DraftPoolState extends State<DraftPool> {
         if (drafts)
           IconButton(
             tooltip: on ? 'Remove ${p.name}' : 'Shortlist ${p.name}',
-            icon: Icon(on ? Icons.bookmark : Icons.bookmark_outline, color: Shade.dark),
+            icon: Icon(on ? Icons.bookmark : Icons.bookmark_outline, color: Shade.ink),
             onPressed: busy.contains('shortlist') || !on && list.length >= _most
                 ? null
                 : () => _save(context, room, on ? [...list.where((id) => id != p.id)] : [...list, p.id]),
@@ -344,7 +344,7 @@ class _DraftPoolState extends State<DraftPool> {
         if (picking)
           IconButton(
             tooltip: 'Pick ${p.name}',
-            icon: const Icon(Icons.add_circle, color: Shade.dark),
+            icon: Icon(Icons.add_circle, color: Shade.ink),
             onPressed: busy.contains('pick') ? null : () => _pick(p),
           ),
       ],
@@ -370,7 +370,7 @@ class _ShortlistPage extends StatelessWidget {
         void change(List<String> next) => _save(context, room, next);
         return SandList('shortlist ${room.id}', [
           const SizedBox(height: 8),
-          const Text('On a timeout, the draft tries these players in order.', style: sandText),
+          Text('On a timeout, the draft tries these players in order.', style: sandText),
           const SizedBox(height: 10),
           if (list.isEmpty)
             const Nothing('Nobody yet', 'Put players on it from the list of those available.')
@@ -391,14 +391,14 @@ class _ShortlistPage extends StatelessWidget {
                       if (i > 0)
                         IconButton(
                           tooltip: 'Move up',
-                          icon: const Icon(Icons.arrow_upward, color: Shade.dark),
+                          icon: Icon(Icons.arrow_upward, color: Shade.ink),
                           onPressed: room.busy.contains('shortlist')
                               ? null
                               : () => change([...list.take(i - 1), id, list[i - 1], ...list.skip(i + 1)]),
                         ),
                       IconButton(
                         tooltip: 'Remove',
-                        icon: const Icon(Icons.close, color: Shade.dark),
+                        icon: Icon(Icons.close, color: Shade.ink),
                         onPressed: room.busy.contains('shortlist') ? null : () => change([...list.where((other) => other != id)]),
                       ),
                     ],
@@ -474,7 +474,7 @@ class _StartAuctionState extends State<StartAuction> {
       if (widget.room.cup.onDemand)
         BreakPick(_break, pick)
       else ...[
-        const Text('Minutes of break after each set', style: sandText),
+        Text('Minutes of break after each set', style: sandText),
         const SizedBox(height: 6),
         Choice(const [1, 2, 3, 5, 10], _break, pick),
       ],

@@ -458,45 +458,6 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('a bar leads back to a match that is on, and leaves when the match is over', (tester) async {
-    var status = 'playing';
-    final now = _playing(),
-        other = FakeApi({
-          'GET /v1/matches/2': (_) => {...now, 'status': status},
-        });
-    final s = session(other), frame = await show(tester, s, size: const Size(360, 740));
-    final back = find.text('Back to match').hitTestable();
-    frame.lay(const MatchPage(2));
-    await settle(tester);
-    (s.link as DeadLink).watcher.receive(now);
-    await settle(tester);
-    expect(back, findsNothing);
-    frame.show(const SettingsPage());
-    await settle(tester);
-    expect(back, findsOneWidget);
-    await keep(tester, 'bar-settings');
-    await tester.tap(back);
-    await settle(tester);
-    expect(find.byType(MatchPage), findsOneWidget);
-    expect(back, findsNothing);
-    frame.go(Place.matches);
-    await settle(tester);
-    expect(back, findsOneWidget);
-    await keep(tester, 'bar-matches');
-    frame.go(Place.home);
-    await settle(tester);
-    expect(back, findsNothing);
-    frame.go(Place.statistics);
-    await settle(tester);
-    expect(back, findsOneWidget);
-    status = 'finished';
-    await tester.pump(const Duration(seconds: 10));
-    await settle(tester);
-    expect(back, findsNothing);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 1));
-  });
-
   testWidgets('what is typed stays under the menu, and the keyboard goes', (tester) async {
     final s = session(FakeApi()), room = Room(s.api, DeadLink(), 1, me: 1)..receive(cupMessage());
     final frame = await show(tester, s);

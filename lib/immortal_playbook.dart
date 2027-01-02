@@ -105,7 +105,7 @@ class _Tactics extends StatelessWidget {
           const SizedBox(height: 6),
           _note('Bowl', phase.bowl),
         ]),
-      const Text(
+      Text(
         'In Tactics, choose Pace-off to bowl slower. To mix your pace, switch between Their own and Pace-off when you can edit Tactics.',
         style: sandText,
       ),

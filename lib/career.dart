@@ -34,7 +34,7 @@ class _CareerPageState extends State<CareerPage> {
 
   static const _competitions = {
     '': 'Gully Cups',
-    '?competition=season': 'Season',
+    '?competition=season': 'Tournament',
     '?competition=glory': 'Glory mode',
     '?competition=immortal': 'Immortal mode',
   };
@@ -100,15 +100,7 @@ class _CareerPageState extends State<CareerPage> {
           if (f['matches'] == 0)
             const Nothing('No match yet', null)
           else ...[
-            _Board(
-              [('Matches', '${f['matches']}'), ('Points', '${f['points']}')],
-              course: matches.length < 2
-                  ? null
-                  : Course(matches.length > _columns ? 'Points in the last $_columns matches' : 'Points match by match', full: 50, [
-                      for (final (_, m) in matches.take(_columns).toList().reversed)
-                        (value: m['points'], text: '${m['points']}', foot: _shirt(teams[m['rival']], 28)),
-                    ]),
-            ),
+            _Board([('Matches', '${f['matches']}'), ('Points', '${f['points']}')], courses: _courses(matches, teams)),
             if (f['innings'] > 0) ..._batting(f),
             if (f['bowled'] > 0) ..._bowling(f),
             const SandHead('Fielding'),
@@ -136,8 +128,8 @@ class _CareerPageState extends State<CareerPage> {
   );
 }
 
-/// The matches in the list before the rest is asked for, and the columns of the board.
-const _few = 5, _columns = 9;
+/// The matches in the list before the rest is asked for, and the columns in a row of the board, which has two rows.
+const _few = 8, _columns = 9;
 
 /// The matches of the [cups], each with its cup, the latest first.
 List<(Json, Json)> _latest(List<Json> cups) =>
@@ -150,6 +142,26 @@ List<(Json, Json)> _latest(List<Json> cups) =>
       }
       return 0;
     });
+
+/// The points of the latest [matches], and below them those of the matches before.
+List<Course> _courses(List<(Json, Json)> matches, Map<Object?, Json> teams) {
+  if (matches.length < 2) return const [];
+  final rows = [matches.take(_columns), matches.skip(_columns).take(_columns)].where((row) => row.isNotEmpty);
+  final full = matches.take(2 * _columns).fold<num>(50, (most, m) => max(most, m.$2['points'] as num));
+  return [
+    for (final (i, row) in rows.indexed)
+      Course(
+        i > 0
+            ? 'The ${row.length} before'
+            : matches.length > _columns
+            ? 'Last $_columns matches'
+            : 'Match by match',
+        full: full,
+        latest: i == 0,
+        [for (final (_, m) in row.toList().reversed) (value: m['points'], text: '${m['points']}', foot: _shirt(teams[m['rival']], 28))],
+      ),
+  ];
+}
 
 Widget _shirt(Json? team, double size) => Shirt(team?['jersey'] ?? '', team?['emblem'], size: size);
 
@@ -191,7 +203,7 @@ Widget _split(String title, Columns columns, List<List<(String, List<int?>)>> gr
   for (final rows in groups)
     if (rows.fold(1, (n, r) => max(n, r.$2.first!)) case final most)
       for (final (name, figures) in rows)
-        FigureRow(name, columns, [for (final n in figures) '${n ?? ''}'], main: 0, more: _Bar(figures.first! / most)),
+        FigureRow(name, columns, [for (final n in figures) '${n ?? ''}'], main: 0, more: ShareBar(figures.first! / most)),
 ]);
 
 List<Widget> _bowling(Json f) => [
@@ -216,8 +228,8 @@ List<Widget> _bowling(Json f) => [
 ];
 
 /// A share of the width.
-class _Bar extends StatelessWidget {
-  const _Bar(this.share);
+class ShareBar extends StatelessWidget {
+  const ShareBar(this.share, {super.key});
   final double share;
 
   @override
@@ -227,8 +239,8 @@ class _Bar extends StatelessWidget {
       alignment: Alignment.centerLeft,
       child: FractionallySizedBox(
         widthFactor: share,
-        child: const DecoratedBox(
-          decoration: BoxDecoration(color: Shade.dark, borderRadius: BorderRadius.all(Radius.circular(3))),
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: Shade.ink, borderRadius: BorderRadius.all(Radius.circular(3))),
           child: SizedBox(height: 6),
         ),
       ),
@@ -310,9 +322,9 @@ class _Won extends StatelessWidget {
 
 /// The board of the ground with the figures that every player has, and how it went lately.
 class _Board extends StatelessWidget {
-  const _Board(this.facts, {this.course});
+  const _Board(this.facts, {this.courses = const []});
   final List<(String, String)> facts;
-  final Course? course;
+  final List<Course> courses;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -343,7 +355,7 @@ class _Board extends StatelessWidget {
                 ),
             ],
           ),
-          ?course,
+          ...courses,
         ],
       ),
     ),

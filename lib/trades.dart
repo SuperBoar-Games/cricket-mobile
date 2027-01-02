@@ -3,6 +3,7 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'grades.dart';
 import 'models.dart';
 import 'players.dart';
 import 'room.dart';
@@ -62,6 +63,7 @@ class TradesPage extends StatelessWidget {
       ],
       const SandHead('Completed trades'),
       DoneTrades(room),
+      SquadGrades(room),
     ]);
   }
 }
@@ -78,155 +80,90 @@ class DoneTrades extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        if (cup.trades.isEmpty) const SandCard([Text('No trades yet', style: sandText)]),
+        if (cup.trades.isEmpty) SandCard([Text('No trades yet', style: sandText)]),
         for (final t in cup.trades.reversed)
-          _Swap(room, [
-            for (final (id, players) in [(t.from, t.gave), (t.to, t.got)]) (cup.team(id), '${cup.team(id)?.name ?? ''} gave', players),
+          SandCard([
+            const SizedBox(height: 2),
+            _Exchange(room, [
+              for (final (team, players) in [(cup.team(t.from), t.gave), (cup.team(t.to), t.got)])
+                (team, '${team?.name ?? ''} gave', team?.manager ?? '', players),
+            ]),
+            const SizedBox(height: 2),
           ]),
       ],
     );
   }
 }
 
-/// A team, what it does, and the players.
-typedef _Side = (Team?, String, List<String>);
+/// A team, what it does, who that is, and the players.
+typedef _Side = (Team?, String, String, List<String>);
 
-/// What an offer would exchange, with the prices.
+/// What each team hands over, in a panel of its own with its shirt above, and the sign of the swap on the seam between them.
 class _Exchange extends StatelessWidget {
-  const _Exchange(this.room, this.other, this.give, this.get);
-  final Room room;
-  final Team? other;
-  final List<String> give, get;
-
-  @override
-  Widget build(BuildContext context) {
-    final pool = context.session.players;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (title, team, ids) in [('You give', room.own, give), ('You get', other, get)]) ...[
-          FigureHead(title, title == 'You give' ? priced : const [], size: 18, above: 10, inset: 0),
-          for (final id in ids)
-            if (pool[id] case final p?)
-              LastRow(ids.length == 1, child: PlayerRow.price(p, _price(room.cup, team, id), onTap: () => showPlayer(context, p))),
-          if (ids.length > 1)
-            FigureRow('Together', priced, [shortMoney(ids.fold(0, (sum, id) => sum + _price(room.cup, team, id)))], last: true),
-        ],
-      ],
-    );
-  }
-}
-
-/// Two teams whose shirts face each other, with a word on each below its name.
-class _Facing extends StatelessWidget {
-  const _Facing(this.teams);
-  final List<(Team?, Widget)> teams;
-
-  @override
-  Widget build(BuildContext context) {
-    final large = largeText(context);
-    Widget side((Team?, Widget) one, {required bool right}) {
-      final (team, about) = one;
-      final parts = [
-        if (team != null) Shirt(team.jersey, team.emblem, size: 56, computer: team.computer),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: right ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-            spacing: 4,
-            children: [
-              Text(
-                team?.name ?? '',
-                textAlign: right ? TextAlign.end : null,
-                style: big(18, color: Shade.dark),
-              ),
-              about,
-            ],
-          ),
-        ),
-      ];
-      return Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: right ? [...parts.reversed] : parts);
-    }
-
-    final [left, right] = teams;
-    // Large words would break in half a row.
-    if (large) {
-      return Column(spacing: 8, children: [side(left, right: false), side(right, right: false)]);
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 8,
-      children: [
-        Expanded(child: side(left, right: false)),
-        Expanded(child: side(right, right: true)),
-      ],
-    );
-  }
-}
-
-/// The two sides of a trade beside each other.
-class _Swap extends StatelessWidget {
-  const _Swap(this.room, this.sides);
+  const _Exchange(this.room, this.sides);
   final Room room;
   final List<_Side> sides;
 
   @override
-  Widget build(BuildContext context) {
-    final [left, right] = [for (final s in sides) _side(context, s)];
-    return DecoratedBox(
-      decoration: SandCard.ground,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        // Large words would break in half a row.
-        child: largeText(context)
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 8,
-                children: [
-                  left,
-                  const Icon(Icons.swap_vert, size: 36, color: Shade.dark),
-                  right,
-                ],
-              )
-            : IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 8,
-                  children: [
-                    Expanded(child: left),
-                    const Icon(Icons.swap_horiz, color: Shade.dark),
-                    Expanded(child: right),
-                  ],
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (i, side) in sides.indexed)
+        if (i == 0)
+          _panel(context, side)
+        else
+          // Above both panels, so the second one does not cover it.
+          Stack(
+            alignment: Alignment.topCenter,
+            clipBehavior: Clip.none,
+            children: [
+              Padding(padding: const EdgeInsets.only(top: 10), child: _panel(context, side)),
+              Positioned(
+                top: -11,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: Shade.box, shape: BoxShape.circle),
+                  child: const SizedBox.square(dimension: 32, child: Icon(Icons.swap_vert, size: 20, color: Shade.cream)),
                 ),
               ),
-      ),
-    );
-  }
+            ],
+          ),
+    ],
+  );
 
-  Widget _side(BuildContext context, _Side side) {
+  Widget _panel(BuildContext context, _Side side) {
     final pool = context.session.players;
-    final (team, title, ids) = side;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (team != null) Shirt(team.jersey, team.emblem, size: 52),
-        Padding(
-          padding: const EdgeInsets.only(top: 4, bottom: 2),
-          child: Text(title, style: big(18, color: Shade.dark)),
-        ),
-        for (final id in ids)
-          if (pool[id] case final p?)
-            SandLine(
-              onTap: () => showPlayer(context, p),
-              last: id == ids.last,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(p.name, style: bold.copyWith(fontSize: 16)),
-                  Text(roleText(p), style: sandText),
-                ],
-              ),
+    final (team, title, about, ids) = side;
+    return DecoratedBox(
+      decoration: BoxDecoration(color: Shade.field, borderRadius: const BorderRadius.all(Radius.circular(14))),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              spacing: 10,
+              children: [
+                if (team != null) Shirt(team.jersey, team.emblem, size: 46, computer: team.computer),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: big(17, color: Shade.ink)),
+                      if (about.isNotEmpty) Text(about, style: sandText),
+                    ],
+                  ),
+                ),
+              ],
             ),
-      ],
+            const SizedBox(height: 6),
+            for (final id in ids)
+              if (pool[id] case final p?)
+                LastRow(ids.length == 1, child: PlayerRow.price(p, _price(room.cup, team, id), onTap: () => showPlayer(context, p))),
+            if (ids.length > 1)
+              FigureRow('Together', priced, [shortMoney(ids.fold(0, (sum, id) => sum + _price(room.cup, team, id)))], last: true),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -240,29 +177,32 @@ class _Offered extends StatelessWidget {
   Widget build(BuildContext context) {
     final o = offer, mine = o.from == room.you.team, now = o.terms.last;
     final other = room.cup.team(mine ? o.to : o.from), refusal = o.why('accept'), who = other?.manager ?? '';
-    Widget swap(Terms t) => _Exchange(room, other, mine ? t.from : t.to, mine ? t.to : t.from);
+    Widget swap(Terms t) => _Exchange(room, [
+      (room.own, 'You give', room.own?.name ?? '', mine ? t.from : t.to),
+      (other, 'You get', other?.name ?? '', mine ? t.to : t.from),
+    ]);
     final yours = o.can('accept') || o.can('reject');
     Future<void> answer(String a) => room.act('trade${o.id}', 'POST', 'trades/${o.id}/answer', {'version': o.version, 'answer': a});
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: SandCard([
-        _Facing([
-          (
-            room.own,
-            // Half of a card at 360 is a little too narrow for it.
-            yours ? const FittedBox(fit: BoxFit.scaleDown, child: Sign('Your answer', gold: true)) : const Text('You', style: sandText),
-          ),
-          (other, Text(yours ? who : 'Waiting for $who', textAlign: largeText(context) ? null : TextAlign.end, style: sandText)),
-        ]),
-        swap(now),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          runSpacing: 4,
+          children: [
+            Text(yours ? 'Offer from $who' : 'Your offer to $who', style: big(18, color: Shade.ink)),
+            yours ? const Sign('Your answer', gold: true) : Text('Waiting for the answer', style: sandText),
+          ],
+        ),
         if (now.message.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              '${now.by == room.you.team ? 'You' : who}: “${now.message}”',
-              style: sandText.copyWith(fontSize: 16, color: Shade.dark),
-            ),
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('“${now.message}”', style: sandText.copyWith(fontSize: 16)),
           ),
+        const SizedBox(height: 10),
+        swap(now),
         if (yours && !o.can('accept') && refusal != null)
           Padding(
             padding: const EdgeInsets.only(top: 10),

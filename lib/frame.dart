@@ -19,7 +19,6 @@ import 'guide.dart';
 import 'gullyverse.dart';
 import 'inbox.dart';
 import 'match.dart';
-import 'match_bar.dart';
 import 'menu.dart';
 import 'mine.dart';
 import 'motion.dart';
@@ -113,11 +112,8 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
   final _way = GlobalKey<NavigatorState>();
   late final _routes = _Routes(_turned);
 
-  /// The match that was opened last, until the bar that leads back to it is closed.
-  MatchPage? _match;
-
-  /// The one that the bar leads back to: not while its page is there, and not on the home page, which tells of it itself.
-  final _left = ValueNotifier<MatchPage?>(null);
+  /// The match whose page is open. Once it was left, the inbox leads back to it while it is on.
+  int? _match;
 
   /// This manager's followed auctions and the subset without an open cup page.
   final _followed = <CupLink>[];
@@ -138,7 +134,8 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
   void _turned() {
     final open = _routes.all.map((r) => r.settings.arguments).whereType<MatchPage>().lastOrNull;
     // Someone with a watch link has no frame of their own to come back from.
-    if (open != null) _match = open.link == null && open.code == null ? open : null;
+    final match = open == null || open.link != null || open.code != null ? null : open.match, left = _match;
+    _match = match;
     // The routes also change while the pages are built.
     scheduleMicrotask(() {
       if (!mounted) return;
@@ -151,7 +148,7 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
           if (!cups.contains(l.id)) l,
       ];
       if (!listEquals(away, _away.value)) _away.value = away;
-      _left.value = open != null || _place == Place.home && _routes.over.isEmpty ? null : _match;
+      if (left != null && match == null && context.session.user != null) mine.leave(left).ignore();
     });
   }
 
@@ -191,7 +188,6 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
     menu.dispose();
     _shirts.dispose();
     _moved.dispose();
-    _left.dispose();
     _away.dispose();
     _full.dispose();
     _grown.dispose();
@@ -345,7 +341,7 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
           ),
         },
         child: ColoredBox(
-          color: Shade.dark,
+          color: Shade.box,
           child: Stack(
             children: [
               Positioned(
@@ -381,7 +377,7 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
                             child: NotificationListener<NavigationNotification>(
                               onNotification: _hear,
                               child: ValueListenableBuilder(
-                                valueListenable: _left,
+                                valueListenable: _away,
                                 child: Navigator(
                                   key: _way,
                                   observers: _observers,
@@ -391,24 +387,12 @@ class FrameState extends State<Frame> with TickerProviderStateMixin {
                                   ],
                                   onGenerateRoute: (_) => null,
                                 ),
-                                builder: (_, left, pages) => MatchBar(
-                                  left?.match,
-                                  pages: ValueListenableBuilder(
-                                    valueListenable: _away,
-                                    child: pages,
-                                    builder: (_, away, pages) => FollowedAuctions(
-                                      away,
-                                      pages: pages!,
-                                      within: () => _way.currentContext,
-                                      back: (link) => lay(CupPage(link)),
-                                      close: unfollow,
-                                    ),
-                                  ),
-                                  back: () => lay(left!),
-                                  close: () {
-                                    _match = null;
-                                    _turned();
-                                  },
+                                builder: (_, away, pages) => FollowedAuctions(
+                                  away,
+                                  pages: pages!,
+                                  within: () => _way.currentContext,
+                                  back: (link) => lay(CupPage(link)),
+                                  close: unfollow,
                                 ),
                               ),
                             ),

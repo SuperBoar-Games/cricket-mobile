@@ -155,7 +155,6 @@ class AuctionPage extends StatelessWidget {
                 PlayerRow.price(
                   p,
                   r.team == null ? null : r.price,
-                  lines: 2,
                   about: r.team == null
                       ? 'Unsold'
                       : r.team == room.you.team
@@ -211,11 +210,11 @@ class _AuctionDeskState extends State<AuctionDesk> {
       RoleCounts([for (final (p, _) in bought) p], overseasLimit: widget.room.cup.maxOverseas),
       SandMore('Purchased players', name: 'purchases ${widget.room.id}/${widget.team.id}', about: count(widget.team.players, 'player'), [
         if (bought.isEmpty)
-          const Text('No players bought yet.', style: sandText)
+          Text('No players bought yet.', style: sandText)
         else ...[
           Pick(_group, {for (final g in _BoughtGroup.values) g: g.label}, (g) => setState(() => _group = g), label: 'Filter by role'),
           const SizedBox(height: 8),
-          if (shown.isEmpty) const Text('No purchases in this group.', style: sandText),
+          if (shown.isEmpty) Text('No purchases in this group.', style: sandText),
           if (shown.isNotEmpty) const FigureHead('Player', priced),
           for (final (p, price) in shown) PlayerRow.price(p, price, about: roleText(p)),
         ],
@@ -263,7 +262,7 @@ class _Evening extends StatelessWidget {
   /// Little of the page is in sight.
   final bool small;
 
-  static const _sea = Color(0xff1f7389);
+  static Color get _sea => Shade.seas.first;
   static BoxDecoration _sky(List<Color> colors) => BoxDecoration(
     gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: colors),
   );
@@ -286,7 +285,7 @@ class _Evening extends StatelessWidget {
         ),
         // The shadow is more sea, down to the lowest point of the shoreline.
         DecoratedBox(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             color: _sea,
             boxShadow: [BoxShadow(color: _sea, offset: Offset(0, 8))],
           ),
@@ -535,15 +534,18 @@ class _Highest extends StatelessWidget {
   final Lot lot;
   final Player player;
 
+  /// The longest sentence with which the server refuses a bid.
+  static const _longest = 'This bid would leave too little money for a team to complete its squad.';
+
   @override
   Widget build(BuildContext context) {
     final leader = room.cup.team(lot.leader), own = room.own;
     const wide = 74.0, high = wide * 310 / 272;
-    final large = largeText(context), scaler = MediaQuery.textScalerOf(context), figure = big(42, height: 1.08);
+    final scaler = MediaQuery.textScalerOf(context), figure = big(42, height: 1.08);
     final (what, whose) = leader == null
-        ? ('Starting price', 'no bids yet')
+        ? ('Starting price', 'No bids yet')
         : leader.id == room.you.team
-        ? ('Highest bid', 'yours')
+        ? ('Highest bid', 'Yours')
         : ('Highest bid', leader.name);
     return Row(
       crossAxisAlignment: own == null ? CrossAxisAlignment.center : CrossAxisAlignment.start,
@@ -554,7 +556,7 @@ class _Highest extends StatelessWidget {
           width: wide,
           height: high,
           child: leader == null
-              ? const Center(
+              ? Center(
                   child: DecoratedBox(
                     decoration: BoxDecoration(color: Shade.line, shape: BoxShape.circle),
                     child: Padding(padding: EdgeInsets.all(16), child: Icon(Icons.gavel, size: 32)),
@@ -573,15 +575,9 @@ class _Highest extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                height: scaler.scale(15) * 1.2 * 2,
-                child: Text(
-                  large ? '$what\n$whose' : '$what, $whose',
-                  semanticsLabel: '$what, $whose',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 15, height: 1.2, color: Shade.dark, fontWeight: FontWeight.w600),
-                ),
+              Text(
+                what,
+                style: TextStyle(fontSize: 15, height: 1.2, fontWeight: FontWeight.w500, color: Shade.ink),
               ),
               SizedBox(
                 key: const ValueKey('highest'),
@@ -593,20 +589,35 @@ class _Highest extends StatelessWidget {
                   child: Roll(lot.price ?? player.basePrice, shortMoney, key: ValueKey((lot.player, lot.round)), style: figure),
                 ),
               ),
-              // The bar has room for the beginning of a long reason only.
+              // Below the price, so that a long name does not move it.
+              _AsHighAs(whose, ['Yours', for (final t in room.cup.teams) t.name], fontWeight: FontWeight.w600),
               if (own != null)
-                SizedBox(
-                  height: scaler.scale(14) * 1.2 * (large ? 4 : 2),
-                  child: Text(
-                    whyNoBid(room, lot) ?? 'You can bid up to ${mostText(own.mostToBid ?? own.left)}',
-                    maxLines: large ? 4 : 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: sandText.copyWith(height: 1.2),
-                  ),
-                ),
+                _AsHighAs(whyNoBid(room, lot) ?? 'You can bid up to ${mostText(own.mostToBid ?? own.left)}', const [
+                  _longest,
+                ], fontSize: 14),
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// Words with the room of the longest of [others], so that nothing below them moves when they change.
+class _AsHighAs extends StatelessWidget {
+  const _AsHighAs(this.text, this.others, {this.fontSize = 15, this.fontWeight});
+  final String text;
+  final List<String> others;
+  final double fontSize;
+  final FontWeight? fontWeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(fontSize: fontSize, height: 1.2, color: Shade.ink, fontWeight: fontWeight);
+    return Stack(
+      children: [
+        for (final other in others) Visibility.maintain(visible: false, child: Text(other, style: style)),
+        Text(text, style: style),
       ],
     );
   }
@@ -689,10 +700,10 @@ class _Bids extends StatelessWidget {
   }
 
   static Widget _row(BuildContext context, String name, String value, {Widget? lead}) {
-    final large = largeText(context), title = OneLine(name, bold.copyWith(fontSize: 16, height: 1.3, color: Shade.dark));
+    final large = largeText(context), title = OneLine(name, bold.copyWith(fontSize: 16, height: 1.3, color: Shade.ink));
     final said = lead == null || value == 'More time'
-        ? bold.copyWith(fontSize: 15, height: 1.3, color: Shade.dark)
-        : big(20, color: Shade.dark);
+        ? bold.copyWith(fontSize: 15, height: 1.3, color: Shade.ink)
+        : big(20, color: Shade.ink);
     return Row(
       spacing: 12,
       children: [
@@ -734,7 +745,7 @@ class _Run extends StatelessWidget {
       children: [
         const SandHead('Run the auction'),
         SandCard([
-          const Text('Time per player, in seconds', style: sandText),
+          Text('Time per player, in seconds', style: sandText),
           const SizedBox(height: 6),
           Choice(const [5, 10, 15, 20], lot.bidMs ~/ 1000, (n) => pace('bidSeconds', n)),
           if (!lot.fixedBreak) ...[
@@ -742,9 +753,9 @@ class _Run extends StatelessWidget {
             if (room.cup.onDemand) ...[
               BreakPick(lot.breakMs ~/ 60000, (n) => pace('breakMinutes', n)),
               const SizedBox(height: 6),
-              const Text('Applies to the current break and later sets', style: sandText),
+              Text('Applies to the current break and later sets', style: sandText),
             ] else ...[
-              const Text('Break between sets, in minutes', style: sandText),
+              Text('Break between sets, in minutes', style: sandText),
               const SizedBox(height: 6),
               Choice(const [1, 2, 3, 5, 10], lot.breakMs ~/ 60000, (n) => pace('breakMinutes', n)),
             ],

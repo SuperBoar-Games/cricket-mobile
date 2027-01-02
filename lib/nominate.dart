@@ -31,7 +31,7 @@ class Nominate extends StatelessWidget {
       return PlayerRow.price(
         p,
         p.basePrice,
-        more: room.cup.friendly ? AuctionScout(p, room.own?.pitch) : null,
+        strip: room.cup.friendly ? AuctionScout(p, room.own?.pitch) : null,
         after: [
           if (room.cup.friendly && room.you.team != null) ShortlistButton(room, p),
           Tick(

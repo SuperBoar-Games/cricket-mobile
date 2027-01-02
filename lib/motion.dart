@@ -109,10 +109,10 @@ class _GiveState extends State<Give> with SingleTickerProviderStateMixin {
 
 /// A surface to tap. What it opens grows out of it.
 class Press extends StatelessWidget {
-  const Press({super.key, required this.onTap, required this.child, this.color = Shade.dark, this.radius = 14, this.label});
+  const Press({super.key, required this.onTap, required this.child, this.color, this.radius = 14, this.label});
   final VoidCallback? onTap;
   final Widget child;
-  final Color color;
+  final Color? color;
   final double radius;
   final String? label;
 
@@ -123,7 +123,7 @@ class Press extends StatelessWidget {
       button: onTap != null,
       label: label,
       child: Material(
-        color: color,
+        color: color ?? Shade.box,
         borderRadius: BorderRadius.circular(radius),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -131,7 +131,10 @@ class Press extends StatelessWidget {
               ? null
               : () {
                   final box = context.findRenderObject()! as RenderBox;
-                  Turn._from = (RRect.fromRectAndRadius(box.localToGlobal(Offset.zero) & box.size, Radius.circular(radius)), color);
+                  Turn._from = (
+                    RRect.fromRectAndRadius(box.localToGlobal(Offset.zero) & box.size, Radius.circular(radius)),
+                    color ?? Shade.box,
+                  );
                   onTap!();
                   Turn._from = null;
                 },
@@ -411,7 +414,7 @@ class _PullState extends State<Pull> with TickerProviderStateMixin {
   double _top = 0;
 
   /// What shows above the page that is pulled down.
-  Color _ground = Shade.dark;
+  Color _ground = Shade.box;
   double get _enough => _top + 84;
   double get _held => _top + 72;
 

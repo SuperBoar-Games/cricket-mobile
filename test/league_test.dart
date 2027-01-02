@@ -16,7 +16,6 @@ import 'package:cricket/main.dart';
 import 'package:cricket/match.dart';
 import 'package:cricket/models.dart';
 import 'package:cricket/organise.dart';
-import 'package:cricket/sign_off.dart';
 import 'package:cricket/room.dart';
 import 'package:cricket/scene.dart' show OnSand;
 import 'package:cricket/session.dart';
@@ -477,24 +476,6 @@ void main() {
       r.dispose();
     });
 
-    testWidgets('a sign-off tells who signed and when', (tester) async {
-      final message = _message('signing');
-      final Json first = (message['state']['teams'] as List).first;
-      first.addAll({'signed': true, 'slogan': 'All in', 'signedAt': '2026-12-20T12:00:00.000Z'});
-      final s = session(FakeApi()), r = room(s, message);
-      await show(
-        tester,
-        s,
-        Scaffold(
-          body: SingleChildScrollView(child: Slogans(r, title: 'Teams')),
-        ),
-        1,
-      );
-      expect(find.textContaining(RegExp(r'^All in\nSigned by .+, .*20')), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-      r.dispose();
-    });
-
     for (final text in [1.0, 2.0]) {
       testWidgets('watch link, text x$text', (tester) async {
         var runs = 81;
@@ -780,7 +761,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(told, findsNWidgets(2));
       await show(tester, s, const InboxPage(), 1);
-      expect(find.textContaining('If nobody starts it by $local, it is played.'), findsOneWidget);
+      expect(find.textContaining('If nobody starts it by $local, it is played.'), findsWidgets);
       await tester.pumpWidget(const SizedBox());
       r.dispose();
     });

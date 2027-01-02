@@ -287,7 +287,7 @@ class _RegistrationState extends State<_Registration> {
             SandRow('Registration closes', about: when(context, c.deadline)),
             SandRow(c.draft ? 'Default draft time' : 'Default auction time', about: when(context, c.defaultAt)),
             if (c.agreed) SandRow('Agreed start', about: when(context, c.startsAt)),
-            SandRow('Recruitment', about: c.draft ? 'Snake draft' : 'Auction · ₹100 crore purse'),
+            SandRow('Recruitment', about: c.draft ? 'Snake draft' : 'Auction, ₹100 crore each'),
             SandRow('Managers registered', end: Text('${c.entries}', style: big(20))),
             if (c.registered)
               if (c.identity case final entry?) EntrantRow(entry),
@@ -348,7 +348,7 @@ class _RegistrationState extends State<_Registration> {
   bool get _times => widget.contest.registered && widget.contest.open;
 
   Widget _retentions(Weekly c) => SandMore('Retain players for your defence', about: 'Up to five from your winning squad', last: !_times, [
-    const Text('Select in priority order. The fees are ₹15, ₹12, ₹10, ₹8 and ₹5 crore.', style: sandText),
+    Text('Select in priority order. The fees are ₹15, ₹12, ₹10, ₹8 and ₹5 crore.', style: sandText),
     for (final p in c.eligible)
       if (_keeps.indexOf(p.id) case final at)
         SandRow(
@@ -365,7 +365,7 @@ class _RegistrationState extends State<_Registration> {
 
   Widget _proposals(Weekly c) =>
       SandMore(c.draft ? 'Propose draft times' : 'Propose auction times', about: 'Up to two proposals per manager', last: true, [
-        const Text(
+        Text(
           'Each manager can propose two times and accept any of the options. The earliest time everyone accepts is used. If there is no '
           'agreement by the deadline, the default time stands.',
           style: sandText,
@@ -373,7 +373,7 @@ class _RegistrationState extends State<_Registration> {
         for (final p in c.proposals) ...[
           SandRow(
             when(context, p.at),
-            about: [if (p.mine) 'Your proposal', '${p.approvals} of ${count(c.entries, 'manager')} agreed'].join(' · '),
+            about: [if (p.mine) 'Your proposal', '${p.approvals} of ${count(c.entries, 'manager')} agreed'].join(', '),
             last: true,
           ),
           Go(p.accepted ? 'Withdraw agreement' : 'Accept time', () => _vote(p.accepted ? 'decline' : 'accept', p.at), primary: false),
@@ -426,7 +426,7 @@ class _ClosingState extends State<_Closing> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 8,
           children: [
-            const Text('Registration closes in', style: sandText),
+            Text('Registration closes in', style: sandText),
             MediaQuery.withClampedTextScaling(
               maxScaleFactor: 1.3,
               child: Grid(
@@ -439,7 +439,7 @@ class _ClosingState extends State<_Closing> {
                     (left.inSeconds % 60, 'Sec'),
                   ])
                     DecoratedBox(
-                      decoration: BoxDecoration(color: Shade.dark, borderRadius: BorderRadius.circular(12)),
+                      decoration: BoxDecoration(color: Shade.box, borderRadius: BorderRadius.circular(12)),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Column(

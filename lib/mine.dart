@@ -4,13 +4,16 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import 'api.dart';
 import 'game.dart';
 import 'models.dart';
 import 'room.dart';
 import 'session.dart';
 
-/// How a match stands: the score of each side that has batted, 0 being the hosts, and who bats.
-typedef Stand = ({Map<int, String> scores, int batting});
+typedef Runs = ({int runs, int wickets, int balls, bool out});
+
+/// How a match that is on stands: each side that has batted, 0 being the hosts, and who bats, which is nobody before the start.
+typedef Stand = ({Map<int, Runs> sides, int? batting, int? target, List<String> names, List<String> jerseys});
 
 class Mine extends ChangeNotifier {
   Mine(this.session) {
@@ -30,6 +33,22 @@ class Mine extends ChangeNotifier {
   /// The latest ones with their own page, the friendly ones among them.
   List<Json> matches = const [];
 
+  /// The match that was open last and was still on then, when it is none of yours.
+  int? watching;
+
+  /// Your auctions that are on.
+  List<({int id, String name})> get auctions => {
+    for (final t in career?.running ?? const <Tournament>[])
+      if (t.status == 'auction') t.cup: (id: t.cup, name: t.name),
+    for (final c in yours)
+      if (c.status == 'auction') c.id: (id: c.id, name: c.name),
+  }.values.toList();
+
+  List<Json> get playing => [...matches.where(isOn)];
+
+  /// How much you take part in that is on now.
+  int get live => playing.length + auctions.length + (watching == null ? 0 : 1);
+
   /// How those stand that are being played, as last asked. They are not followed: to the server, whoever watches a match leads
   /// their team there, and the assistant would not take over.
   Map<int, Stand> scores = const {};
@@ -43,7 +62,7 @@ class Mine extends ChangeNotifier {
   List<MyFixture> results = const [];
 
   /// Those with matches of yours, the finished ones too.
-  List<({int id, String name})> playedIn = const [];
+  List<({int id, String name, String? competition})> playedIn = const [];
 
   /// Your franchise in the Gullyverse and its tournaments, known as soon as [cups] is.
   Career? career;
@@ -128,26 +147,73 @@ class Mine extends ChangeNotifier {
     matches = (played?['matches'] as List?)?.cast() ?? matches;
     if (coming != null) {
       toPlay = (coming['fixtures'] as List).cast();
-      playedIn = [for (final c in (coming['cups'] as List).cast<Json>()) (id: c['id'], name: c['name'])];
+      playedIn = [for (final c in (coming['cups'] as List).cast<Json>()) (id: c['id'], name: c['name'], competition: c['competition'])];
     }
     this.results = (results?['results'] as List?)?.cast() ?? this.results;
     error = null;
     notifyListeners();
-    final on = matches.where(isOn).take(_shown).toList();
-    if (on.isEmpty && scores.isEmpty) return;
-    final states = await Future.wait([for (final m in on) maybe('/v1/matches/${m['id']}', again: true)]);
-    if (_over || asked != _asked) return;
-    scores = {
-      for (final (i, state) in states.indexed)
-        if (state == null) on[i]['id']: ?scores[on[i]['id']] else on[i]['id']: ?_stand(Game(state)),
-    };
-    notifyListeners();
+    await askScores();
   }
 
-  static Stand? _stand(Game g) {
-    final cards = g.play?.cards ?? const [];
-    if (cards.isEmpty) return null;
-    return (scores: {for (final c in cards) c.batting: '${c.score} (${oversText(c.balls)})'}, batting: cards.last.batting);
+  static const _on = {'toss', 'teams', 'playing'};
+
+  /// A match was left. While it is on and none of yours, the inbox leads back to it.
+  Future<void> leave(int match) async {
+    if (matches.any((m) => m['id'] == match)) return;
+    watching = match;
+    await askScores();
+  }
+
+  /// Whether the other matches are asked for again when one of them has ended.
+  bool _ended = false;
+
+  Future<void> askScores() async {
+    final asked = _asked, on = [for (final m in playing.take(_shown)) m['id'] as int, ?watching];
+    if (on.isEmpty && scores.isEmpty) return;
+    Future<Object?> ask(int id) async {
+      try {
+        return await session.api.get('/v1/matches/$id', again: true);
+      } on Refused catch (e) {
+        return e.gone ? false : null;
+      } on Exception {
+        return null;
+      }
+    }
+
+    final states = await Future.wait([for (final id in on) ask(id)]);
+    if (_over || asked != _asked) return;
+    final now = <int, Stand>{};
+    var ended = false;
+    for (final (i, state) in states.indexed) {
+      final id = on[i];
+      if (state == null) {
+        if (scores[id] case final known?) now[id] = known;
+      } else if (state is Json && _on.contains(Game(state).status)) {
+        now[id] = _stand(Game(state));
+      } else if (id == watching) {
+        watching = null;
+      } else {
+        ended = true;
+      }
+    }
+    scores = now;
+    notifyListeners();
+    // Once for each, as the list of matches may be a moment behind.
+    if (ended && !_ended) load().ignore();
+    _ended = ended;
+  }
+
+  /// Two innings belong together, those of a super over too.
+  static Stand _stand(Game g) {
+    final all = g.play?.cards ?? const [], cards = all.skip(all.length - (all.isEmpty ? 0 : (all.length.isOdd ? 1 : 2))).toList();
+    final last = cards.lastOrNull, target = last?.target ?? 0;
+    return (
+      sides: {for (final c in cards) c.batting: (runs: c.runs, wickets: c.wickets, balls: c.balls, out: c.wickets == 10)},
+      batting: last?.batting,
+      target: target > 0 ? target : null,
+      names: [for (final t in g.teams) t.name.isEmpty ? t.runner : t.name],
+      jerseys: [for (final t in g.teams) t.jersey],
+    );
   }
 
   /// Those of your franchise under way, which the list of cups leaves out.

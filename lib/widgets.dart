@@ -17,6 +17,7 @@ import 'motion.dart';
 import 'oval.dart' show Turf;
 import 'scene.dart' show Abreast, Beach, Coast, FarShore, OnSand, OnSea, SandCard, Shade, Wicket, largeText, sandText, second, secondOnSand;
 import 'seen.dart';
+import 'session.dart';
 import 'sheet.dart';
 import 'theme.dart';
 
@@ -115,6 +116,24 @@ void tell(ScaffoldMessengerState messenger, String text, {bool failed = false}) 
 void copy(BuildContext context, Object text, String done) {
   Clipboard.setData(ClipboardData(text: '$text')).ignore();
   say(context, done);
+}
+
+/// Hands on a link: in the phone's own sheet where there is one, or copied, which [copied] then says.
+Future<void> shareLink(BuildContext context, String url, String copied) async {
+  if (!await context.session.share(url) && context.mounted) copy(context, url, copied);
+}
+
+class ShareButton extends StatelessWidget {
+  const ShareButton(this.url, this.copied, {super.key});
+  final String url, copied;
+
+  @override
+  Widget build(BuildContext context) => IconButton.filled(
+    style: IconButton.styleFrom(backgroundColor: Shade.box, foregroundColor: Shade.cream, fixedSize: const Size.square(48)),
+    tooltip: 'Share',
+    icon: const Icon(Icons.ios_share_rounded, size: 24),
+    onPressed: () => shareLink(context, url, copied),
+  );
 }
 
 String count(int n, String one, [String? many]) => '$n ${n == 1 ? one : many ?? '${one}s'}';
@@ -371,9 +390,6 @@ class Fits extends StatelessWidget {
           child: Text(
             texts.firstWhere((t) => fits(t, box.maxWidth), orElse: () => texts.last),
             semanticsLabel: texts.first,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
             style: style,
           ),
         ),
@@ -596,7 +612,7 @@ class _Back extends CustomPainter {
       ..drawPath(_collar, edge);
     // Between the seams.
     if (name.isNotEmpty) write(name, name.length > 6 ? 190 / name.length : 30, 106);
-    if (number != null) write('$number', 128, 222);
+    if (number != null) write('$number', 96, 208);
     canvas.drawPath(
       _body,
       line
@@ -696,7 +712,7 @@ class Panel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OnSea(
     child: Material(
-      color: Shade.dark,
+      color: Shade.box,
       borderRadius: BorderRadius.circular(18),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -728,19 +744,18 @@ class Panel extends StatelessWidget {
 }
 
 class Tag extends StatelessWidget {
-  const Tag(this.text, {super.key, this.color = Shade.dark2, this.ink = Shade.cream});
+  const Tag(this.text, {super.key, this.color, this.ink = Shade.cream});
   final String text;
-  final Color color, ink;
+  final Color? color;
+  final Color ink;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(99)),
+    decoration: BoxDecoration(color: color ?? Shade.dark2, borderRadius: BorderRadius.circular(99)),
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       child: Text(
         text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: ink, height: 1.4),
       ),
     ),
@@ -905,7 +920,7 @@ class Nothing extends StatelessWidget {
             Text(
               title,
               textAlign: TextAlign.center,
-              style: big(26, color: Shade.dark),
+              style: big(26, color: Shade.ink),
             ),
             if (text != null) ...[
               const SizedBox(height: 6),
@@ -935,7 +950,7 @@ class Nothing extends StatelessWidget {
       ),
     );
     final wicket = Wicket(Turf.strip, down: broken);
-    const leg = ColoredBox(color: Shade.dark, child: SizedBox(width: 7, height: 26));
+    final leg = ColoredBox(color: Shade.box, child: SizedBox(width: 7, height: 26));
     return OnSand(
       child: Center(
         child: ConstrainedBox(
@@ -951,7 +966,7 @@ class Nothing extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         SizedBox(width: double.infinity, child: board),
-                        const SizedBox(
+                        SizedBox(
                           width: 190,
                           child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [leg, leg]),
                         ),
@@ -1051,7 +1066,7 @@ class Trophy extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final ink = !gold
-        ? Shade.dark
+        ? Shade.ink
         : won
         ? Shade.gold
         : const Color(0xff857688);
@@ -1084,11 +1099,11 @@ class Trophy extends CustomPainter {
       ..quadraticBezierTo(121, 45, 96, 50);
     canvas
       ..scale(size.width / 160)
-      ..drawOval(const Rect.fromLTRB(6, 88, 154, 102), Paint()..color = Shade.dark.withValues(alpha: 0.12))
+      ..drawOval(const Rect.fromLTRB(6, 88, 154, 102), Paint()..color = Shade.ink.withValues(alpha: 0.12))
       ..drawPath(handles, line)
       ..drawPath(cup, line);
     if (!won) {
-      canvas.drawPath(cup, Paint()..color = Shade.dark);
+      canvas.drawPath(cup, Paint()..color = Shade.box);
       return;
     }
     canvas
@@ -1160,7 +1175,7 @@ class Loading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rows = _kind == 2, light = Theme.of(context).brightness == Brightness.light;
+    final rows = _kind == 2, light = Around.of(context).sand;
     final shown = Late(
       (context, beat) => Stack(
         children: [
@@ -1203,7 +1218,7 @@ class LoadingWords extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: Theme.of(context).brightness == Brightness.light ? Shade.dark : Shade.dark2,
+      color: Theme.of(context).brightness == Brightness.light ? Shade.box : Shade.dark2,
       borderRadius: BorderRadius.circular(22),
     ),
     child: Padding(
@@ -1350,15 +1365,15 @@ class _Over extends CustomPainter {
 }
 
 /// Of what is still on its way, under the sky.
-const paleInk = Color(0x472f2531);
+Color get paleInk => Shade.ink.withValues(alpha: 0.28);
 
 /// A shirt without a team, as [high] as a [Shirt] of that size.
-void paleShirt(Canvas canvas, Offset at, double high, [Color ink = paleInk]) => canvas
+void paleShirt(Canvas canvas, Offset at, double high, [Color? ink]) => canvas
   ..save()
   ..translate(at.dx, at.dy)
   ..scale(high / 310)
   ..translate(-14, -24)
-  ..drawPath(_Back._body, Paint()..color = ink)
+  ..drawPath(_Back._body, Paint()..color = ink ?? paleInk)
   ..restore();
 
 /// Two shirts without a team, where a scene has them.
@@ -1424,7 +1439,7 @@ class _Shapes extends CustomPainter {
     }
   }
 
-  Paint get _pale => Paint()..color = light ? const Color(0x242f2531) : const Color(0x29fffaf0);
+  Paint get _pale => Paint()..color = light ? Shade.line : const Color(0x29fffaf0);
 
   void _bar(Canvas canvas, double x, double y, double wide, double high, [double round = 5]) =>
       canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, y, wide, high), Radius.circular(round)), _pale);
@@ -1432,10 +1447,7 @@ class _Shapes extends CustomPainter {
   /// The ground of what stands [below] the names, and what it covers.
   Rect _card(Canvas canvas, Rect room, double below) {
     final card = Rect.fromLTRB(room.left, room.top + below, room.right, max(room.bottom, room.top + below));
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(card, const Radius.circular(18)),
-      Paint()..color = light ? SandCard.ground.color! : Shade.dark,
-    );
+    canvas.drawRRect(RRect.fromRectAndRadius(card, const Radius.circular(18)), Paint()..color = light ? SandCard.ground.color! : Shade.box);
     return card;
   }
 
@@ -1474,23 +1486,26 @@ class _Shapes extends CustomPainter {
   }
 
   void _match(Canvas canvas, Rect room) {
-    const sky = [Color(0xfff08a4e), Color(0xfff9c77e), Color(0xfffbe3b0)];
+    final sky = Shade.night ? Shade.sky : const [Color(0xfff08a4e), Color(0xfff9c77e), Color(0xfffbe3b0)];
     final horizon = room.top + 154, foot = room.top + 224, middle = room.center.dx;
     canvas
       ..save()
       ..clipRRect(RRect.fromRectAndRadius(room, const Radius.circular(18)))
-      ..drawRect(room, Paint()..color = Shade.dark)
+      ..drawRect(room, Paint()..color = Shade.box)
       ..drawRect(
         Rect.fromLTRB(room.left, room.top, room.right, horizon),
         Paint()
-          ..shader = const LinearGradient(
+          ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: sky,
             stops: [0, 0.6, 1],
           ).createShader(Rect.fromLTRB(room.left, room.top, room.right, horizon)),
       )
-      ..drawRect(Rect.fromLTRB(room.left, horizon, room.right, foot), Paint()..color = const Color(0xffe3b974));
+      ..drawRect(
+        Rect.fromLTRB(room.left, horizon, room.right, foot),
+        Paint()..color = Shade.night ? const Color(0xff2b2334) : const Color(0xffe3b974),
+      );
     for (final x in [middle - 124, middle + 14]) {
       paleShirt(canvas, Offset(x, room.top + 52), 132);
     }
@@ -1596,4 +1611,86 @@ class Grid extends StatelessWidget {
         ),
     ],
   );
+}
+
+/// Words that are never cut: where [lines] are not enough for them they get smaller, and at last take one more.
+class Whole extends StatelessWidget {
+  const Whole(this.text, {super.key, this.lines = 1, this.style, this.semanticsLabel});
+  final String text;
+  final int lines;
+  final TextStyle? style;
+  final String? semanticsLabel;
+
+  static const _least = 0.7;
+
+  @override
+  Widget build(BuildContext context) {
+    final whole = DefaultTextStyle.of(context).style.merge(style), size = whole.fontSize ?? 14;
+    final scaler = MediaQuery.textScalerOf(context), direction = Directionality.of(context);
+    T measure<T>(double scale, double width, int? lines, T Function(TextPainter) read) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: whole.copyWith(fontSize: size * scale),
+        ),
+        maxLines: lines,
+        textScaler: scaler,
+        textDirection: direction,
+      )..layout(maxWidth: width);
+      final said = read(painter);
+      painter.dispose();
+      return said;
+    }
+
+    double scaleIn(double width) {
+      var scale = 1.0;
+      while (scale > _least && measure(scale, width, lines, (p) => p.didExceedMaxLines)) {
+        scale -= 0.05;
+      }
+      return scale;
+    }
+
+    return _Measured(
+      (width) => measure(scaleIn(width), width, null, (p) => p.size),
+      child: LayoutBuilder(
+        builder: (_, box) => Text(
+          text,
+          semanticsLabel: semanticsLabel,
+          style: whole.copyWith(fontSize: size * scaleIn(box.maxWidth)),
+        ),
+      ),
+    );
+  }
+}
+
+/// Answers how large its child will be, which a [LayoutBuilder] cannot say beforehand.
+class _Measured extends SingleChildRenderObjectWidget {
+  const _Measured(this.sizeIn, {super.child});
+  final Size Function(double width) sizeIn;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderMeasured(sizeIn);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMeasured renderObject) => renderObject.sizeIn = sizeIn;
+}
+
+class _RenderMeasured extends RenderProxyBox {
+  _RenderMeasured(this._sizeIn);
+  Size Function(double width) _sizeIn;
+  set sizeIn(Size Function(double width) now) {
+    _sizeIn = now;
+    markNeedsLayout();
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) => 0;
+  @override
+  double computeMaxIntrinsicWidth(double height) => _sizeIn(double.infinity).width;
+  @override
+  double computeMinIntrinsicHeight(double width) => _sizeIn(width).height;
+  @override
+  double computeMaxIntrinsicHeight(double width) => _sizeIn(width).height;
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.constrain(_sizeIn(constraints.maxWidth));
 }

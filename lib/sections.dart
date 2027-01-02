@@ -103,23 +103,30 @@ class _KeptState extends State<Kept> with AutomaticKeepAliveClientMixin {
 
 /// The names. Without a [controller] it moves the [Sections] around it.
 class NameBar extends StatelessWidget {
-  const NameBar(
-    this.names, {
-    super.key,
-    this.controller,
-    this.ground = const BoxDecoration(color: Shade.dark2, borderRadius: _round),
-    this.height = 48,
-  });
+  const NameBar(this.names, {super.key, this.figures, this.signs, this.controller, this.ground, this.height = 48});
   final List<String> names;
+
+  /// One large above each name.
+  final List<String>? figures;
+
+  /// A drawing above each name instead. Large text has no room for it.
+  final List<Widget>? signs;
   final TabController? controller;
-  final BoxDecoration ground;
+  final BoxDecoration? ground;
   final double height;
 
-  static const _round = BorderRadius.all(Radius.circular(10)), _marker = 2.0;
+  static const _small = 12.5;
+  static const _round = BorderRadius.all(Radius.circular(10)), _marker = 2.0, _figure = (20.0, 1.1), _below = (13.0, 1.2);
+
+  /// How high it is with figures, which need more in large text.
+  static double highWithFigures(BuildContext context) {
+    final text = MediaQuery.textScalerOf(context);
+    return max(54, (text.scale(_figure.$1) * _figure.$2 + text.scale(_below.$1) * _below.$2).ceilToDouble() + 6);
+  }
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: ground,
+    decoration: ground ?? BoxDecoration(color: Shade.dark2, borderRadius: _round),
     // Where a page asks for its height beforehand, a LayoutBuilder alone cannot tell it.
     child: SizedBox(
       height: height + _marker,
@@ -127,10 +134,11 @@ class NameBar extends StatelessWidget {
         builder: (context, box) {
           // Six stand closer together. In large text they move all the same.
           final close = names.length > 5 && !largeText(context);
+          final signs = largeText(context) ? null : this.signs, style = Theme.of(context).tabBarTheme.labelStyle!;
           final (:widths, :scaler) = shareRow(
             context,
             names,
-            Theme.of(context).tabBarTheme.labelStyle!,
+            signs == null ? style : style.copyWith(fontSize: _small),
             box.maxWidth,
             beside: close ? 4 : 8,
             least: close ? 0.85 : 1,
@@ -147,7 +155,29 @@ class NameBar extends StatelessWidget {
                   height: height,
                   child: SizedBox(
                     width: widths[i],
-                    child: Text(name, maxLines: 1, softWrap: false, textAlign: TextAlign.center, textScaler: scaler),
+                    child: switch (figures) {
+                      null when signs != null => SignedName(signs[i], name, scaler),
+                      null => Text(name, maxLines: 1, softWrap: false, textAlign: TextAlign.center, textScaler: scaler),
+                      final figures => Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          // In the colour of the name, which changes with the choice.
+                          Builder(
+                            builder: (context) => Text(
+                              figures[i],
+                              textScaler: scaler,
+                              style: big(_figure.$1, height: _figure.$2, color: DefaultTextStyle.of(context).style.color),
+                            ),
+                          ),
+                          Text(
+                            name,
+                            softWrap: false,
+                            textScaler: scaler,
+                            style: TextStyle(fontSize: _below.$1, height: _below.$2),
+                          ),
+                        ],
+                      ),
+                    },
                   ),
                 ),
             ],
@@ -158,13 +188,46 @@ class NameBar extends StatelessWidget {
   );
 }
 
+/// A name below its drawing, both in the colour that the choice gives them.
+class SignedName extends StatelessWidget {
+  const SignedName(this.sign, this.name, this.scaler, {super.key, this.color});
+  final Widget sign;
+  final String name;
+  final TextScaler scaler;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Builder(
+    builder: (context) => Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        IconTheme.merge(
+          data: IconThemeData(size: 20, color: color ?? DefaultTextStyle.of(context).style.color),
+          child: ExcludeSemantics(child: SizedBox.square(dimension: 20, child: sign)),
+        ),
+        Text(
+          name,
+          maxLines: 1,
+          softWrap: false,
+          textAlign: TextAlign.center,
+          textScaler: scaler,
+          style: TextStyle(fontSize: NameBar._small, height: 1.2, fontWeight: FontWeight.w600, color: color),
+        ),
+      ],
+    ),
+  );
+}
+
 /// A few short names to choose from, with the look of the [NameBar]. When [several] can be chosen, each stands by itself.
 class Segments extends StatelessWidget {
-  const Segments(this.names, this.chosen, this.tap, {super.key, this.several = false});
+  const Segments(this.names, this.chosen, this.tap, {super.key, this.several = false, this.signs});
   final List<String> names;
   final Set<int> chosen;
   final void Function(int i)? tap;
   final bool several;
+
+  /// A drawing above each name. Large text has no room for it.
+  final List<Widget>? signs;
 
   static const _height = 48.0;
 
@@ -173,9 +236,10 @@ class Segments extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context), tabs = theme.tabBarTheme, dark = theme.brightness == Brightness.dark;
+    final theme = Theme.of(context), tabs = theme.tabBarTheme;
     final style = tabs.labelStyle!, pill = tabs.indicator! as Pill;
-    final ground = dark ? Shade.dark2 : nameGround.color!;
+    final field = theme.inputDecorationTheme, ground = field.fillColor ?? nameGround.color!;
+    final edge = Border.fromBorderSide(field.enabledBorder?.borderSide ?? BorderSide.none);
     // Where a page asks for its height beforehand, a LayoutBuilder alone cannot tell it.
     return SizedBox(
       height: _height,
@@ -188,7 +252,9 @@ class Segments extends StatelessWidget {
           return Material(
             type: MaterialType.transparency,
             child: DecoratedBox(
-              decoration: several ? const BoxDecoration() : BoxDecoration(color: ground, borderRadius: nameGround.borderRadius),
+              decoration: several
+                  ? const BoxDecoration()
+                  : BoxDecoration(color: ground, border: edge, borderRadius: nameGround.borderRadius),
               child: _Along(
                 min(before, max(0, widths.fold(0.0, (a, b) => a + b) - box.maxWidth)),
                 Row(
@@ -211,17 +277,29 @@ class Segments extends StatelessWidget {
                                 margin: several ? const EdgeInsets.symmetric(horizontal: gap / 2) : null,
                                 alignment: Alignment.center,
                                 decoration: several
-                                    ? BoxDecoration(color: on ? pill.color : ground, borderRadius: BorderRadius.circular(pill.radius))
+                                    ? BoxDecoration(
+                                        color: on ? pill.color : ground,
+                                        border: on ? null : edge,
+                                        borderRadius: BorderRadius.circular(pill.radius),
+                                      )
                                     : on
                                     ? pill
                                     : null,
-                                child: Text(
-                                  name,
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  textScaler: scaler,
-                                  style: style.copyWith(color: on ? tabs.labelColor : tabs.unselectedLabelColor),
-                                ),
+                                child: switch (signs) {
+                                  final signs? when !largeText(context) => SignedName(
+                                    signs[i],
+                                    name,
+                                    scaler,
+                                    color: on ? tabs.labelColor : tabs.unselectedLabelColor,
+                                  ),
+                                  _ => Text(
+                                    name,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    textScaler: scaler,
+                                    style: style.copyWith(color: on ? tabs.labelColor : tabs.unselectedLabelColor),
+                                  ),
+                                },
                               ),
                             ),
                           ),

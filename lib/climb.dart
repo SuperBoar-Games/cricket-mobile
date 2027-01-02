@@ -59,7 +59,7 @@ class Climb {
   void step(Canvas canvas, Offset at, int number, double r, {required bool lit, double scale = 1, double alpha = 1}) {
     canvas
       ..drawCircle(at, r, Paint()..color = pale.withValues(alpha: alpha))
-      ..drawCircle(at, r - 2, Paint()..color = (lit ? Shade.gold : Shade.dark).withValues(alpha: alpha));
+      ..drawCircle(at, r - 2, Paint()..color = (lit ? Shade.gold : Shade.box).withValues(alpha: alpha));
     final words = TextPainter(
       text: TextSpan(
         text: '$number',

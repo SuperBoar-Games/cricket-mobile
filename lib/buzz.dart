@@ -168,7 +168,7 @@ List<Widget> _news(BuildContext context, BuzzView v) {
     if (rest.isNotEmpty) _Headlines(v, rest, rest.every((s) => s.kind == 'auction') ? 'More bidding wars' : 'More headlines'),
     if (!v.muted && fans.isNotEmpty)
       SandPart('Fan zone', [
-        const Text('Fictional in-game supporters', style: sandText),
+        Text('Fictional in-game supporters', style: sandText),
         for (final f in fans.take(shown))
           _spaced(
             Speech(
@@ -306,7 +306,7 @@ Widget? signOf(BuildContext context, Story s) {
   };
   if (results.isNotEmpty) {
     return DecoratedBox(
-      decoration: const BoxDecoration(color: Shade.dark, borderRadius: BorderRadius.all(Radius.circular(99))),
+      decoration: BoxDecoration(color: Shade.box, borderRadius: BorderRadius.all(Radius.circular(99))),
       child: Padding(padding: const EdgeInsets.all(6), child: LastResults(results)),
     );
   }
@@ -314,7 +314,7 @@ Widget? signOf(BuildContext context, Story s) {
   if (text.isEmpty) return null;
   final player = context.session.players[s.player];
   return DecoratedBox(
-    decoration: const BoxDecoration(color: Shade.dark, borderRadius: BorderRadius.all(Radius.circular(99))),
+    decoration: BoxDecoration(color: Shade.box, borderRadius: BorderRadius.all(Radius.circular(99))),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -367,7 +367,7 @@ class _StoryCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(s.title, style: big(20, color: Shade.dark)),
+          Text(s.title, style: big(20, color: Shade.ink)),
           const SizedBox(height: 4),
           Text(s.body, style: sandText.copyWith(fontSize: 15)),
           ..._voices(context, v, s),
@@ -414,7 +414,7 @@ class _Dusk extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          const DecoratedBox(
+          DecoratedBox(
             decoration: BoxDecoration(color: Shade.sun, shape: BoxShape.circle),
             child: SizedBox.square(dimension: 86),
           ),
@@ -569,7 +569,7 @@ StoryTable storyTable(
         main: bidding ? 1 : null,
         lead: shirt(s.buyer ?? s.teams.firstOrNull),
         mark: switch (context.session.players[s.player]) {
-          final p? => RoleMark(p, size: 16, color: Shade.dark),
+          final p? => RoleMark(p, size: 16, color: Shade.ink),
           null => null,
         },
         about: team(s.buyer ?? s.teams.firstOrNull),
@@ -927,7 +927,7 @@ List<Widget> _press(BuildContext context, BuzzView v) {
                 Expanded(
                   child: Text(
                     (c['questions'] as List).cast<Json>().any(ofCampaign) ? c['title'] : 'After the match with ${v.nameOf(c['rival'])}',
-                    style: big(18, color: Shade.dark),
+                    style: big(18, color: Shade.ink),
                   ),
                 ),
                 Text(round(c), style: sandText),

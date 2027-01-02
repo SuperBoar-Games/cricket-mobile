@@ -35,7 +35,7 @@ class FriendlyPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      const ScenePage.parts({'Cups': _Cups(), 'Season': SeasonPart(), 'My team': KeptTeam(), 'Players': PoolPart()}, title: 'Friendly');
+      const ScenePage.parts({'Cups': _Cups(), 'Tournament': SeasonPart(), 'My team': KeptTeam(), 'Players': PoolPart()}, title: 'Friendly');
 }
 
 class _Cups extends StatefulWidget {
@@ -52,8 +52,8 @@ class _CupsState extends State<_Cups> with Asks {
   Timer? _typing;
   List<CupSummary>? _cups;
 
-  /// Those of your teams, for the island. A search does not change them.
-  List<Worn> _worn = const [];
+  /// Three different shirts for the island: those of your teams, then others. A search does not change them.
+  List<Worn> _worn = sampleTeams;
   String? _error;
   bool _more = false;
   int _most = _page, _asked = 0;
@@ -96,9 +96,21 @@ class _CupsState extends State<_Cups> with Asks {
   }
 
   void _take(Json answer) {
-    final cups = _cups = [for (final c in answer['cups'] as List) CupSummary(c)];
+    // A tournament has its own page.
+    final cups = _cups = [
+      for (final c in answer['cups'] as List)
+        if (c['season'] == null) CupSummary(c),
+    ];
     if (_find.text.trim().isEmpty) {
-      _worn = [for (final c in cups.where((c) => c.team != null).take(3)) (c.team!['jersey'], c.team!['emblem'])];
+      final own = <String, Worn>{};
+      for (final Worn team in [
+        for (final c in cups)
+          if (c.team case final Json t?) (t['jersey'], t['emblem']),
+        ...sampleTeams,
+      ]) {
+        own.putIfAbsent(team.$1, () => team);
+      }
+      _worn = own.values.take(3).toList();
     }
     _more = answer['more'] && _most < _all;
     _error = null;
@@ -124,9 +136,11 @@ class _CupsState extends State<_Cups> with Asks {
     final k = unitOf(room.width, 1.4);
     return SizedBox(
       height: 134 * k,
-      child: Units(k, child: Center(child: FriendlyIsland(_worn.isEmpty ? sampleTeams : _worn))),
+      child: Units(k, child: Center(child: FriendlyIsland(_worn))),
     );
   }
+
+  Widget _row(CupSummary cup, String find) => _Cup(cup, () => _open(CupLink(cup.id, cup.private && !cup.yours ? find : null)));
 
   @override
   Widget build(BuildContext context) {
@@ -140,7 +154,10 @@ class _CupsState extends State<_Cups> with Asks {
             ...all.where((c) => c.status == 'finished'),
           ];
     final yours = [...?cups?.where((c) => c.yours && find.isEmpty)];
-    final others = [...?cups?.where((c) => !yours.contains(c))];
+    bool free(CupSummary c) => c.status == 'open' && !c.private && c.managers < c.size;
+    final rest = [...?cups?.where((c) => !yours.contains(c))];
+    // What can still be joined comes first.
+    final others = [...rest.where(free), ...rest.where((c) => !free(c))];
     return Coast(
       'cups',
       refresh: _ask,
@@ -165,7 +182,7 @@ class _CupsState extends State<_Cups> with Asks {
           controller: _find,
           onChanged: _type,
           textInputAction: TextInputAction.search,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             hintText: 'Cup or organiser',
             prefixIcon: Icon(Icons.search, color: Shade.onSand),
           ),
@@ -182,10 +199,7 @@ class _CupsState extends State<_Cups> with Asks {
         for (final (title, list) in [('Your cups', yours), (find.isEmpty ? 'All Gully Cups' : 'Found Gully Cups', others)])
           if (list.isNotEmpty) ...[
             SandHead(title),
-            RowCard([
-              for (final (i, cup) in list.indexed)
-                Arrive('cups', i, child: _Cup(cup, () => _open(CupLink(cup.id, cup.private && !cup.yours ? find : null)))),
-            ]),
+            RowCard([for (final (i, cup) in list.indexed) Arrive('cups', i, child: _row(cup, find))]),
           ],
         if (_more)
           Padding(
@@ -204,25 +218,30 @@ class _CupsState extends State<_Cups> with Asks {
 class _Cup extends StatelessWidget {
   const _Cup(this.cup, this.open);
   final CupSummary cup;
+
   final VoidCallback open;
 
   @override
   Widget build(BuildContext context) {
     final team = cup.team;
     return CupRow(
-      cup.name,
+      cup.title,
       cup.status,
+      part: cup.part,
       about: [
         if (team != null) '${team['name']}',
-        if (cup.organising) 'You organise it' else if (team == null) 'Organised by ${cup.organiser ?? 'nobody'}',
+        if (cup.organising)
+          'You organise it'
+        else if (team == null)
+          cup.organiser == null ? 'No organiser' : 'Organised by ${cup.organiser}',
         if (cup.private) 'Invite only',
-      ].join('\n'),
+      ].join(' · '),
       teams: (taken: cup.managers, places: cup.size),
       lead: SizedBox(
-        width: 50,
+        width: 44,
         child: team == null
             ? Center(child: Disc(Icon(cup.private ? Icons.lock_outline : Icons.emoji_events_outlined)))
-            : Shirt(team['jersey'], team['emblem'], size: 50),
+            : Shirt(team['jersey'], team['emblem'], size: 46),
       ),
       onTap: open,
     );
@@ -248,14 +267,22 @@ class _CreateState extends State<_Create> {
 
   @override
   Widget build(BuildContext context) => Sheet('Create a Gully Cup', [
-    Named('Name of the cup', CupNameField(_name, hint: 'Leave empty and it gets one')),
+    Named('Name of the cup', CupNameField(_name, hint: 'Leave empty, we pick one')),
     Named(
-      _private ? 'Who can join, with your link or code' : 'Who can join',
-      Segments(const ['Anyone', 'Invite only'], {_private ? 1 : 0}, (i) => setState(() => _private = i == 1)),
+      'Who can join',
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 6,
+        children: [
+          Segments(const ['Anyone', 'Invite only'], {_private ? 1 : 0}, (i) => setState(() => _private = i == 1)),
+          Text(whoFinds(private: _private), style: seaText),
+        ],
+      ),
     ),
     SwitchListTile(
       contentPadding: EdgeInsets.zero,
-      title: const Text('Computer teams in the free places'),
+      title: const Text('Fill up with computer teams'),
+      subtitle: Text(whenFull(computers: _computers), style: seaText),
       value: _computers,
       onChanged: (v) => setState(() => _computers = v),
     ),

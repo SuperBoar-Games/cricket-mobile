@@ -25,7 +25,7 @@ class Market extends StatelessWidget {
     return SandPart('Franchise market', aside: Text('${shortMoney(free)} available'), [
       Text('${shortMoney(finances.reserved)} reserved in active bids', style: sandText),
       const SizedBox(height: 4),
-      if (lots.isEmpty) const Text('Nobody is on sale now.', style: sandText),
+      if (lots.isEmpty) Text('Nobody is on sale now.', style: sandText),
       for (final lot in lots)
         if (lot.player case final p) ...[
           SandRow(
@@ -42,7 +42,7 @@ class Market extends StatelessWidget {
             lot.leading || free < lot.next ? null : () => verse.act('POST', 'market/bid', {'player': p.id, 'price': lot.next}),
             primary: false,
           ),
-          if (!lot.leading && free < lot.next) const Text('Not enough available to bid.', style: sandText),
+          if (!lot.leading && free < lot.next) Text('Not enough available to bid.', style: sandText),
           const SizedBox(height: 10),
         ],
     ]);
@@ -133,8 +133,8 @@ class _Hung extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(p.name, style: bold.copyWith(fontSize: 14.5, height: 1.2, color: Shade.dark)),
-                    Text(shortMoney(p.price), style: big(20, color: Shade.dark)),
+                    Text(p.name, style: bold.copyWith(fontSize: 14.5, height: 1.2, color: Shade.ink)),
+                    Text(shortMoney(p.price), style: big(20, color: Shade.ink)),
                     for (final text in [
                       '${p.nation}, ${p.age}',
                       p.contractLeft == 0 ? 'New contract' : '${count(p.contractLeft, 'season')} left',

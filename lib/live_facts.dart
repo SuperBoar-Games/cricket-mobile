@@ -168,7 +168,7 @@ class LiveMore extends StatelessWidget {
                   child: Row(
                     children: [
                       Expanded(
-                        child: Text(b == null ? 'The match' : 'Ball ${b.over}.${b.number + 1}', style: big(20, color: Shade.dark)),
+                        child: Text(b == null ? 'The match' : 'Ball ${b.over}.${b.number + 1}', style: big(20, color: Shade.ink)),
                       ),
                       if (last != null && room.game.play?.result != null)
                         Padding(
@@ -183,7 +183,7 @@ class LiveMore extends StatelessWidget {
                             child: Text(again ? 'Stop' : 'Watch again'),
                           ),
                         ),
-                      const Icon(Icons.expand_more, color: Shade.dark),
+                      Icon(Icons.expand_more, color: Shade.ink),
                     ],
                   ),
                 ),
@@ -214,7 +214,7 @@ class _LastBall extends StatelessWidget {
     Widget words(String first, String then) => Text.rich(
       TextSpan(
         text: '$first. ',
-        style: bold.copyWith(fontSize: 16, color: Shade.dark),
+        style: bold.copyWith(fontSize: 16, color: Shade.ink),
         children: [
           TextSpan(
             text: then,
@@ -362,8 +362,8 @@ class _Pressure extends StatelessWidget {
                     child: Container(
                       height: 10,
                       decoration: BoxDecoration(
-                        color: i <= step ? Shade.dark : null,
-                        border: Border.all(color: Shade.dark, width: 1.5),
+                        color: i <= step ? Shade.ink : null,
+                        border: Border.all(color: Shade.ink, width: 1.5),
                         borderRadius: BorderRadius.circular(5),
                       ),
                     ),

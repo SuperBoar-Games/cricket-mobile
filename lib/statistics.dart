@@ -25,8 +25,11 @@ class StatisticsPage extends StatelessWidget {
 }
 
 class CupStatistics extends StatelessWidget {
-  const CupStatistics(this.room, {super.key});
+  const CupStatistics(this.room, {super.key, this.all = false});
   final Room room;
+
+  /// Opens over all seasons of the cup.
+  final bool all;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -35,7 +38,8 @@ class CupStatistics extends StatelessWidget {
       '/v1/cups/${room.id}/statistics',
       version: room.news.value,
       cup: room.cup,
-      eleven: 'Team of the tournament',
+      all: all,
+      eleven: room.cup.seasons.length > 1 ? 'Team of the season' : 'Team of the tournament',
       over: room.cup.status == 'finished',
       playoffs: room.cup.fixtures.any((f) => stages.containsKey(f.stage)),
     ),
@@ -179,9 +183,11 @@ class _Statistics extends StatefulWidget {
     required this.over,
     required this.playoffs,
     this.cup,
+    this.all = false,
     this.more = const {},
   });
   final String path, title;
+  final bool all;
   final int version;
 
   /// What its best eleven is called.
@@ -202,37 +208,69 @@ class _Statistics extends StatefulWidget {
 
 class _StatisticsState extends State<_Statistics> {
   String _stage = '';
+  late bool _all = widget.all;
+
+  bool get _several => (widget.cup?.seasons.length ?? 0) > 1;
+
+  /// What the server is asked for.
+  String get _query {
+    final asked = [if (_all) 'seasons=all', if (_stage.isNotEmpty) 'stage=$_stage'];
+    return asked.isEmpty ? '' : '?${asked.join('&')}';
+  }
 
   static const _groups = {'Batting': 'Batting', 'Bowling': 'Bowling', 'Fielding': 'Fielding', 'Most valuable': 'All-round'};
-  static const _top = 'Top performers';
+  static const _top = 'Top';
+  static final _signs = <String, Widget>{
+    _top: const Icon(Icons.emoji_events_outlined),
+    'Batting': Art(RoleDisc.icons[0], size: 20),
+    'Bowling': Art(RoleDisc.icons[3], size: 20),
+    'Fielding': const Icon(Icons.stadium_outlined),
+    'All-round': Art(RoleDisc.icons[2], size: 20),
+    'Records': const Icon(Icons.star_outline),
+    'Titles': const Icon(Icons.workspace_premium_outlined),
+  };
 
   /// The sections are there from the start, and what is on its way comes into them.
-  Widget _page(Widget Function(String? group) part) => ScenePage.parts({
-    if (widget.cup != null) _top: part(_top),
-    for (final MapEntry(key: group, value: name) in _groups.entries) name: part(group),
-    'Records': part(null),
-    ...widget.more,
-  }, title: widget.title);
+  Widget _page(Widget Function(String? group) part) {
+    final parts = {
+      if (widget.cup != null) _top: part(_top),
+      for (final MapEntry(key: group, value: name) in _groups.entries) name: part(group),
+      'Records': part(null),
+      ...widget.more,
+    };
+    return ScenePage.parts(parts, title: widget.title, signs: [for (final name in parts.keys) _signs[name]!]);
+  }
 
   /// Which matches count, at the same place in every section and also while they are on their way.
-  Widget? get _pick => widget.playoffs
-      ? Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: largeText(context) ? 340 : 200),
-              child: Pick(_stage, const {'': 'All matches', '?stage=league': 'League', '?stage=playoffs': 'Playoffs'}, (s) {
-                setState(() => _stage = s);
-              }),
+  Widget? get _pick {
+    final picks = [
+      if (_several)
+        Pick(_all, {false: 'Season ${widget.cup!.number}', true: 'All seasons'}, (all) {
+          setState(() => _all = all);
+        }),
+      if (widget.playoffs || _all)
+        Pick(_stage, const {'': 'All matches', 'league': 'League', 'playoffs': 'Playoffs'}, (s) {
+          setState(() => _stage = s);
+        }),
+    ];
+    final wide = largeText(context) ? 340.0 : 200.0;
+    return picks.isEmpty
+        ? null
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: wide * picks.length),
+                child: Row(spacing: 10, children: [for (final p in picks) Expanded(child: p)]),
+              ),
             ),
-          ),
-        )
-      : null;
+          );
+  }
 
   @override
   Widget build(BuildContext context) => Fetch(
-    '${widget.path}$_stage',
+    '${widget.path}$_query',
     version: widget.version,
     loading: Podium.loading(context, 'Loading statistics', Pale.table),
     around: (blank) => _page((group) => group == null && blank is Loading ? _Records.loading(widget, _pick) : _calm(_pick, blank)),
@@ -242,14 +280,14 @@ class _StatisticsState extends State<_Statistics> {
         if (group == _top) {
           return sent.answer['matches'] == 0 ? _calm(_pick, _nothing(again)) : _TopPerformers(sent, pick: _pick, again: again);
         }
-        if (group == null) return _Records(widget, _stage, sent, pick: _pick, again: again);
+        if (group == null) return _Records(widget, _query, sent, all: _all, pick: _pick, again: again);
         final own = [
           for (final b in sent.list('boards'))
             if (b['group'] == group && (b['entries'] as List).isNotEmpty) b,
         ];
         return own.isEmpty
             ? _calm(_pick, _nothing(again))
-            : _Boards('${widget.path} $group', '${widget.path}$_stage', own, sent, pick: _pick, again: again);
+            : _Boards('${widget.path} $group', '${widget.path}$_query', own, sent, pick: _pick, again: again);
       });
     },
   );
@@ -297,7 +335,7 @@ class _TopPerformers extends StatelessWidget {
               _ => Shade.gold,
             };
             return Material(
-              color: Shade.dark,
+              color: Shade.box,
               borderRadius: BorderRadius.circular(14),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
@@ -307,12 +345,7 @@ class _TopPerformers extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: bold.copyWith(color: accent),
-                      ),
+                      Whole(title, lines: 2, style: bold.copyWith(color: accent)),
                       if (leader == null)
                         const Expanded(
                           child: Center(child: Text('No qualifier yet', style: seaText)),
@@ -320,21 +353,11 @@ class _TopPerformers extends StatelessWidget {
                       else ...[
                         const SizedBox(height: 3),
                         sent.shirt(leader['team']),
-                        Text(
-                          sent.name(leader['player']),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: bold.copyWith(color: Shade.cream),
-                        ),
-                        Text(sent.team(leader['team']), maxLines: 1, overflow: TextOverflow.ellipsis, style: seaText),
+                        Whole(sent.name(leader['player']), lines: 2, style: bold.copyWith(color: Shade.cream)),
+                        Whole(sent.team(leader['team']), lines: 1, style: seaText),
                         const Spacer(),
-                        Text(
-                          '${leader['text']}  $metric',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: bold.copyWith(color: Shade.cream),
-                        ),
-                        Text('${leader['matches']} matches', maxLines: 1, overflow: TextOverflow.ellipsis, style: seaText),
+                        Whole('${leader['text']}  $metric', lines: 2, style: bold.copyWith(color: Shade.cream)),
+                        Whole('${leader['matches']} matches', lines: 1, style: seaText),
                       ],
                     ],
                   ),
@@ -416,22 +439,42 @@ String _many(String word) {
 
 /// The place in a list before a [shirt].
 class Ranked extends StatelessWidget {
-  const Ranked(this.rank, this.shirt, {super.key, this.ink});
+  const Ranked(this.rank, this.shirt, {super.key, this.ink, this.through = false, this.own = false});
   final int rank;
   final Widget shirt;
   final Color? ink;
 
+  /// Goes on from this place, whose number then stands in a disc. [own] is for a row on dark ground.
+  final bool through, own;
+
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      ConstrainedBox(
-        constraints: BoxConstraints(minWidth: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.35).scale(24)),
-        child: Text('$rank', style: big(19, color: ink)),
-      ),
-      shirt,
-    ],
-  );
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.35), gold = own || Shade.night;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (through) ...[
+          Container(
+            width: scaler.scale(24),
+            height: scaler.scale(24),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: gold ? Shade.gold : Shade.dark),
+            child: Text(
+              '$rank',
+              textScaler: scaler,
+              style: big(15, color: gold ? Shade.dark : Shade.cream),
+            ),
+          ),
+          const SizedBox(width: 4),
+        ] else
+          ConstrainedBox(
+            constraints: BoxConstraints(minWidth: scaler.scale(24)),
+            child: Text('$rank', style: big(19, color: ink)),
+          ),
+        shirt,
+      ],
+    );
+  }
 }
 
 /// What each part of the game brought every player.
@@ -604,11 +647,14 @@ List<Widget> _matches(BuildContext context, _Sent sent, Cup cup, {int? most}) {
 
 /// The best eleven under the sky, then fair play, the awards and the records.
 class _Records extends StatelessWidget {
-  const _Records(this.of, this.stage, this.sent, {required this.pick, required this.again});
+  const _Records(this.of, this.stage, this.sent, {this.all = false, required this.pick, required this.again});
   final _Statistics of;
   final String stage;
   final _Sent sent;
   final Widget? pick;
+
+  /// Over all seasons of the cup, whose teams are then not those of [of].
+  final bool all;
   final Future<void> Function() again;
 
   static const Columns _fair = [('Matches', 61), ('Incidents', 70), ('Points lost', 78), ('Average', 62)], _won = [('Awards', 56)];
@@ -640,8 +686,8 @@ class _Records extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cup = of.cup, name = '${of.path} records';
-    final fair = sent.list('fairPlay'), own = sent.list('records'), teams = sent.list('teamRecords'), all = sent.list('matchAwards');
+    final cup = all ? null : of.cup, name = '${of.path} records';
+    final fair = sent.list('fairPlay'), own = sent.list('records'), teams = sent.list('teamRecords'), matches = sent.list('matchAwards');
     final awards = <String, List<Json>>{}, won = <int, List<String>>{};
     for (final a in sent.list('awards')) {
       if (a['entry'] case final Json e) {
@@ -673,7 +719,7 @@ class _Records extends StatelessWidget {
               lead: Ranked(r['rank'], sent.shirt(r['team'])),
             ),
         ]),
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(top: 10),
           child: Text('Average points a match, out of 10', style: sandText),
         ),
@@ -692,11 +738,11 @@ class _Records extends StatelessWidget {
           for (final MapEntry(key: team, value: titles) in winners)
             FigureRow(sent.team(team), _won, ['${titles.length}'], about: titles.join(', '), lines: 12, lead: sent.shirt(team)),
         ]),
-      if (cup != null && all.isNotEmpty) ...[
+      if (cup != null && matches.isNotEmpty) ...[
         SandPart('Awards of each match', _matches(context, sent, cup, most: _latest)),
-        if (all.length > _latest)
+        if (matches.length > _latest)
           _All(
-            count(all.length, 'match', 'matches'),
+            count(matches.length, 'match', 'matches'),
             () => open<void>(
               context,
               _WholePage('${of.path}$stage', 'Awards of each match', (c, s) => (null, const [], _matches(c, s, cup))),
@@ -712,7 +758,7 @@ class _Records extends StatelessWidget {
       scene: (_, _) => Column(
         children: [
           ?pick,
-          if (best.isEmpty) const SizedBox(height: 18) else _Eleven(of.eleven, best, sent, over: of.over),
+          if (best.isEmpty) const SizedBox(height: 18) else _Eleven((all ? 'Best eleven' : of.eleven), best, sent, over: of.over),
         ],
       ),
       sand: rows.take(3).toList(),
@@ -776,10 +822,10 @@ class _Eleven extends StatelessWidget {
             child: Text(
               title,
               textAlign: TextAlign.center,
-              style: big(25, color: Shade.dark),
+              style: big(25, color: Shade.ink),
             ),
           ),
-          if (!over) Text('So far', style: sandText.copyWith(color: Shade.dark)),
+          if (!over) Text('So far', style: sandText.copyWith(color: Shade.ink)),
           for (var i = 0; i < ids.length; i += row)
             Padding(
               padding: const EdgeInsets.only(top: 12),
@@ -802,7 +848,7 @@ class _Eleven extends StatelessWidget {
     );
   }
 
-  static const _name = TextStyle(fontSize: 13, height: 1.2, fontWeight: FontWeight.w600, color: Shade.dark);
+  static TextStyle get _name => TextStyle(fontSize: 13, height: 1.2, fontWeight: FontWeight.w600, color: Shade.ink);
 
   /// A longer word would break inside a third of a phone.
   static TextScaler _scale(BuildContext context) => MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6);
@@ -814,7 +860,7 @@ class _Eleven extends StatelessWidget {
         const CustomPaint(size: Size(68 * 272 / 310, 68), painter: _PaleShirt()),
         _lines(
           context,
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 5),
             child: DecoratedBox(
               decoration: BoxDecoration(color: paleInk, borderRadius: BorderRadius.all(Radius.circular(5))),
@@ -971,7 +1017,7 @@ class Podium extends StatelessWidget {
                 child: Text(
                   title!,
                   textAlign: TextAlign.center,
-                  style: big(25, color: Shade.dark),
+                  style: big(25, color: Shade.ink),
                 ),
               ),
             ),
@@ -1100,7 +1146,12 @@ class _Behind extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final u = size.height / Podium._foot;
     canvas
-      ..drawCircle(Offset(size.width / 2 + (x - 195) * u, 82 * u), 74 * u, Paint()..color = Shade.sun)
+      // The moon stays below the title, which is as light as it is.
+      ..drawCircle(
+        Offset(size.width / 2 + (x - 195) * u, (Shade.night ? 92 : 82) * u),
+        (Shade.night ? 50 : 74) * u,
+        Paint()..color = Shade.sun,
+      )
       ..scale(size.width / 390, u)
       ..drawPath(_hills, Paint()..color = Shade.hills);
   }
@@ -1126,7 +1177,7 @@ class _Rock extends CustomPainter {
           Offset(wide * 0.94, 12),
           Offset(wide, foot),
         ], true),
-        Paint()..color = const Color(0xff7a3a55),
+        Paint()..color = Shade.rock,
       )
       ..drawPath(
         Path()..addPolygon([
@@ -1136,7 +1187,7 @@ class _Rock extends CustomPainter {
           Offset(wide * 0.66, foot),
           Offset(wide * 0.72, 60),
         ], true),
-        Paint()..color = const Color(0xff54284a),
+        Paint()..color = Shade.rockSide,
       )
       ..drawPath(
         Path()..addPolygon([Offset(wide * 0.07, 10), Offset(wide * 0.2, 0), Offset(wide * 0.82, 0), Offset(wide * 0.94, 12)], true),

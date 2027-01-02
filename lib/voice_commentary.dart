@@ -223,7 +223,7 @@ class _VoiceCommentaryState extends State<VoiceCommentary> with WidgetsBindingOb
         alignment: Alignment.bottomCenter,
         heightFactor: 1,
         child: DecoratedBox(
-          decoration: BoxDecoration(color: Shade.dark, borderRadius: nameGround.borderRadius),
+          decoration: BoxDecoration(color: Shade.box, borderRadius: nameGround.borderRadius),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Column(

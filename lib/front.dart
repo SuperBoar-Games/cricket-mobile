@@ -16,6 +16,7 @@ import 'mine.dart';
 import 'models.dart';
 import 'motion.dart';
 import 'room.dart';
+import 'scoreboard.dart';
 import 'seen.dart';
 import 'session.dart';
 import 'settings.dart';
@@ -28,17 +29,16 @@ import 'world.dart';
 
 /// Something that waits, the most urgent with the lowest [rank]. [worn] is the shirt you wear there.
 class _Now {
-  const _Now(this.rank, this.title, this.about, [this.button, this.open, this.worn]) : sides = null, stand = null;
+  const _Now(this.rank, this.title, this.about, [this.button, this.open, this.worn]) : match = null;
 
-  /// A match being played: your side comes first.
-  const _Now.match(this.sides, this.stand, this.open, this.worn) : rank = 0, title = '', about = null, button = 'Go to the match';
+  /// A match being played.
+  const _Now.match(this.match, this.open) : rank = 0, title = '', about = null, button = 'Go to the match', worn = null;
   final int rank;
   final String title;
   final String? about, button;
   final VoidCallback? open;
   final (String, String)? worn;
-  final List<({String name, int side})>? sides;
-  final Stand? stand;
+  final Json? match;
 }
 
 class FrontPage extends StatefulWidget {
@@ -80,7 +80,7 @@ class _FrontPageState extends State<FrontPage> with Asks {
     final light = _spot.currentState!, at = light.place(spot, onScreen: true)!;
     final from = RRect.fromRectAndRadius(at, const Radius.circular(24));
     light.look(spot);
-    Turn.out(from, Shade.dark, () => go((from, Shade.dark)));
+    Turn.out(from, Shade.box, () => go((from, Shade.box)));
   }
 
   // Not removed again: the frame disposes both together.
@@ -143,6 +143,7 @@ class _FrontPageState extends State<FrontPage> with Asks {
                     : error == null
                     ? const _Now(0, 'Opening your map', 'Your place, your crowns and your cups')
                     : _Now(0, 'Your map did not load', error, 'Try again', _mine.load),
+                _mine,
               ),
             ],
           ),
@@ -249,13 +250,7 @@ class _FrontPageState extends State<FrontPage> with Asks {
     if (invited && m['side'] == 0 || m['status'] == 'finished' || m['status'] == 'closed') return null;
     final own = _room(m['cup'])?.own;
     if (Mine.isOn(m)) {
-      final hosts = (name: m['host'] as String, side: 0), guests = (name: m['guest'] as String, side: 1);
-      return _Now.match(
-        m['side'] == 1 ? [guests, hosts] : [hosts, guests],
-        _mine.scores[m['id']],
-        () => openMatch(context, m['id']),
-        own == null ? null : (own.jersey, own.emblem),
-      );
+      return _Now.match(m, () => openMatch(context, m['id']));
     }
     return _Now(
       invited ? 2 : 1,
@@ -314,47 +309,16 @@ class _FrontPageState extends State<FrontPage> with Asks {
   }
 }
 
-/// A side of the match that is on, as a line of a scoreboard.
-class _Side extends StatelessWidget {
-  const _Side(this.name, {required this.own, required this.score, required this.bats});
-  final String name;
-  final String? score;
-  final bool own, bats;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    spacing: 8,
-    children: [
-      Expanded(
-        child: Row(
-          spacing: 8,
-          children: [
-            Flexible(
-              child: Text(
-                name,
-                maxLines: largeText(context) ? 2 : 1,
-                overflow: TextOverflow.ellipsis,
-                style: big(19, color: own ? Tone.onNight : Shade.onSea),
-              ),
-            ),
-            if (own) const Tag('You', color: Chart.sand, ink: Shade.dark),
-          ],
-        ),
-      ),
-      if (score case final score?) Text(score, style: big(19, color: bats ? Chart.sand : Shade.onSea)),
-    ],
-  );
-}
-
 /// The one thing that is most urgent, always in reach at the bottom.
 class _Bar extends StatelessWidget {
-  const _Bar(this.now);
+  const _Bar(this.now, [this.mine]);
   final _Now now;
+  final Mine? mine;
 
   @override
   Widget build(BuildContext context) {
     // The scoreboard needs the whole width.
-    final large = largeText(context), below = large || now.sides != null;
+    final large = largeText(context), below = large || now.match != null;
     final button = switch (now.button) {
       final label? => Give(
         FilledButton(
@@ -370,40 +334,29 @@ class _Bar extends StatelessWidget {
       ),
       _ => null,
     };
-    final row = Row(
-      spacing: 12,
-      children: [
-        if (now.worn case (final jersey, final emblem)?) Shirt(jersey, emblem, size: 48),
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 2,
-            children: [
-              if (now.sides case final sides?) ...[
-                for (final s in sides)
-                  _Side(s.name, own: s == sides.first, score: now.stand?.scores[s.side], bats: now.stand?.batting == s.side),
-                if (now.stand == null) Text('Being played now', style: small.copyWith(color: Shade.onSea)),
-              ] else
-                Text(
-                  now.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: big(21, color: Tone.onNight),
-                ),
-              if (now.about case final about?)
-                Text(
-                  about,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: small.copyWith(color: Shade.onSea),
-                ),
-            ],
+    final row = switch (now.match) {
+      final m? => KeepScores(mine!, child: OwnScore(m, mine!)),
+      _ => Row(
+        spacing: 12,
+        children: [
+          if (now.worn case (final jersey, final emblem)?) Shirt(jersey, emblem, size: 48),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Whole(now.title, lines: 2, style: big(21, color: Tone.onNight)),
+                if (now.about case final about?) Text(about, style: small.copyWith(color: Shade.onSea)),
+              ],
+            ),
           ),
-        ),
-        if (!below) ?button,
-      ],
-    );
+          if (!below) ?button,
+        ],
+      ),
+    };
+    // A match in larger letters would leave a low phone no room for the map.
+    final tight = now.rank == 0 && !large && MediaQuery.sizeOf(context).height < 700;
     final bar = SafeArea(
       top: false,
       minimum: const EdgeInsets.only(bottom: 12),
@@ -412,21 +365,19 @@ class _Bar extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(maxWidth: 560),
           margin: const EdgeInsets.symmetric(horizontal: 12),
-          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+          padding: tight ? const EdgeInsets.fromLTRB(14, 8, 12, 8) : const EdgeInsets.fromLTRB(14, 12, 12, 12),
           decoration: card,
           child: below
               ? Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 10,
+                  spacing: tight ? 6 : 10,
                   children: [row, ?button],
                 )
               : row,
         ),
       ),
     );
-    // Two long names in larger letters would leave a low phone no room for the map.
-    final tight = now.rank == 0 && !large && MediaQuery.sizeOf(context).height < 700;
     return tight ? MediaQuery.withClampedTextScaling(maxScaleFactor: 1, child: bar) : bar;
   }
 }

@@ -354,20 +354,8 @@ class GroundPage extends StatelessWidget {
                 const WeatherCredit(),
               ]);
             }),
-            if (g.historic != null)
-              _records(r)
-            else if (r['matches'] > 0)
-              SandPart(count(r['matches'], 'match here', 'matches here'), [
-                Numbers([
-                  ('Won', '${r['won']}'),
-                  ('Lost', '${r['lost']}'),
-                  ('First innings', '${r['firstInnings'] ?? '-'}'),
-                  ('Batting first won', '${r['battingFirst']}'),
-                  ('Chasing won', '${r['chasing']}'),
-                ]),
-                const SizedBox(height: 12),
-                Numbers([('Wickets to pace', '${r['paceWickets']}'), ('Wickets to spin', '${r['spinWickets']}')]),
-              ]),
+            if (g.historic != null) _records(r) else const SizedBox.shrink(),
+            _History(room, team),
           ]);
         },
       ),
@@ -408,7 +396,7 @@ class GroundPage extends StatelessWidget {
 
   static Widget _records(Json r) => SandPart('Stadium records', [
     if (r['matches'] == 0)
-      const Text('Records appear after the first completed match.', style: sandText)
+      Text('Records appear after the first completed match.', style: sandText)
     else
       Facts([
         ('Matches hosted', '${r['matches']}'),
@@ -423,6 +411,86 @@ class GroundPage extends StatelessWidget {
   static Widget _climate(BuildContext context, String? error) => error == null
       ? const SandPart('Climate', [SizedBox(height: 120, child: Loading.rows('Loading the climate'))])
       : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const SandHead('Climate'), Notice(error, warn: true)]);
+}
+
+/// What the manager of a team has done here and in all cups: matches on this ground, against whom, finals and awards.
+class _History extends StatelessWidget {
+  const _History(this.room, this.team);
+  final Room room;
+  final int team;
+
+  static const Columns _met = [('Played', 52), ('Won', 40), ('Lost', 40), ('Tied', 40)];
+  static const _results = {'won': 'Champions', 'lost': 'Runners-up', 'to play': 'To play'};
+
+  @override
+  Widget build(BuildContext context) => Fetch(
+    '/v1/cups/${room.id}/teams/$team/history',
+    version: room.version,
+    instead: (_, error) => error == null
+        ? const SandPart('Matches here', [SizedBox(height: 120, child: Loading.rows('Loading the matches here'))])
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const SandHead('Matches here'), Notice(error, warn: true)]),
+    (context, answer, _) {
+      final Json r = answer['ground'];
+      List<Json> list(String key) => (answer[key] as List? ?? const []).cast<Json>();
+      final finals = list('finals'), awards = list('fairPlayAwards'), rivals = list('rivals');
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SandPart('Matches here', [
+            if (r['matches'] == 0)
+              Text('No matches played here yet.', style: sandText)
+            else
+              Numbers([
+                ('Matches', '${r['matches']}'),
+                ('Won', '${r['won']}'),
+                ('Lost', '${r['lost']}'),
+                ('Tied', '${r['tied'] ?? 0}'),
+                ('Won batting first', '${r['battingFirst']}'),
+                ('Won chasing', '${r['chasing']}'),
+                ('Usual first innings', '${r['firstInnings'] ?? 'None yet'}'),
+                ('Pace wickets', '${r['paceWickets']}'),
+                ('Spin wickets', '${r['spinWickets']}'),
+              ]),
+          ]),
+          if (rivals.isNotEmpty) ...[
+            FigureTable('Against other managers', _met, [
+              for (final x in rivals)
+                FigureRow(x['name'], _met, ['${x['played']}', '${x['won']}', '${x['lost']}', '${x['tied']}'], main: 1),
+            ]),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('In all cups', style: sandText),
+            ),
+          ],
+          SandPart(
+            'Finals',
+            aside: finals.isEmpty ? null : Text('${count(answer['titles'], 'title')} from ${count(finals.length, 'final')}'),
+            [
+              if (finals.isEmpty) Text('${room.cup.team(team)?.manager ?? 'This team'} has not reached a final yet.', style: sandText),
+              for (final f in finals)
+                SandRow(
+                  f['name'],
+                  about: f['team'],
+                  end: Text(_results[f['result']] ?? '', style: sandText),
+                  onTap: () => open<void>(context, CupPage(CupLink(f['cup']))).ignore(),
+                  last: f == finals.last,
+                ),
+            ],
+          ),
+          if (awards.isNotEmpty)
+            SandPart('Awards', [
+              for (final a in awards)
+                SandRow(
+                  'Fair Play Award',
+                  about: a['name'],
+                  onTap: () => open<void>(context, CupPage(CupLink(a['cup']))).ignore(),
+                  last: a == awards.last,
+                ),
+            ]),
+        ],
+      );
+    },
+  );
 }
 
 /// The soil of a strip of your own ground, while it can be chosen.

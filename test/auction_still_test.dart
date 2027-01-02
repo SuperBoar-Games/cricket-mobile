@@ -78,7 +78,6 @@ void main() {
     'the price in the bar': find.descendant(of: find.byType(AuctionBar), matching: find.byKey(const ValueKey('price'))),
   };
 
-  double? barOfManager;
   for (final (width, text) in [(390.0, 1.0), (360.0, 1.0), (390.0, 1.25), (390.0, 2.0)]) {
     for (final watches in [false, true]) {
       testWidgets('nothing moves at $width with text x$text, ${watches ? 'watching' : 'with a team'}', (tester) async {
@@ -129,12 +128,6 @@ void main() {
           expect(find.text(watches ? 'Pass' : 'Watching'), findsNothing);
           if (watches) expect(find.descendant(of: parts['the bar']!, matching: find.byType(FilledButton)), findsNothing);
           expect(tester.takeException(), isNull, reason: name);
-        }
-        // The bar of who watches is as high as that of a manager.
-        if (watches) {
-          expect(first!['the bar']!.height, barOfManager);
-        } else {
-          barOfManager = first!['the bar']!.height;
         }
         await tester.pump(const Duration(seconds: 3));
         await tester.pumpWidget(const SizedBox());

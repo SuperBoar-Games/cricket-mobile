@@ -19,7 +19,7 @@ Offset _spot(int i) => Offset(22 + 48.0 * i, i.isOdd ? 19 : 25);
 
 /// Tells the name of a station after a touch, until the next one.
 class CupWay extends StatefulWidget {
-  const CupWay(this.status, {super.key, this.teams, this.night = false});
+  const CupWay(this.status, {super.key, this.teams, this.night = false, this.aside = false});
   final String status;
 
   /// Who is in, and how many places there are. Shown only while teams join.
@@ -27,6 +27,9 @@ class CupWay extends StatefulWidget {
 
   /// On a dark card.
   final bool night;
+
+  /// The name of the station stands beside the way, not below it.
+  final bool aside;
 
   @override
   State<CupWay> createState() => _CupWayState();
@@ -52,58 +55,72 @@ class _CupWayState extends State<CupWay> {
         ? soft
         : widget.night
         ? Shade.cream
-        : Shade.dark;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          label: over ? 'Finished, all ${_names.length} stages done' : 'Stage ${now + 1} of ${_names.length}: ${_names[now].toLowerCase()}',
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: _widest),
-            child: AspectRatio(
-              aspectRatio: _wide / _high,
-              child: LayoutBuilder(
-                builder: (context, room) => TapRegion(
-                  onTapOutside: _told == null ? null : (_) => setState(() => _told = null),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    excludeFromSemantics: true,
-                    onTapUp: (d) => _tell((d.localPosition.dx / room.maxWidth * _names.length).floor().clamp(0, _names.length - 1)),
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Positioned.fill(
-                          child: TweenAnimationBuilder(
-                            key: ValueKey(_told),
-                            tween: Tween(begin: Motion.still ? 1.0 : 0.0, end: 1.0),
-                            duration: Motion.short,
-                            curve: Curves.easeOut,
-                            builder: (context, grown, _) => CustomPaint(
-                              painter: _Way(now, over: over, night: widget.night, ink: ink, soft: soft, told: _told, grown: grown),
-                            ),
-                          ),
+        : Shade.ink;
+    final way = Semantics(
+      label: over ? 'Finished, all ${_names.length} stages done' : 'Stage ${now + 1} of ${_names.length}: ${_names[now].toLowerCase()}',
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _widest),
+        child: AspectRatio(
+          aspectRatio: _wide / _high,
+          child: LayoutBuilder(
+            builder: (context, room) => TapRegion(
+              onTapOutside: _told == null ? null : (_) => setState(() => _told = null),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onTapUp: (d) => _tell((d.localPosition.dx / room.maxWidth * _names.length).floor().clamp(0, _names.length - 1)),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fill(
+                      child: TweenAnimationBuilder(
+                        key: ValueKey(_told),
+                        tween: Tween(begin: Motion.still ? 1.0 : 0.0, end: 1.0),
+                        duration: Motion.short,
+                        curve: Curves.easeOut,
+                        builder: (context, grown, _) => CustomPaint(
+                          painter: _Way(now, over: over, night: widget.night, ink: ink, soft: soft, told: _told, grown: grown),
                         ),
-                        Positioned(left: 0, right: 0, bottom: room.maxHeight + 5, child: _tip(now, over, room.maxWidth)),
-                      ],
+                      ),
                     ),
-                  ),
+                    Positioned(left: 0, right: 0, bottom: room.maxHeight + 5, child: _tip(now, over, room.maxWidth)),
+                  ],
                 ),
               ),
             ),
           ),
         ),
+      ),
+    );
+    final name = ExcludeSemantics(
+      child: Text(over ? 'Finished' : _names[now], style: bold.copyWith(color: ink, height: 1.25)),
+    );
+    final places = teams == null ? null : Text('${teams.taken} of ${teams.places} teams', style: sandText.copyWith(color: soft));
+    if (widget.aside) {
+      return Row(
+        spacing: 14,
+        children: [
+          Expanded(flex: 9, child: way),
+          Expanded(
+            flex: 5,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [name, ?places, if (widget.status == 'auction') const Sign('On now', gold: true)],
+            ),
+          ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        way,
         const SizedBox(height: 4),
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 10,
           runSpacing: 2,
-          children: [
-            ExcludeSemantics(
-              child: Text(over ? 'Finished' : _names[now], style: bold.copyWith(color: ink)),
-            ),
-            if (teams != null) Text('${teams.taken} of ${teams.places} teams', style: sandText.copyWith(color: soft)),
-            if (widget.status == 'auction') const Sign('On now', gold: true),
-          ],
+          children: [name, ?places, if (widget.status == 'auction') const Sign('On now', gold: true)],
         ),
         if (teams != null)
           Padding(
@@ -142,8 +159,8 @@ class _CupWayState extends State<CupWay> {
                   duration: slide,
                   child: Transform.rotate(
                     angle: pi / 4,
-                    child: const ColoredBox(
-                      color: Shade.dark,
+                    child: ColoredBox(
+                      color: Shade.box,
                       child: SizedBox.square(dimension: arrow),
                     ),
                   ),
@@ -154,7 +171,7 @@ class _CupWayState extends State<CupWay> {
                 heightFactor: 1,
                 duration: slide,
                 child: DecoratedBox(
-                  decoration: const BoxDecoration(color: Shade.dark, borderRadius: BorderRadius.all(Radius.circular(11))),
+                  decoration: BoxDecoration(color: Shade.box, borderRadius: BorderRadius.all(Radius.circular(11))),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     child: FittedBox(
@@ -190,15 +207,18 @@ class _CupWayState extends State<CupWay> {
 
 /// A cup in a list: what it is, and below that how far it is, over the whole width.
 class CupRow extends StatelessWidget {
-  const CupRow(this.title, this.status, {super.key, required this.about, this.lead, this.teams, required this.onTap});
+  const CupRow(this.title, this.status, {super.key, required this.about, this.part, this.lead, this.teams, required this.onTap});
   final String title, status, about;
+
+  /// Which part of something larger the cup is, on a line of its own.
+  final String? part;
   final Widget? lead;
   final ({int taken, int places})? teams;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final way = CupWay(status, teams: teams), beside = MediaQuery.sizeOf(context).width >= 2 * _widest;
+    final beside = MediaQuery.sizeOf(context).width >= 2 * _widest, over = status == 'finished';
     final cup = Row(
       spacing: 12,
       children: [
@@ -208,20 +228,36 @@ class CupRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title, style: bold.copyWith(fontSize: 16)),
-              Text(about, style: sandText),
+              if (part case final part?) Text(part, style: sandText),
+              if (about.isNotEmpty) Text(about, style: sandText),
             ],
           ),
         ),
-        if (beside) SizedBox(width: _widest, child: way),
-        const Icon(Icons.chevron_right, color: Shade.onSand),
+        if (over)
+          Text('Finished', style: sandText)
+        else if (beside)
+          SizedBox(
+            width: _widest,
+            child: CupWay(status, teams: teams),
+          ),
+        Icon(Icons.chevron_right, color: Shade.onSand),
       ],
     );
     return SandLine(
       onTap: onTap,
       last: LastRow.of(context),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: beside ? cup : Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [cup, way]),
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: over || beside
+            ? cup
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [
+                  cup,
+                  CupWay(status, teams: teams, aside: !largeText(context)),
+                ],
+              ),
       ),
     );
   }
@@ -259,8 +295,8 @@ class _Way extends CustomPainter {
         _draw(canvas, at, i, 1, soft);
       } else if (i == now || i == told) {
         final size = i == now ? 1.0 : 0.32 + 0.56 * grown;
-        canvas.drawCircle(at, 19 * size, Paint()..color = night ? Shade.gold : Shade.dark);
-        _draw(canvas, at, i, size, night ? Shade.dark : Shade.gold);
+        canvas.drawCircle(at, 19 * size, Paint()..color = night ? Shade.gold : Shade.pick);
+        _draw(canvas, at, i, size, night || Shade.night ? Shade.dark : Shade.gold);
       }
     }
   }

@@ -36,15 +36,15 @@ class Speech extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final night = own || dark, ink = night ? Shade.cream : Shade.dark, soft = night ? Shade.onSea : Shade.onSand;
+    final night = own || dark, ink = night ? Shade.cream : Shade.ink, soft = night ? Shade.onSea : Shade.onSand;
     final from = shirt == null ? const Disc(Icon(Icons.groups)) : Shirt(shirt!.$1, shirt!.$2, size: 48);
     final bubble = CustomPaint(
       painter: _Bubble(
         dark
             ? Shade.dark2
             : own
-            ? Shade.dark
-            : Shade.cream,
+            ? Shade.box
+            : Shade.paper,
         own,
       ),
       child: Padding(

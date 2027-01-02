@@ -1,6 +1,8 @@
 /// What the organisers arrange: who helps, when the auction starts, who runs a team, the watch link, and cancelling.
 library;
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'cup.dart';
@@ -27,7 +29,7 @@ class OrganisePage extends StatelessWidget {
       builder: (context, _) {
         if (!room.loaded) return const Beach(child: Loading('Loading the cup', [Pale.cards]));
         return SandList('organise ${room.id}', [
-          if (room.you.can('resetCode')) ..._code(context),
+          if (room.you.code != null) CupCode(room),
           if (room.cup.status == 'open') AuctionTime(room),
           _helper(),
           _teams(context),
@@ -67,7 +69,7 @@ class OrganisePage extends StatelessWidget {
   Widget _teams(BuildContext context) {
     final teams = [...room.cup.teams.where((t) => !t.removed)];
     return SandPart('Teams and managers', [
-      if (teams.isEmpty) const SandLine(last: true, child: Text('Nobody has registered yet.', style: sandText)),
+      if (teams.isEmpty) SandLine(last: true, child: Text('Nobody has registered yet.', style: sandText)),
       for (final t in teams)
         SandRow(
           t.name,
@@ -88,8 +90,8 @@ class OrganisePage extends StatelessWidget {
         Abreast([
           FilledButton(
             style: second,
-            onPressed: code == null ? null : () => copy(context, address(context, '/watch/$code'), 'Watch link copied.'),
-            child: const Text('Copy watch link', textAlign: TextAlign.center),
+            onPressed: code == null ? null : () => shareLink(context, address(context, '/watch/$code'), 'Watch link copied.'),
+            child: const Text('Share watch link', textAlign: TextAlign.center),
           ),
           Go('Make a new link', () async {
             final sure = await confirm(
@@ -105,47 +107,19 @@ class OrganisePage extends StatelessWidget {
     );
   }
 
-  List<Widget> _code(BuildContext context) => [
-    const SizedBox(height: 12),
-    Night(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 4,
-        children: [
-          Text('Cup code', style: big(20)),
-          if (room.you.code case final code?)
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(code, style: big(44, color: Shade.gold)),
-            ),
-          const Text('Whoever has it can find this cup and register.', style: seaText),
-          const SizedBox(height: 6),
-          Go('Make a new code', () async {
-            final sure = await confirm(
-              context,
-              title: 'Make a new cup code?',
-              body: 'The old code and its link stop working. Managers who have a team stay in the cup.',
-              yes: 'Make a new code',
-            );
-            if (sure) await room.act('resetCode', 'POST', 'code');
-          }, primary: false),
-        ],
-      ),
-    ),
-  ];
-
-  Widget _cancel(BuildContext context) => Go('Cancel the cup', () async {
+  Widget _cancel(BuildContext context) => Go(room.cup.number > 1 ? 'Cancel the season' : 'Cancel the cup', () async {
     final navigator = Navigator.of(context), frame = Frame.around(context), cup = room.cup;
     final region = cup.immortal ? regionOf(context, room.id) : null;
     final mode = room.cup.ownerOnly ? Contest.conquest : Contest.dominion;
+    final later = cup.number > 1;
     final sure = await confirm(
       context,
-      title: 'Cancel ${room.cup.name}?',
-      body: 'All teams, players and matches of this cup are over for everyone. It cannot be undone.',
-      yes: 'Cancel the cup',
-      no: 'Keep the cup',
+      title: later ? 'Cancel season ${cup.number}?' : 'Cancel ${cup.name}?',
+      body: later
+          ? 'This season is over for everyone. The seasons before it stay. It cannot be undone.'
+          : 'All teams, players and matches of this cup are over for everyone. It cannot be undone.',
+      yes: later ? 'Cancel the season' : 'Cancel the cup',
+      no: later ? 'Keep the season' : 'Keep the cup',
       danger: true,
     );
     if (!sure) return;
@@ -171,7 +145,7 @@ class AuctionTime extends StatelessWidget {
       aside: at == null ? null : Text(when(context, at)),
       OrganisePage.card(
         room.cup.recruitment == null
-            ? 'It starts by itself once every manager is ready and has agreed to the time.'
+            ? 'With a planned time it starts by itself once every manager is ready and has agreed.'
             : 'Schedule a start time or start the auction when you are ready.',
         Abreast([
           Go(at == null ? 'Plan the auction' : 'Change the time', () async {
@@ -267,10 +241,35 @@ class _PersonFieldState extends State<PersonField> {
 }
 
 /// What can be done about one team.
-class _Manage extends StatelessWidget {
+class _Manage extends StatefulWidget {
   const _Manage(this.room, this.id);
   final Room room;
   final int id;
+
+  @override
+  State<_Manage> createState() => _ManageState();
+}
+
+class _ManageState extends State<_Manage> {
+  late final room = widget.room, id = widget.id;
+
+  // Nothing tells the page that a manager left, so it asks while this is open.
+  late final Timer _asking;
+
+  @override
+  void initState() {
+    super.initState();
+    _asking = Timer.periodic(const Duration(seconds: 10), (_) {
+      final may = room.you.managed(id);
+      if (may.codeOf('handOver') == 'manager_here' || may.codeOf('removeManager') == 'team_playing') room.ask().ignore();
+    });
+  }
+
+  @override
+  void dispose() {
+    _asking.cancel();
+    super.dispose();
+  }
 
   static const _leaves = {
     'open': 'The place is free again.',
@@ -296,7 +295,7 @@ class _Manage extends StatelessWidget {
       }
 
       return Sheet(team.name, [
-        if (may.can('handOver')) ...[
+        if (code != null || may.can('handOver')) ...[
           const Text(
             'Whoever opens a hand-over link signed in takes over this team, with its players and money. It works once.',
             style: seaText,
@@ -306,21 +305,23 @@ class _Manage extends StatelessWidget {
           else ...[
             FilledButton(
               onPressed: () {
-                copy(context, address(context, '/cups/${room.id}/takeover', code), 'Hand-over link copied.');
-                Navigator.pop(context);
+                shareLink(context, address(context, '/cups/${room.id}/takeover', code), 'Hand-over link copied.');
               },
-              child: const Text('Copy hand-over link'),
+              child: const Text('Share the link'),
             ),
             Go('Cancel the link', () => room.act('team$id', 'DELETE', 'teams/$id/handover'), primary: false, inline: true),
           ],
         ],
+        if (!may.can('handOver'))
+          if (may.why('handOver') case final why?) Text(why, style: seaText),
+        if (may.can('handOver') && may.codeOf('removeManager') == 'team_playing') Text(may.why('removeManager')!, style: seaText),
         if (may.can('removeManager'))
           Go(
             started ? 'Hand to the computer' : 'Remove from the cup',
             () => sure(
               'Remove ${team.manager}?',
               started
-                  ? 'The computer takes over ${team.name} with its players and money. This cannot be undone.'
+                  ? 'The computer takes over ${team.name} with its players and money. You can give it to somebody again with a hand-over link.'
                   : '${team.name} leaves the cup, and the place is free again.',
               'Remove manager',
               'teams/$id/manager',

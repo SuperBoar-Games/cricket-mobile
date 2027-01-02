@@ -7,7 +7,6 @@ import 'package:cricket/frame.dart';
 import 'package:cricket/friendly.dart';
 import 'package:cricket/models.dart';
 import 'package:cricket/movable.dart';
-import 'package:cricket/my_matches.dart';
 import 'package:cricket/scene.dart';
 import 'package:cricket/session.dart';
 import 'package:cricket/theme.dart';
@@ -101,22 +100,23 @@ void main() {
       }),
     );
     Json sent() => api.asked.lastWhere((a) => a.$1 == 'POST /v1/matches').$2!;
-    Finder shirt(String id) => find.bySemanticsLabel('Squad $id').first;
 
     /// The page of the match that opens is never at rest.
-    Future<void> start(WidgetTester tester, String button) async {
+    Future<void> press(WidgetTester tester, String button) async {
       await tester.tap(find.text(button));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
     }
 
-    /// Takes the fourth batter out and the first reserve in, and saves.
-    Future<void> change(WidgetTester tester, String squad) async {
+    Future<void> start(WidgetTester tester) async {
       await tap(tester, find.text('Set up your team'));
-      expect(find.text('Your usual eleven'), findsOneWidget);
+      await press(tester, 'Start match');
+    }
+
+    /// Takes the fourth batter out and the first reserve in.
+    Future<void> change(WidgetTester tester, String squad) async {
       await tap(tester, find.byTooltip('Drop Man ${squad}3'));
       await tap(tester, find.text('Man ${squad}11'));
-      await tap(tester, find.text('Save team'));
     }
 
     for (final text in [1.0, 2.0]) {
@@ -131,21 +131,11 @@ void main() {
         expect(label.didExceedMaxLines, isFalse);
         expect(tester.getTopLeft(name('c')).dy > tester.getTopLeft(name('a')).dy, text == 2);
         await tap(tester, name('c'));
-        await start(tester, 'Start match');
+        await start(tester);
         expect(sent()['squad'], 'c');
         await tester.pumpWidget(const SizedBox());
       });
     }
-
-    testWidgets('the way to the team is in sight on a small phone', (tester) async {
-      await show(tester, api, const QuickPage(), size: const Size(360, 640));
-      final way = tester.getRect(find.widgetWithText(FilledButton, 'Set up your team'));
-      final start = tester.getRect(find.widgetWithText(FilledButton, 'Start match'));
-      expect((way.top, way.size), (start.top, start.size), reason: 'side by side in the bar');
-      expect(start.bottom, lessThan(640));
-      expect(tester.getBottomLeft(find.text('Your usual eleven')).dy, lessThan(way.top));
-      await tester.pumpWidget(const SizedBox());
-    });
 
     testWidgets('explains a missing opponent and retries loading squads', (tester) async {
       var count = 1;
@@ -156,30 +146,11 @@ void main() {
       });
       await show(tester, incomplete, const QuickPage());
       expect(find.text('Quick matches are unavailable'), findsOneWidget);
-      expect(find.text('Start match'), findsNothing);
+      expect(find.text('Set up your team'), findsNothing);
       count = 2;
       await tap(tester, find.text('Try again'));
       expect(find.text('Quick matches are unavailable'), findsNothing);
-      expect(find.text('Start match'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('the bar leaves the field in sight above the keyboard, at large text too', (tester) async {
-      tester.platformDispatcher.textScaleFactorTestValue = 2;
-      addTearDown(tester.platformDispatcher.clearAllTestValues);
-      await show(tester, api, const QuickPage(), size: const Size(360, 640));
-      await tester.tap(find.text('Person'));
-      await tester.pump();
-      await tester.showKeyboard(find.byType(TextField));
-      tester.view.viewInsets = FakeViewPadding(bottom: 300 * tester.view.devicePixelRatio);
-      addTearDown(tester.view.resetViewInsets);
-      for (var i = 0; i < 8; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-      final field = tester.getRect(find.byType(TextField)), bar = tester.getRect(find.byType(Night).last);
-      expect(field.bottom, lessThanOrEqualTo(bar.top));
-      expect(field.top, greaterThan(64));
-      expect(find.text('Set up your team'), findsNothing);
+      expect(find.text('Set up your team'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -205,44 +176,29 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(cards.last);
         await tester.pumpAndSettle();
-        await start(tester, 'Start match');
+        await start(tester);
         expect(sent()['pitch'], 'dry');
         await tester.pumpWidget(const SizedBox());
         semantics.dispose();
       });
     }
 
-    testWidgets('is sent without a sheet when nothing was changed', (tester) async {
+    testWidgets('is sent with the eleven that was set up, which each team keeps', (tester) async {
       await show(tester, api, const QuickPage());
-      await start(tester, 'Start match');
-      expect(sent(), {'squad': 'a', 'opponent': 'b'});
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('takes the sheet that was set up, and each team keeps its own', (tester) async {
-      await show(tester, api, const QuickPage());
+      await tap(tester, find.text('Set up your team'));
       await change(tester, 'a');
-      expect(find.text('Changed by you'), findsOneWidget);
-      await tap(tester, shirt('c'));
-      expect(find.text('Your usual eleven'), findsOneWidget);
-      await tap(tester, shirt('a'));
-      expect(find.text('Changed by you'), findsOneWidget);
-      await start(tester, 'Start match');
-      expect(sent()['squad'], 'a');
-      expect(sent()['sheet']['xi'], ['a0', 'a1', 'a2', for (var i = 4; i < 12; i++) 'a$i']);
+      await press(tester, 'Start match');
+      final eleven = ['a0', 'a1', 'a2', for (var i = 4; i < 12; i++) 'a$i'];
+      expect((sent()['squad'], sent()['opponent']), ('a', 'b'));
+      expect(sent()['sheet']['xi'], eleven);
       await tester.pumpWidget(const SizedBox());
-    });
 
-    testWidgets('goes to a person with the sheet, without fields against batters of a squad', (tester) async {
+      // Somebody who comes by the link gets no fields against batters of a squad.
       await show(tester, api, const QuickPage());
-      await change(tester, 'a');
       await tap(tester, find.text('Person'));
-      await tester.enterText(find.byType(TextField), 'milo');
-      await tester.pumpAndSettle();
-      expect(find.text('Changed by you'), findsOneWidget);
-      await start(tester, 'Send invitation');
-      expect((sent()['against'], sent()['opponent']), ('milo', null));
-      expect(sent()['sheet']['xi'], hasLength(11));
+      await press(tester, 'Create link');
+      expect((sent()['link'], sent()['opponent']), (true, null));
+      expect(sent()['sheet']['xi'], eleven);
       expect(sent()['sheet']['against'] ?? const <Json>[], isEmpty);
       await tester.pumpWidget(const SizedBox());
     });
@@ -250,8 +206,8 @@ void main() {
     testWidgets('needs eleven players', (tester) async {
       await show(tester, api, const QuickPage());
       await tap(tester, find.text('Set up your team'));
-      await tap(tester, find.byTooltip('Drop Man a3'));
-      await tap(tester, find.text('Save team'));
+      await tap(tester, find.byTooltip('Drop Man a4'));
+      await tap(tester, find.text('Start match'));
       expect(find.text('Pick 11 players first.'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
@@ -415,8 +371,7 @@ void main() {
       matches = [...matches, _match(2, 'playing')];
       s.link.onMessage!(Message({}));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Being played now'), findsOneWidget);
-      expect(find.text('Host 2'), findsOneWidget);
+      expect(find.text('Go to the match'), findsOneWidget);
       expect(find.text('Guest 2'), findsOneWidget);
       matches = [_match(2, 'finished')];
       final now = api.held.clock();
@@ -430,25 +385,6 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       // It gives up dialling only then.
       await tester.pump(const Duration(seconds: 11));
-    });
-
-    testWidgets('stands before the finished ones under Quick, also when it began after the page was seen', (tester) async {
-      await show(tester, api, const Frame());
-      final frame = tester.state<FrameState>(find.byType(Frame))..go(Place.matches);
-      await tester.pumpAndSettle();
-      await tap(tester, find.widgetWithText(Tab, 'Quick'));
-      expect(find.byType(QuickMatch), findsOneWidget);
-      frame.go(Place.home);
-      await tester.pumpAndSettle();
-      matches = [...matches, _match(2, 'playing')];
-      final now = api.held.clock();
-      api.held.clock = () => now + 60000;
-      frame.go(Place.matches);
-      await tester.pumpAndSettle();
-      expect(find.byType(QuickMatch).hitTestable(), findsNWidgets(2));
-      expect(tester.widget<QuickMatch>(find.byType(QuickMatch).hitTestable().first).match['id'], 2);
-      expect(find.text('Go to the match').hitTestable(), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
     });
   });
 }

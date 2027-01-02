@@ -73,8 +73,11 @@ class Tick extends StatelessWidget {
 
 /// One of a list, by its words.
 class Pick<T> extends StatefulWidget {
-  const Pick(this.value, this.choices, this.pick, {super.key, this.label, this.notes = const {}});
+  const Pick(this.value, this.choices, this.pick, {super.key, this.label, this.notes = const {}, this.sign = false});
   final T value;
+
+  /// A small sign for the line under a title, in place of a field.
+  final bool sign;
   final Map<T, String> choices;
   final Map<T, String> notes;
   final String? label;
@@ -108,6 +111,34 @@ class _PickState<T> extends State<Pick<T>> {
   @override
   Widget build(BuildContext context) {
     final colours = Theme.of(context).colorScheme, on = widget.pick != null;
+    if (widget.sign) {
+      return Semantics(
+        button: true,
+        expanded: _open,
+        label: widget.label,
+        child: GestureDetector(
+          key: _field,
+          behavior: HitTestBehavior.opaque,
+          onTap: _drop,
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: colours.primary, borderRadius: const BorderRadius.all(Radius.circular(99))),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(11, 2, 5, 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    widget.choices[widget.value] ?? '',
+                    style: TextStyle(fontSize: 13.5, height: 1.4, fontWeight: FontWeight.w600, color: colours.onPrimary),
+                  ),
+                  Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: colours.onPrimary),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final field = MergeSemantics(
       child: Semantics(
         button: true,
@@ -129,8 +160,6 @@ class _PickState<T> extends State<Pick<T>> {
                   Expanded(
                     child: Text(
                       widget.choices[widget.value] ?? '',
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
                       // Larger, the field takes the page from what is chosen for.
                       textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5),
                       style: TextStyle(fontSize: 16, height: 1.5, fontWeight: FontWeight.w500, color: colours.onSurface),
@@ -306,7 +335,7 @@ class _Beside extends SingleChildLayoutDelegate {
   final double top, bottom;
   final int rows;
 
-  static const _gap = 8.0;
+  static const _gap = 8.0, _least = 150.0;
 
   (bool, double) _side(Size page) {
     final below = page.height - bottom - field.bottom - _gap, above = field.top - top - _gap;
@@ -316,7 +345,7 @@ class _Beside extends SingleChildLayoutDelegate {
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      BoxConstraints(minWidth: field.width, maxWidth: field.width, maxHeight: _side(constraints.biggest).$2);
+      BoxConstraints(minWidth: max(field.width, _least), maxWidth: max(field.width, _least), maxHeight: _side(constraints.biggest).$2);
 
   @override
   Offset getPositionForChild(Size size, Size childSize) =>

@@ -201,7 +201,7 @@ class PlannedRow extends StatelessWidget {
             : Text(
                 '${place! + 1}',
                 textScaler: scaler,
-                style: big(20, color: Shade.dark),
+                style: big(20, color: Shade.ink),
               ),
       ),
       last: last,
@@ -277,7 +277,11 @@ class PlanPage extends StatelessWidget {
   );
 }
 
-const _roles = {'captain': ('Captain', 'C'), 'vice': ('Vice-captain', 'VC'), 'keeper': ('Wicketkeeper', 'WK')};
+const _roles = {
+  'captain': ('Captain', 'C', 'Leadership and composure guide reviews, steady teammates under pressure and improve fielding.'),
+  'vice': ('Vice-captain', 'VC', 'Leads if the captain has to leave the match.'),
+  'keeper': ('Wicketkeeper', 'WK', 'Good hands bring more wickets. The wicketkeeper cannot bowl.'),
+};
 
 /// Picks a team, for a match of a cup before its day and for any match in the minute before play.
 class TeamSheetPage extends StatefulWidget {
@@ -290,6 +294,7 @@ class TeamSheetPage extends StatefulWidget {
     this.from,
     this.previous,
     this.again = 'Last team',
+    this.done = 'Save team',
     this.keep,
     this.keepers = const [],
     this.suggest,
@@ -353,6 +358,9 @@ class TeamSheetPage extends StatefulWidget {
 
   /// What the button that brings [previous] back says.
   final String again;
+
+  /// And the one that ends here, in a match without drafts.
+  final String done;
   final List<Fitness> states;
   final List<String> rivals;
   final bool impact, surge;
@@ -554,7 +562,7 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
             }),
             child: Text(widget.again, textAlign: TextAlign.center),
           ),
-        Go(widget.keep == null ? 'Save team' : 'Sign off team', widget.keep != null && missing > 0 ? null : _save),
+        Go(widget.keep == null ? widget.done : 'Sign off team', widget.keep != null && missing > 0 ? null : _save),
       ],
     );
   }
@@ -645,7 +653,7 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
     void more() => openSheet<void>(context, _options(sheet, p, plays)).ignore();
     final tags = [
       for (final MapEntry(:key, :value) in _roles.entries)
-        if (sheet.leaders[key] == p.id) Tag(value.$2, color: Shade.dark),
+        if (sheet.leaders[key] == p.id) Tag(value.$2, color: Shade.box),
       if (sheet.impact.contains(p.id)) const Tag('Impact'),
       if (sheet.j['substitute'] == p.id) const Tag('Sub'),
       if (state?.injury != null) const Tag('Hurt', color: Tone.dangerFill),
@@ -671,7 +679,7 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
         IconButton(
           style: IconButton.styleFrom(fixedSize: const Size(Movable.grip, 48), padding: EdgeInsets.zero),
           tooltip: plays ? 'Drop ${p.name}' : 'More about ${p.name}',
-          icon: Icon(plays ? Icons.close : Icons.more_horiz, color: Shade.dark),
+          icon: Icon(plays ? Icons.close : Icons.more_horiz, color: Shade.ink),
           onPressed: plays ? () => _change(() => sheet.drop(p.id)) : more,
         ),
       ],
@@ -697,7 +705,7 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
           children: [
             if (plays) ...[
               for (final MapEntry(:key, :value) in _roles.entries)
-                option(value.$1, () => sheet.lead(key, p.id), on: sheet.leaders[key] == p.id),
+                option(value.$1, () => sheet.lead(key, p.id), on: sheet.leaders[key] == p.id, about: value.$3),
               option('Drop from the XI', () => sheet.drop(p.id)),
             ] else ...[
               Way('Add to the XI', () {
@@ -715,7 +723,7 @@ class _TeamSheetPageState extends State<TeamSheetPage> {
                 'Substitute',
                 () => sheet.j['substitute'] = p.id,
                 on: sheet.j['substitute'] == p.id,
-                about: 'Fields when somebody is hurt',
+                about: 'Fields when somebody is hurt. After a concussion they can bat and bowl too. If they cannot come on, another reserve does.',
               ),
             ],
             Way('Ratings and record', () => showPlayer(context, p)),

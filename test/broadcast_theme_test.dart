@@ -4,7 +4,6 @@ library;
 import 'package:cricket/scene.dart';
 import 'package:cricket/game.dart';
 import 'package:cricket/match_room.dart';
-import 'package:cricket/motion.dart' show Press;
 import 'package:cricket/orders.dart';
 import 'package:cricket/session.dart';
 import 'package:cricket/theme.dart';
@@ -57,7 +56,7 @@ void main() {
       expect(contrast(Shade.dark, background), greaterThanOrEqualTo(4.5));
       expect(contrast(Shade.onSand, background), greaterThanOrEqualTo(4.5));
     }
-    expect(contrast(Shade.card, Shade.primary), greaterThanOrEqualTo(4.5));
+    expect(contrast(Shade.card, Shade.pick), greaterThanOrEqualTo(4.5));
     expect(contrast(Shade.dark, Shade.accent), greaterThanOrEqualTo(4.5));
     expect(big(23).fontFamily, 'InstrumentSans');
   });
@@ -120,10 +119,9 @@ void main() {
         ),
       ),
     );
-    final choice = find.ancestor(
-      of: find.byWidgetPredicate((w) => w is Fits && w.texts.first == 'Impact Player'),
-      matching: find.byType(Press),
-    );
+    await tester.tap(find.byWidgetPredicate((w) => w is Fits && w.texts.first == "More").first);
+    await tester.pumpAndSettle();
+    final choice = find.byWidgetPredicate((w) => w is Fits && w.texts.first == 'Impact Player');
     await tester.tap(choice);
     await tester.pumpAndSettle();
     expect(find.text('Impact Player break'), findsWidgets);

@@ -200,7 +200,7 @@ class _MatchHighlightsState extends State<MatchHighlights> {
     final metres = ball.boundary == 6 ? ball.track('carry').round() : 0;
     String name(String? id) => _session.players[id]?.name ?? id ?? '';
     return SandCard([
-      Text(metres > 0 ? '$title, $metres m' : title, style: big(20, color: Shade.dark)),
+      Text(metres > 0 ? '$title, $metres m' : title, style: big(20, color: Shade.ink)),
       Text(ball.out == null ? '${name(ball.batter)} off ${name(ball.bowler)}' : outText(ball, name)),
       const SizedBox(height: 8),
       Text(

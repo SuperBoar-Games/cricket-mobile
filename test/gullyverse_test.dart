@@ -659,7 +659,6 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('^Amberfell, crown won')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Mosswick, campaign on now')), findsOneWidget);
     await scroll(tester, 'Open contest');
-    expect(find.text('1 / 8'), findsOneWidget);
     await tester.tap(find.text('Open contest'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));

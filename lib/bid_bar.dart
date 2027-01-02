@@ -130,6 +130,7 @@ class _AuctionBarState extends State<AuctionBar> {
       mainAxisSize: MainAxisSize.min,
       spacing: _gap,
       children: [
+        _Needs(room.cup, own, [for (final bought in own.squad) ?context.session.players[bought.player]], player),
         SizedBox(
           height: top,
           child: Row(
@@ -144,7 +145,7 @@ class _AuctionBarState extends State<AuctionBar> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _Fading(said().title, title),
+                      _Fading(said().title, title, lines: 1),
                       // The title keeps its place whether one line follows or two.
                       SizedBox(
                         height: 2 * OneLine.highOf(context, told),
@@ -196,12 +197,13 @@ class _AuctionBarState extends State<AuctionBar> {
                 child: _told(
                   () => (limit(), may('autoBid')),
                   (_) => _Small(
-                    'Auto bid',
-                    limit() == null ? 'Off' : shortMoney(limit()!),
+                    Icons.my_location,
+                    limit() == null ? _limitName : shortMoney(limit()!),
                     limit() != null || may('autoBid')
                         ? () => openSheet<void>(context, OnSea(child: _AutoBidSheet(room, Lot({...lot.j}))))
                         : null,
                     on: limit() != null,
+                    label: limit() == null ? '$_limitName, off' : '$_limitName, ${shortMoney(limit()!)}',
                   ),
                 ),
               ),
@@ -209,16 +211,24 @@ class _AuctionBarState extends State<AuctionBar> {
                 flex: 2,
                 child: _told(
                   () => (room.you.extraTimesLeft, may('extraTime')),
-                  (_) => _Small('+30 s', '${room.you.extraTimesLeft} left', act('extraTime', 'extra-time'), label: 'Add 30 seconds'),
+                  (_) => _Small(
+                    Icons.timer_outlined,
+                    '+30 s',
+                    act('extraTime', 'extra-time'),
+                    left: room.you.extraTimesLeft,
+                    label: 'Add 30 seconds, ${room.you.extraTimesLeft} left',
+                  ),
                 ),
               ),
-              Expanded(flex: 2, child: _told(() => may('pass'), (_) => _Small('Pass', null, act('pass', 'pass')))),
+              Expanded(flex: 2, child: _told(() => may('pass'), (_) => _Small(Icons.close, 'Pass', act('pass', 'pass')))),
             ],
           ),
         ),
       ],
     );
   }
+
+  String get _limitName => _room.cup.friendly ? 'Bid limit' : 'Auto bid';
 
   /// The space between the two rows of the bar, and the height of the lower one.
   static const _gap = 6.0, _foot = 50.0;
@@ -420,10 +430,76 @@ class _Fading extends StatelessWidget {
               )
             : lines != null
             ? OneLine(text, style, lines: lines!)
-            : Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+            : Whole(text, lines: 1, style: style),
       ),
     ),
   );
+}
+
+/// What a squad has of what it must have, and of the overseas players it may have. What the [player] on the block would fill
+/// stands out.
+class _Needs extends StatelessWidget {
+  const _Needs(this.cup, this.own, this.squad, this.player);
+  final Cup cup;
+  final Team own;
+  final List<Player> squad;
+  final Player? player;
+
+  @override
+  Widget build(BuildContext context) {
+    int of(String kind) => own.needs?[kind] ?? 0;
+    final keepers = squad.where((p) => p.role == 'Keeper').length, bowlers = squad.where((p) => p.bowl != null).length;
+    Widget art(String name, Color ink) => Art(name, size: 17, color: ink);
+    Widget icon(IconData data, Color ink) => Icon(data, size: 17, color: ink);
+    final rows = <(String, Widget Function(Color), int, int, bool, bool)>[
+      ('Wicketkeepers', (ink) => art('Keeper', ink), keepers, keepers + of('keepers'), player?.role == 'Keeper', false),
+      ('Bowlers', (ink) => art('pace', ink), bowlers, bowlers + of('bowlers'), player?.bowl != null, false),
+      ('Players', (ink) => icon(Icons.group, ink), squad.length, squad.length + of('players'), false, false),
+      ('Overseas, at most', (ink) => icon(Icons.flight, ink), squad.where((p) => p.overseas).length, cup.maxOverseas, false, true),
+    ];
+    return SizedBox(
+      height: 28,
+      child: Row(
+        spacing: 6,
+        children: [
+          for (final (name, sign, has, needed, fits, most) in rows)
+            if ((fits && has < needed, !most && has >= needed) case (final wanted, final done))
+              if (wanted
+                      ? Shade.dark
+                      : done
+                      ? const Color(0xff14381c)
+                      : Shade.cream
+                  case final ink)
+                Expanded(
+                  child: Semantics(
+                    label: '$name, $has of $needed',
+                    excludeSemantics: true,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: wanted
+                            ? Shade.gold
+                            : done
+                            ? const Color(0xffcdebc8)
+                            : const Color(0x1affffff),
+                        borderRadius: const BorderRadius.all(Radius.circular(8)),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          spacing: 6,
+                          children: [
+                            sign(ink),
+                            Text('$has/$needed', style: figures.copyWith(fontSize: 15, color: ink)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Bids the price that was on it when the finger came down, or sends what was nominated.
@@ -468,10 +544,13 @@ class _MainState extends State<_Main> {
 }
 
 /// One of the smaller buttons, with how it stands below its name.
+/// A sign with its word below, and how many times it is [left].
 class _Small extends StatelessWidget {
-  const _Small(this.name, this.state, this.press, {this.on = false, this.label});
+  const _Small(this.sign, this.name, this.press, {this.on = false, this.left, this.label});
+  final IconData sign;
   final String name;
-  final String? state, label;
+  final int? left;
+  final String? label;
   final VoidCallback? press;
   final bool on;
 
@@ -489,14 +568,29 @@ class _Small extends StatelessWidget {
       ),
       onPressed: press,
       child: Semantics(
-        label: [label ?? name, ?state].join(', '),
+        label: label ?? name,
         excludeSemantics: true,
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Column(
             children: [
-              Text(name, style: const TextStyle(fontSize: 14, height: 1.2)),
-              if (state != null) Text(state!, style: const TextStyle(fontSize: 12.5, height: 1.2)),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 4,
+                children: [
+                  Icon(sign, size: 20),
+                  if (left != null)
+                    DecoratedBox(
+                      decoration: const BoxDecoration(color: Shade.cream, borderRadius: BorderRadius.all(Radius.circular(99))),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 5.5),
+                        child: Text('$left', style: figures.copyWith(fontSize: 12, height: 1.5, color: Shade.dark)),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Text(name, style: const TextStyle(fontSize: 13, height: 1.2)),
             ],
           ),
         ),

@@ -36,9 +36,19 @@ const _stops = {
 
 String _stop(Game g) => g.stop == 'innings' && g.play!.superOver ? 'Super Over' : _stops[g.stop] ?? 'Break';
 
-class Orders extends StatelessWidget {
+class Orders extends StatefulWidget {
   const Orders(this.room, {super.key});
   final MatchRoom room;
+
+  @override
+  State<Orders> createState() => _OrdersState();
+}
+
+class _OrdersState extends State<Orders> {
+  MatchRoom get room => widget.room;
+
+  /// Whether what comes up once or twice in a match stands above the three.
+  bool _more = false;
 
   @override
   Widget build(BuildContext context) {
@@ -47,8 +57,9 @@ class Orders extends StatelessWidget {
     if (you.may('back')) return _finishing(largeText(context));
     final team = you.team, bats = g.play!.now.batting == you.side;
     final levels = g.stop != null && bats && team != null && team.may('aggression') && you.orders('aggression');
-    final others = _choices(context, g, you, levels), refused = you.notTaken.lastOrNull?['reason'];
-    if (others.isEmpty && refused == null && g.stop == null) return const SizedBox();
+    final (:main, :rare) = _choices(context, g, you, levels);
+    final refused = you.notTaken.lastOrNull?['reason'];
+    if (main.isEmpty && rare.isEmpty && refused == null && g.stop == null) return const SizedBox();
     final large = largeText(context), small = MediaQuery.sizeOf(context).height < 700;
     final tabs = DefaultTabController.of(context);
     return ListenableBuilder(
@@ -61,7 +72,8 @@ class Orders extends StatelessWidget {
           g,
           you,
           open ? _Levels(room, team) : null,
-          [if (levels && !open) _level(context, team, g.play!.now.phase), ...others],
+          [if (levels && !open) _level(context, team, g.play!.now.phase), ...main],
+          rare,
           refused as String?,
           large: large,
           small: small,
@@ -75,13 +87,15 @@ class Orders extends StatelessWidget {
     Game g,
     Own you,
     Widget? levels,
-    List<Widget> choices,
+    List<_Choice> main,
+    List<_Choice> rare,
     String? refused, {
     required bool large,
     required bool small,
   }) {
-    // Four are two rows of two, so that none stands alone. On a small phone they are one row that moves sideways, because the
-    // ground above them has to stay in sight.
+    final choices = [...main, if (rare.isNotEmpty) _MoreButton(rare, _more, () => setState(() => _more = !_more))];
+    // With four the last two are a row of their own, so that none stands alone. On a small phone they are one row that moves
+    // sideways, because the ground above them has to stay in sight.
     final across = choices.length == 4 ? 2 : min(choices.length, 3), row = large || choices.length > 3 && small;
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.5,
@@ -96,6 +110,12 @@ class Orders extends StatelessWidget {
             if (refused != null) Text(refused, style: seaText.copyWith(color: Shade.gold)),
             if (g.stop != null) ..._break(context, g, you, large),
             ?levels,
+            if (_more && rare.isNotEmpty) ...[
+              // Above the three, so that they stay where they are.
+              for (var i = 0; i < rare.length; i += 2)
+                Row(spacing: 8, children: [for (final c in rare.skip(i).take(2)) Expanded(child: c)]),
+              const Divider(height: 2, color: Color(0x33fffaf0)),
+            ],
             if (choices.isNotEmpty && row)
               LayoutBuilder(
                 builder: (_, box) {
@@ -174,8 +194,6 @@ class Orders extends StatelessWidget {
                       : (you.team?.ids('decide').isNotEmpty ?? false)
                       ? 'Or your captain chooses'
                       : 'Make changes',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                   style: seaText.copyWith(height: 1.25),
                 ),
               ],
@@ -189,7 +207,7 @@ class Orders extends StatelessWidget {
   }
 
   /// How they bat as one button, which opens the five.
-  Widget _level(BuildContext context, Squad team, int phase) => _Choice(
+  _Choice _level(BuildContext context, Squad team, int phase) => _Choice(
     room,
     'aggression',
     'How to bat',
@@ -221,9 +239,9 @@ class Orders extends StatelessWidget {
   );
 
   /// The [levels] of how they bat stand beside these.
-  List<Widget> _choices(BuildContext context, Game g, Own you, bool levels) {
+  ({List<_Choice> main, List<_Choice> rare}) _choices(BuildContext context, Game g, Own you, bool levels) {
     final team = you.team, play = g.play!, now = play.now;
-    if (team == null || play.result != null || !you.may('orders')) return const [];
+    if (team == null || play.result != null || !you.may('orders')) return const (main: [], rare: []);
     final bats = now.batting == you.side, stopped = g.stop != null;
     bool can(String kind) => you.orders(kind) && (!stopped || team.may(kind));
     List<String> who(Object? id, [String after = '']) => context.names(id as String?, after);
@@ -240,98 +258,112 @@ class Orders extends StatelessWidget {
     final int timeouts = play.side(you.side)['timeouts']['left'], from = play.side(you.side)['timeouts']['from'];
     // Before the first ball of an over a timeout may still count for the end of the one before.
     final int to = play.side(you.side)['timeouts']['to'], called = now.over + (now.number > 0 ? 1 : 0);
-    return [
-      if (!bats && can('bowler') && bowlers.isNotEmpty)
-        _Choice(
-          room,
-          'bowler',
-          'Next bowler',
-          now: context.who(now.nextBowler).isEmpty ? const ['Captain decides', 'Not set'] : who(now.nextBowler),
-          said: (c) => who(c['player']),
-          must: team.decides('bowler'),
-          onTap: () => _pick(context, 'Who bowls next?', bowlers, (id) => {'kind': 'bowler', 'player': id}, captain: true),
-        ),
-      if (!bats && g.stop == 'timeout' && can('bowlers'))
-        _Choice(
-          room,
-          'bowlers',
-          'Bowling order',
-          now: const ['Remaining overs', 'Overs'],
-          said: (_) => const ['Saved'],
-          onTap: () => open<void>(context, _Plans(room, bowlingOnly: true)),
-        ),
-      if (bats && can('batter') && batters.isNotEmpty)
-        _Choice(
-          room,
-          'batter',
-          'Next batter',
-          now: nextBatter == null ? const ['As in the order', 'In order'] : who(nextBatter),
-          said: (c) => batters.contains(c['player']) ? who(c['player']) : const ['As in the order', 'In order'],
-          must: team.decides('batter'),
-          onTap: () => _pick(context, 'Who bats next?', batters, (id) => {'kind': 'batter', 'player': id}),
-        ),
-      if (stopped && ['order', 'bowlers', 'aggression', 'bowl plan', 'field'].any(can))
-        _Choice(
-          room,
-          'plans',
-          'Tactics',
-          now: levels
-              ? const ['Order and plan', 'Choose']
-              : bats
-              ? [_aggression(team, now.phase)]
-              : const ['Plan and field', 'Choose'],
-          said: (_) => const ['Sent'],
-          must: team.decides('order'),
-          onTap: () => open<void>(context, _Plans(room)),
-        ),
-      if (can('impact') && team.impact == null && (team.ids('impactIn').isNotEmpty || you.may('impactTime') && !stopped))
-        _Choice(
-          room,
-          'impact',
-          'Impact Player',
-          short: 'Impact',
-          now: const ['Bring in'],
-          said: (c) => who(c['player'], ' comes in'),
-          onTap: () => openSheet<void>(context, _Impact(room, team.ids('impactIn'), outs)),
-        ),
-      if (play.timeouts)
-        _Choice(
-          room,
-          'timeout',
-          'Timeout',
-          on: can('timeout') && timeouts > 0 && called >= from && now.over < to,
-          now: timeouts == 0
-              ? const ['Used']
-              : called < from
-              ? ['From over $from', 'Over $from']
-              : now.over >= to
-              ? ['Until over $to', 'Too late']
-              : can('timeout')
-              ? const ['Call it']
-              : const ['Not now'],
-          said: (_) => const ['After this over', 'After over'],
-          onTap: () => attempt(context, () => room.order({'kind': 'timeout'})),
-        ),
-      if (bats && can('surge') && surge != null && (surge['from'] ?? 0) > 0)
-        _Choice(
-          room,
-          'surge',
-          'Power Surge',
-          now: [surge['over'] > 0 ? 'Overs ${surge['over']}–${surge['over'] + 1}' : 'Pick overs'],
-          said: (c) => ['Overs ${c['over']}–${c['over'] + 1}'],
-          onTap: () => openSheet<void>(context, _surge(surge)),
-        ),
-      if (bats && can('retire') && batters.isNotEmpty)
-        _Choice(
-          room,
-          'retire',
-          'Retire a batter',
-          short: 'Retire',
-          now: const ['Choose'],
-          said: (c) => who(c['player'], ' goes off'),
-          onTap: () => openSheet<void>(context, _Retire(room, [now.striker, now.nonStriker].nonNulls.toList(), batters)),
-        ),
-    ];
+    return (
+      main: [
+        if (!bats && can('bowler') && bowlers.isNotEmpty)
+          _Choice(
+            room,
+            'bowler',
+            'Next bowler',
+            now: context.who(now.nextBowler).isEmpty ? const ['Captain decides', 'Not set'] : who(now.nextBowler),
+            said: (c) => who(c['player']),
+            must: team.decides('bowler'),
+            onTap: () => _pick(context, 'Who bowls next?', bowlers, (id) => {'kind': 'bowler', 'player': id}, captain: true),
+          ),
+        if (bats && can('batter') && batters.isNotEmpty)
+          _Choice(
+            room,
+            'batter',
+            'Next batter',
+            now: nextBatter == null ? const ['As in the order', 'In order'] : who(nextBatter),
+            said: (c) => batters.contains(c['player']) ? who(c['player']) : const ['As in the order', 'In order'],
+            must: team.decides('batter'),
+            onTap: () => _pick(context, 'Who bats next?', batters, (id) => {'kind': 'batter', 'player': id}),
+          ),
+        if (stopped && ['order', 'bowlers', 'aggression', 'bowl plan', 'field'].any(can))
+          _Choice(
+            room,
+            'plans',
+            'Tactics',
+            now: levels
+                ? const ['Order and plan', 'Choose']
+                : bats
+                ? [_aggression(team, now.phase)]
+                : const ['Plan and field', 'Choose'],
+            said: (_) => const ['Sent'],
+            must: team.decides('order'),
+            onTap: () => open<void>(context, _Plans(room)),
+          ),
+        if (!stopped)
+          _Choice(
+            room,
+            'plans',
+            'Tactics',
+            on: false,
+            now: const ['Change in a break', 'In a break'],
+            said: (_) => const ['Sent'],
+            onTap: () {},
+          ),
+      ],
+      rare: [
+        if (!bats && g.stop == 'timeout' && can('bowlers'))
+          _Choice(
+            room,
+            'bowlers',
+            'Bowling order',
+            now: const ['Remaining overs', 'Overs'],
+            said: (_) => const ['Saved'],
+            onTap: () => open<void>(context, _Plans(room, bowlingOnly: true)),
+          ),
+        if (can('impact') && team.impact == null && (team.ids('impactIn').isNotEmpty || you.may('impactTime') && !stopped))
+          _Choice(
+            room,
+            'impact',
+            'Impact Player',
+            short: 'Impact',
+            now: const ['Bring in'],
+            said: (c) => who(c['player'], ' comes in'),
+            onTap: () => openSheet<void>(context, _Impact(room, team.ids('impactIn'), outs)),
+          ),
+        if (play.timeouts)
+          _Choice(
+            room,
+            'timeout',
+            'Timeout',
+            on: can('timeout') && timeouts > 0 && called >= from && now.over < to,
+            now: timeouts == 0
+                ? const ['Used']
+                : called < from
+                ? ['From over $from', 'Over $from']
+                : now.over >= to
+                ? ['Until over $to', 'Too late']
+                : can('timeout')
+                ? const ['Call it']
+                : const ['Not now'],
+            said: (_) => const ['After this over', 'After over'],
+            onTap: () => attempt(context, () => room.order({'kind': 'timeout'})),
+          ),
+        if (bats && can('surge') && surge != null && (surge['from'] ?? 0) > 0)
+          _Choice(
+            room,
+            'surge',
+            'Power Surge',
+            now: [surge['over'] > 0 ? 'Overs ${surge['over']}–${surge['over'] + 1}' : 'Pick overs'],
+            said: (c) => ['Overs ${c['over']}–${c['over'] + 1}'],
+            onTap: () => openSheet<void>(context, _surge(surge)),
+          ),
+        if (bats && can('retire') && batters.isNotEmpty)
+          _Choice(
+            room,
+            'retire',
+            'Retire a batter',
+            short: 'Retire',
+            now: const ['Choose'],
+            said: (c) => who(c['player'], ' goes off'),
+            onTap: () => openSheet<void>(context, _Retire(room, [now.striker, now.nonStriker].nonNulls.toList(), batters)),
+          ),
+      ],
+    );
   }
 
   static String _aggression(Squad team, int phase) => batting[team.inForce['bat'][phase]];
@@ -511,6 +543,54 @@ class _Choice extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Opens what comes up once or twice in a match, and says whether anything of it can be decided now.
+class _MoreButton extends StatelessWidget {
+  const _MoreButton(this.rare, this.open, this.onTap);
+  final List<_Choice> rare;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ready = rare.where((c) => c.on).length, chosen = rare.any((c) => c.room.asked(c.kind) != null);
+    return Semantics(
+      expanded: open,
+      child: Press(
+        onTap: onTap,
+        color: Shade.dark2,
+        radius: 13,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 54, minWidth: 96),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 7, 6, 7),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Fits(['More'], TextStyle(fontSize: 13, height: 1.25, color: Shade.onSea)),
+                      Fits([
+                        chosen
+                            ? 'Chosen'
+                            : ready == 0
+                            ? 'None now'
+                            : count(ready, 'choice'),
+                      ], bold.copyWith(fontSize: 15, color: Shade.cream)),
+                    ],
+                  ),
+                ),
+                Icon(open ? Icons.expand_more : Icons.expand_less, size: 22, color: Shade.cream),
+              ],
+            ),
           ),
         ),
       ),

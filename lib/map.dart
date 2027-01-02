@@ -19,8 +19,8 @@ abstract final class Chart {
 }
 
 /// What lies over the map: the bar of the home page and the panel of the first open.
-const card = BoxDecoration(
-  color: Shade.dark,
+BoxDecoration get card => BoxDecoration(
+  color: Shade.box,
   borderRadius: BorderRadius.all(Radius.circular(18)),
   boxShadow: [BoxShadow(color: Color(0x66000000), offset: Offset(0, 6), blurRadius: 16)],
 );
@@ -140,16 +140,16 @@ class Land extends CustomPainter {
       ..quadraticBezierTo(90, 320, 0, 326)
       ..lineTo(-side, 326)
       ..close();
-    const colours = [...sunset, dawn];
+    final colours = [...sunset, dawn];
     final up = span(rise, 0.65, 1.3), hills = span(rise, 0.6, 1.1), lit = span(rise, 1.2, 1.8, Curves.linear);
     if (sky) {
       canvas.drawPath(air, Paint()..shader = ui.Gradient.linear(Offset(0, top), const Offset(0, _shore), colours, const [0, 0.55, 1]));
     }
-    final range = Paint()..color = const Color(0x8cc4683f);
+    final range = Paint()..color = Shade.hills;
     canvas
       ..save()
       ..clipRect(Rect.fromLTRB(-side, top, 390 + side, _shore + 4))
-      ..drawCircle(Offset(304, 136 + 240 * (1 - span(rise, 0.55, 1.25))), 36, Paint()..color = const Color(0xfffff1c9))
+      ..drawCircle(Offset(304, 136 + 240 * (1 - span(rise, 0.55, 1.25))), 36, Paint()..color = Shade.sun)
       ..drawPath(_hills.shift(Offset(0, sky ? 160 * (1 - hills) : 12)), range);
     if (!sky) {
       for (var x = 428.0; x < side + 428; x += 428) {
@@ -160,9 +160,9 @@ class Land extends CustomPainter {
     }
     canvas
       ..translate(0, 260 * (1 - up))
-      ..drawPath(_rock, Paint()..color = const Color(0xff7a3a55))
-      ..drawPath(_shade, Paint()..color = const Color(0xff54284a))
-      ..drawPath(_snow, Paint()..color = const Color(0xfffff4e0))
+      ..drawPath(_rock, Paint()..color = Shade.rock)
+      ..drawPath(_shade, Paint()..color = Shade.rockSide)
+      ..drawPath(_snow, Paint()..color = Shade.snow)
       ..restore();
     _climb.way(canvas, _climb.steps.length, shown: lit);
     // On a small map the numbers stay 9 pixels high.
@@ -208,7 +208,8 @@ class Lights extends CustomPainter {
 }
 
 /// The sky from its top down, and at the horizon.
-const sunset = [Color(0xfff08a4e), Color(0xfff9c77e)], dawn = Color(0xfff7dca4);
+List<Color> get sunset => Shade.sky.sublist(0, 2);
+Color get dawn => Shade.sky.last;
 
 /// Your shirt over its division, in a box as high as the [mountain]. It climbs there from [from], and later from wherever
 /// it was.
@@ -327,7 +328,7 @@ class Island extends StatelessWidget {
               left: 1,
               right: 1,
               child: Center(
-                child: FittedBox(fit: BoxFit.scaleDown, child: _Sign(name, Shade.dark, Tone.onNight, 12, high)),
+                child: FittedBox(fit: BoxFit.scaleDown, child: _Sign(name, Shade.box, Tone.onNight, 12, high)),
               ),
             ),
             Positioned(
@@ -410,7 +411,7 @@ class _WonState extends State<_Won> with SingleTickerProviderStateMixin {
       width: widget.size,
       height: widget.size,
       alignment: Alignment.center,
-      decoration: const BoxDecoration(color: Shade.dark, shape: BoxShape.circle),
+      decoration: BoxDecoration(color: Shade.box, shape: BoxShape.circle),
       child: Crown(true, size: widget.size * 0.82),
     ),
   );

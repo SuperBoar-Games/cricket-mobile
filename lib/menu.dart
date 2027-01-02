@@ -7,10 +7,12 @@ import 'package:material_ui/material_ui.dart';
 import 'account.dart';
 import 'frame.dart';
 import 'inbox.dart';
+import 'look.dart';
 import 'map.dart';
 import 'motion.dart';
 import 'people.dart';
 import 'sea.dart';
+import 'scoreboard.dart';
 import 'session.dart';
 import 'settings.dart';
 import 'stumps.dart';
@@ -37,8 +39,12 @@ class Menu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
-      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xff14657f), Color(0xff0b3550)]),
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: Shade.night ? const [Color(0xff0e3a4d), Color(0xff071c2c)] : const [Color(0xff14657f), Color(0xff0b3550)],
+      ),
     ),
     child: Material(
       type: MaterialType.transparency,
@@ -116,17 +122,28 @@ class Menu extends StatelessWidget {
         if (tile case (final p, final icon, final name))
           _Tile(icon, name, p.label, () => frame.go(p), here: p == place, tall: tall)
         else
-          ValueListenableBuilder(
-            valueListenable: context.session.link.unread,
-            builder: (context, n, _) => _Tile(
-              Icons.mail,
-              'Inbox',
-              n == 0 ? 'Inbox' : 'Inbox, $n unread',
-              () => frame.show(const InboxPage()),
-              tall: tall,
-              here: frame.beside == InboxPage,
-              end: n == 0 ? null : Tag(n > 99 ? '99+' : '$n', color: Tone.dangerFill, ink: Tone.onNight),
-            ),
+          ListenableBuilder(
+            listenable: Listenable.merge([context.session.link.unread, frame.mine]),
+            builder: (context, _) {
+              final n = context.session.link.unread.value, live = frame.mine.live;
+              return _Tile(
+                Icons.mail,
+                'Inbox',
+                ['Inbox', if (live > 0) '$live live', if (n > 0) '$n unread'].join(', '),
+                () => frame.show(const InboxPage()),
+                tall: tall,
+                here: frame.beside == InboxPage,
+                end: n == 0 && live == 0
+                    ? null
+                    : Row(
+                        spacing: 4,
+                        children: [
+                          if (live > 0) const LiveChip(small: true),
+                          if (n > 0) Tag(n > 99 ? '99+' : '$n', color: Tone.dangerFill, ink: Tone.onNight),
+                        ],
+                      ),
+              );
+            },
           ),
     ];
     final waiting = waitingIn(context.session.api.held);
@@ -190,7 +207,7 @@ class Menu extends StatelessWidget {
     final row = Container(
       constraints: BoxConstraints(minHeight: top + 88),
       padding: EdgeInsets.fromLTRB(14, top + 12, 14, 6),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: sunset),
       ),
       child: Row(
@@ -207,9 +224,9 @@ class Menu extends StatelessWidget {
                   // The menu is narrower than a page. Keep the full franchise name readable in its original display face.
                   Text(
                     f?.name ?? appName,
-                    style: big(24, color: Shade.dark, height: 1.05).copyWith(fontFamily: 'RobotoCondensed'),
+                    style: big(24, color: Shade.ink, height: 1.05).copyWith(fontFamily: 'RobotoCondensed'),
                   ),
-                  if (f != null) Text('Division ${f.division}', style: bold.copyWith(fontSize: 14, color: Shade.dark, height: 1.3)),
+                  if (f != null) Text('Division ${f.division}', style: bold.copyWith(fontSize: 14, color: Shade.ink, height: 1.3)),
                 ],
               ),
             ),
@@ -227,6 +244,8 @@ class Menu extends StatelessWidget {
     Widget button(IconData icon, String label, VoidCallback go, {bool here = false}) => IconButton(
       constraints: const BoxConstraints.tightFor(width: 48, height: 48),
       style: IconButton.styleFrom(
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         backgroundColor: here ? Chart.sand : Colors.transparent,
         foregroundColor: here ? Shade.dark : Tone.onNight,
       ),
@@ -252,19 +271,20 @@ class Menu extends StatelessWidget {
                     children: [
                       const SizedBox(width: 6),
                       Icon(Icons.account_circle, size: 34, color: ink),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            Text(name, style: bold.copyWith(fontSize: 15, color: ink, height: 1.3)),
                             Text(
-                              name,
+                              'Account',
                               maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: bold.copyWith(fontSize: 15, color: ink, height: 1.3),
+                              softWrap: false,
+                              overflow: TextOverflow.fade,
+                              style: small.copyWith(fontSize: 13, color: here ? ink : _pale, height: 1.3),
                             ),
-                            Text('Account', style: small.copyWith(fontSize: 13, color: here ? ink : _pale, height: 1.3)),
                           ],
                         ),
                       ),
@@ -279,6 +299,10 @@ class Menu extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 6),
               child: Tag(tag, color: edition.ground, ink: Tone.onNight),
             ),
+          if (Shade.night)
+            button(Icons.light_mode, 'Light look', () => context.session.choose(Look.light))
+          else
+            button(Icons.dark_mode, 'Dark look', () => context.session.choose(Look.dark)),
           button(Icons.settings, 'Settings', () => frame.show(const SettingsPage()), here: frame.beside == SettingsPage),
           button(Icons.bug_report, Place.bug.label, () => frame.go(Place.bug), here: place == Place.bug),
         ],
@@ -347,7 +371,7 @@ class _Way extends StatelessWidget {
       child: Press(
         label: label,
         radius: 16,
-        color: surface ?? Shade.dark,
+        color: surface ?? Shade.box,
         onTap: onTap,
         child: ExcludeSemantics(
           child: Stack(
@@ -375,12 +399,7 @@ class _Way extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(name, style: big(24, color: Tone.onNight, height: 1.1)),
-                      Text(
-                        state,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: small.copyWith(fontSize: 13, color: _pale, height: 1.3),
-                      ),
+                      Text(state, style: small.copyWith(fontSize: 13, color: _pale, height: 1.3)),
                     ],
                   ),
                 ),
@@ -434,7 +453,7 @@ class _Tile extends StatelessWidget {
     child: Press(
       label: label,
       radius: 12,
-      color: here ? Chart.sand : Shade.dark,
+      color: here ? Chart.sand : Shade.box,
       onTap: onTap,
       child: ExcludeSemantics(
         child: ConstrainedBox(

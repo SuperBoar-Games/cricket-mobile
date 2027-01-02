@@ -182,7 +182,7 @@ class _GullyversePageState extends State<GullyversePage> with Asks, Verses {
     refresh: refresh,
     afloat: true,
     scene: (_, _) => const SizedBox(height: 26),
-    sand: const [ImmortalChoice()],
+    sand: [ImmortalChoice(world, career)],
   );
 }
 
@@ -373,7 +373,7 @@ class _PortalState extends State<_Portal> {
       if (t.finishedAt != null) ...[
         const SizedBox(height: 10),
         Text(
-          [if (t.champion) 'Champion', '${t.played} played', '${t.won} won', '${t.lost} lost', count(t.points, 'point')].join(' · '),
+          [if (t.champion) 'Champion', '${t.played} played', '${t.won} won', '${t.lost} lost', count(t.points, 'point')].join(', '),
           style: sandText,
         ),
       ],
@@ -405,7 +405,7 @@ class _Ladder extends StatelessWidget {
           end: i + 1 == f.division
               ? Shirt(f.jersey, f.emblem, size: 34)
               : i + 1 == f.bestDivision
-              ? const Text('Your best', style: sandText)
+              ? Text('Your best', style: sandText)
               : null,
           own: i + 1 == f.division,
           last: i + 2 == f.division || i + 1 == w.divisions.length,

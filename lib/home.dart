@@ -6,6 +6,12 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'grades.dart';
+import 'players.dart';
+import 'session.dart';
+import 'calendar.dart';
+import 'live.dart';
+
 import 'auction.dart';
 import 'buzz.dart';
 import 'cup.dart';
@@ -21,6 +27,7 @@ import 'organise.dart';
 import 'recruitment.dart' show DraftPicks;
 import 'room.dart';
 import 'scene.dart';
+import 'seasons.dart';
 import 'sign_off.dart';
 import 'statistics.dart';
 import 'table.dart';
@@ -125,6 +132,8 @@ class HomePage extends StatelessWidget {
         if (champion != null) ...[
           WashingLine('champion ${cup.id}', [(champion.jersey, champion.emblem)]),
           _words('${champion.name} are champions', champion.slogan),
+          if (Earlier.of(cup)) Earlier(cup),
+          if (NextSeason.of(room)) NextSeason(room),
         ] else if (next != null) ...[
           WashingLine('match ${next.id}', [
             for (final t in [?home, ?away]) (t == away && t.jersey == home?.jersey ? t.backupJersey ?? t.jersey : t.jersey, t.emblem),
@@ -151,7 +160,11 @@ class HomePage extends StatelessWidget {
             _ => _words('No next match', null),
           },
         ],
-        if (cup.status == 'signing') SignOff(room),
+        if (champion == null && next != null) _facts(context, next),
+        if (champion != null)
+          if (cup.fixtures.where((f) => f.stage == 'final' && f.result != null).firstOrNull case final f?)
+            RoundCard(room, 'The final', [f]),
+        if (cup.status == 'signing') ...[SignOff(room), SquadGrades(room)],
         if (tasks.isNotEmpty)
           SandPart('Waiting for you', [
             for (final t in tasks) SandRow(t.title, about: t.about, lead: Icon(t.icon), onTap: t.open, last: t == tasks.last),
@@ -159,10 +172,18 @@ class HomePage extends StatelessWidget {
         if (cup.table.isNotEmpty && const {'league', 'playoffs', 'finished'}.contains(cup.status)) ShortTable(room),
         if (own != null) SeasonWay(room, own),
         if (last != null)
-          RoundCard(room, league ? 'Round ${last.round} results' : 'Playoff results', [
-            for (final f in league ? played : played.reversed)
-              if (league ? f.stage == 'league' && f.round == last.round : f.stage != 'league') f,
-          ]),
+          if ([
+                for (final f in league ? played : played.reversed)
+                  if (league
+                      ? f.stage == 'league' && f.round == last.round
+                      : f.stage != 'league' && (champion == null || f.stage != 'final'))
+                    f,
+              ]
+              case final some when some.isNotEmpty)
+            RoundCard(room, league ? 'Round ${last.round} results' : 'Playoff results', some),
+        if (played.isNotEmpty) _Leaders(room),
+        if (own != null && cup.status != 'finished' && played.isNotEmpty) _Injuries(room, own),
+        if (cup.seasons.length > 1) Seasons(room),
         SandPart('More', [
           _way('Gully Buzz', null, Icons.campaign_outlined, () => open<void>(context, BuzzPage(room))),
           if (played.isNotEmpty) _way('Statistics', null, Icons.leaderboard_outlined, () => open<void>(context, CupStatistics(room))),
@@ -208,6 +229,48 @@ class HomePage extends StatelessWidget {
     );
   }
 
+  /// How both teams of the next match stand, and where and when it is.
+  Widget _facts(BuildContext context, Fixture f) {
+    final cup = room.cup;
+    Widget line(String name, Widget value) => SandLine(
+      last: name == 'Time',
+      child: Row(
+        spacing: 12,
+        children: [
+          Expanded(child: Text(name, style: sandText)),
+          value,
+        ],
+      ),
+    );
+    Widget said(String text) => Expanded(
+      child: Text(
+        text,
+        textAlign: TextAlign.right,
+        style: bold.copyWith(color: Shade.ink),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: SandCard([
+        for (final t in [?cup.team(f.home), ?cup.team(f.away)])
+          if ((placeOf(cup, t.id), cup.table.where((s) => s.team == t.id).firstOrNull) case (final place?, final s?))
+            line(
+              t.name,
+              Row(
+                spacing: 8,
+                children: [
+                  Text('$place, ${count(s.points, 'point')}', style: bold.copyWith(color: Shade.ink)),
+                  LastResults(s.form.length > 5 ? s.form.sublist(s.form.length - 5) : s.form),
+                ],
+              ),
+            ),
+        if (f.ground.isNotEmpty) line('Ground', said(f.ground)),
+        line('Pitch', said(f.calendar == null ? pitchWord(f.pitch) : surfaceOf(f))),
+        line('Time', said(venueTime(context, f))),
+      ]),
+    );
+  }
+
   static Widget _way(String title, String? about, IconData icon, VoidCallback onTap, {bool last = false}) =>
       SandRow(title, about: about, lead: Icon(icon), onTap: onTap, last: last);
 
@@ -219,7 +282,7 @@ class HomePage extends StatelessWidget {
       Text(
         title,
         textAlign: TextAlign.center,
-        style: big(28, color: Shade.dark),
+        style: big(28, color: Shade.ink),
       ),
       if (text != null && text.isNotEmpty) _centred(text),
     ],
@@ -241,7 +304,7 @@ class HomePage extends StatelessWidget {
                 child: Text(
                   t.name,
                   textAlign: TextAlign.center,
-                  style: big(20, color: Shade.dark),
+                  style: big(20, color: Shade.ink),
                 ),
               ),
           ],
@@ -283,6 +346,74 @@ class HomePage extends StatelessWidget {
       open<void>(context, ScenePage(title: title, body: SandList(title, [child])));
 }
 
+/// Who is first on the boards that count most.
+class _Leaders extends StatelessWidget {
+  const _Leaders(this.room);
+  final Room room;
+
+  static const _boards = {'runs', 'wickets', 'mvp', 'high', 'figures'};
+
+  @override
+  Widget build(BuildContext context) =>
+      Fetch('/v1/cups/${room.id}/statistics', version: room.version, instead: (_, _) => const SizedBox.shrink(), (context, answer, _) {
+        final boards = [
+          for (final b in (answer['boards'] as List).cast<Json>())
+            if (_boards.contains(b['id']) && (b['entries'] as List).isNotEmpty) b,
+        ];
+        if (boards.isEmpty) return const SizedBox.shrink();
+        return SandPart('Leaders', [
+          for (final b in boards)
+            if (b['entries'][0] case final Json first)
+              SandRow(
+                context.session.players[first['player']]?.name ?? context.who(first['player']),
+                about: b['title'],
+                lead: switch (room.cup.team(first['team'])) {
+                  final t? => Shirt(t.jersey, t.emblem, size: 36),
+                  _ => null,
+                },
+                end: Text(first['text'], style: big(18, color: Shade.ink)),
+                onTap: () => open<void>(context, CupStatistics(room)).ignore(),
+                last: b == boards.last,
+              ),
+        ]);
+      });
+}
+
+/// Who of your team is hurt, and who stands in.
+class _Injuries extends StatelessWidget {
+  const _Injuries(this.room, this.team);
+  final Room room;
+  final Team team;
+
+  @override
+  Widget build(BuildContext context) => Fetch(
+    '/v1/cups/${room.id}/teams/${team.id}/condition',
+    version: room.version,
+    instead: (_, _) => const SizedBox.shrink(),
+    (context, answer, _) {
+      final hurt = [
+        for (final c in Condition(answer).players)
+          if (c.injury != null) (c.player, c.injury!),
+      ];
+      final ins = [for (final id in team.j['standIns'] as List? ?? const []) (id as String, 'Stands in, from the unsold players')];
+      final all = [...hurt, ...ins];
+      if (all.isEmpty) return const SizedBox.shrink();
+      return SandPart(hurt.isEmpty ? 'Stand-ins' : 'Injuries', aside: hurt.isEmpty ? null : Text('${hurt.length} out'), [
+        for (final (id, about) in all)
+          SandRow(
+            context.session.players[id]?.name ?? context.who(id),
+            about: about,
+            onTap: switch (context.session.players[id]) {
+              final p? => () => showPlayer(context, p),
+              _ => null,
+            },
+            last: (id, about) == all.last,
+          ),
+      ]);
+    },
+  );
+}
+
 // ---------- The washing line ----------
 
 /// Units from the top of the scene down to the horizon, to the shore, and to the foot of the bats.
@@ -322,7 +453,7 @@ class _BayPainter extends CustomPainter {
       ..scale(size.width / 390, u)
       ..drawPath(_hills, Paint()..color = Shade.hills)
       ..restore()
-      ..drawRect(Rect.fromLTRB(0, _horizon * u, size.width, size.height + 4), Paint()..color = const Color(0xff1f7389));
+      ..drawRect(Rect.fromLTRB(0, _horizon * u, size.width, size.height + 4), Paint()..color = Shade.seas.first);
   }
 
   @override
@@ -394,10 +525,12 @@ class WashingLine extends StatelessWidget {
 }
 
 class Bats extends CustomPainter {
-  const Bats({this.rope = Shade.dark, this.shade = const Color(0xffdfba70)});
+  const Bats({this.cord, this.ground});
 
-  /// The [shade] is what the bats throw on the ground they stand in.
-  final Color rope, shade;
+  /// The [ground] has the colour of what the bats throw on the ground they stand in.
+  final Color? cord, ground;
+  Color get rope => cord ?? Shade.ink;
+  Color get shade => ground ?? (Shade.night ? const Color(0xff110e17) : const Color(0xffdfba70));
 
   static final _blade = Path()
     ..moveTo(-7, -148)

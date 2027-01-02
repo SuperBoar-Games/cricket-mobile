@@ -56,6 +56,11 @@ android {
         buildConfigField("boolean", "UPDATES", "$updates")
     }
 
+    // The app is downloaded from the site: packed native code halves the file, and Android unpacks it once.
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
+
     buildFeatures {
         buildConfig = true
     }

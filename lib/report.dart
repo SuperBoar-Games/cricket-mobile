@@ -7,11 +7,14 @@ import 'package:material_ui/material_ui.dart';
 import 'analysis.dart';
 import 'api.dart';
 import 'game.dart';
+import 'match.dart' show Opponents;
 import 'match_room.dart';
 import 'models.dart';
+import 'motion.dart';
 import 'players.dart';
 import 'scene.dart';
 import 'session.dart';
+import 'story.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -45,8 +48,9 @@ Side? teamOf(Game game, int? id) => id == null ? null : game.teams.where((t) => 
 
 /// Both sides at the shore with what they scored, the winner in front.
 class ResultScene extends StatelessWidget {
-  const ResultScene(this.game, {super.key});
+  const ResultScene(this.game, {super.key, this.highlights});
   final Game game;
+  final VoidCallback? highlights;
 
   @override
   Widget build(BuildContext context) {
@@ -67,8 +71,8 @@ class ResultScene extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: end ? CrossAxisAlignment.end : CrossAxisAlignment.start,
                 children: [
-                  if (card != null) Text(card.at(card.runs, card.wickets, tight: true), style: big(32, color: Shade.dark)),
-                  Text(all ? 'all out, $overs' : overs, style: const TextStyle(fontSize: 14, height: 1.25, color: Shade.dark)),
+                  if (card != null) Text(card.at(card.runs, card.wickets, tight: true), style: big(32, color: Shade.ink)),
+                  Text(all ? 'all out, $overs' : overs, style: TextStyle(fontSize: 14, height: 1.25, color: Shade.ink)),
                 ],
               ),
             ),
@@ -89,7 +93,11 @@ class ResultScene extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 6),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [for (final (i, (batting, card)) in sides.indexed) side(batting, card, i == 1)],
+              children: [
+                side(sides[0].$1, sides[0].$2, false),
+                if (highlights != null) Flexible(child: _Sun(highlights!)),
+                side(sides[1].$1, sides[1].$2, true),
+              ],
             ),
           ),
         ),
@@ -98,43 +106,141 @@ class ResultScene extends StatelessWidget {
   }
 }
 
-/// How it ended, in words, and who was the best.
+/// Starts the highlights, on the sun between both shirts.
+class _Sun extends StatelessWidget {
+  const _Sun(this.start);
+  final VoidCallback start;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Watch highlights',
+    excludeSemantics: true,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: start,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 64),
+        child: SizedBox.square(
+          dimension: 124,
+          child: const Center(
+            child: Give(
+              DecoratedBox(
+                decoration: BoxDecoration(color: Shade.dark, borderRadius: BorderRadius.all(Radius.circular(99))),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(8, 7, 14, 7),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      spacing: 3,
+                      children: [
+                        Icon(Icons.play_arrow_rounded, size: 24, color: Shade.gold),
+                        Text(
+                          'Highlights',
+                          style: TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w700, color: Shade.cream),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Both teams with how it was won under the winner, and who was the best.
 class Verdict extends StatelessWidget {
   const Verdict(this.game, this.awards, {super.key});
   final Game game;
   final Future<Json?> awards;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 6, bottom: 14),
-    child: Column(
-      spacing: 4,
-      children: [
-        Text(game.play?.result?.text(game) ?? 'The match is over', textAlign: TextAlign.center, style: big(26)),
-        if (game.play?.superOver ?? false)
-          Text(
-            'Super Over: ${[for (final c in game.play!.cards.skip(2)) '${game.name(c.batting)} ${c.score}'].join(', ')}',
-            textAlign: TextAlign.center,
-            style: sandText,
-          ),
-        // Its line is there while the awards of a cup are worked out.
-        if (game.j['fixture'] != null)
-          FutureBuilder(
-            future: awards,
-            builder: (context, got) {
-              final won = got.data?['awards'], best = context.session.players[won?['playerOfTheMatch']];
-              return Text(
-                best == null
-                    ? ''
-                    : 'Player of the match: ${[best.name, ?teamOf(game, won['teams']?['playerOfTheMatch'])?.name].join(', ')}',
-                textAlign: TextAlign.center,
-                style: sandText.copyWith(fontSize: 15),
-              );
-            },
-          ),
-      ],
+  Widget build(BuildContext context) {
+    final result = game.play?.result, winner = result?.winner, home = game.day?['home'];
+    String about(int side) {
+      final you = side == game.own, how = result?.how ?? '';
+      if (side != winner) return you ? 'You' : '';
+      return you ? 'You $how' : '${how[0].toUpperCase()}${how.substring(1)}';
+    }
+
+    // As the totals stand above: who batted first is on the left.
+    final first = game.play?.cards.firstOrNull?.batting ?? 0;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        spacing: 6,
+        children: [
+          Opponents([
+            for (final side in [first, 1 - first])
+              (name: game.name(side), about: about(side), mark: home == side ? const Judged('Home ground') : null),
+          ]),
+          if (winner == null) Text(result?.text(game) ?? 'The match is over', textAlign: TextAlign.center, style: big(24)),
+          if (game.play?.superOver ?? false)
+            Text(
+              'Super Over: ${[for (final c in game.play!.cards.skip(2)) '${game.name(c.batting)} ${c.score}'].join(', ')}',
+              textAlign: TextAlign.center,
+              style: sandText,
+            ),
+          // Its line is there while the awards of a cup are worked out.
+          if (game.j['fixture'] != null)
+            FutureBuilder(
+              future: awards,
+              builder: (context, got) {
+                final won = got.data?['awards'], best = context.session.players[won?['playerOfTheMatch']];
+                return Text(
+                  best == null
+                      ? ''
+                      : 'Player of the match: ${[best.name, ?teamOf(game, won['teams']?['playerOfTheMatch'])?.name].join(', ')}',
+                  textAlign: TextAlign.center,
+                  style: sandText.copyWith(fontSize: 15),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// How both innings went, on the first page of a finished match.
+class HowItWent extends StatefulWidget {
+  const HowItWent(this.room, {super.key});
+  final MatchRoom room;
+
+  @override
+  State<HowItWent> createState() => _HowItWentState();
+}
+
+class _HowItWentState extends State<HowItWent> {
+  late Json? _found = widget.room.had('analysis');
+  bool _asks = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _ask(() async => await widget.room.read('analysis'), () => mounted).then((got) {
+      if (mounted) {
+        setState(() {
+          _found = got ?? _found;
+          _asks = false;
+        });
+      }
+    }).ignore();
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (_found) {
+    final found? => Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: HowWon(widget.room.game, found, named: HowWon.went),
     ),
-  );
+    _ when _asks => const SandPart(HowWon.went, [SizedBox(height: 240, child: Loading.rows('Loading how it went'))]),
+    _ => const SizedBox.shrink(),
+  };
 }
 
 class ReportTab extends StatefulWidget {
@@ -150,6 +256,7 @@ class _ReportTabState extends State<ReportTab> with AutomaticKeepAliveClientMixi
   late Json? _analysis = widget.room.had('analysis');
   late bool _asked = _analysis != null;
   bool _lost = false;
+  late Json? _report = widget.room.had('report');
 
   @override
   bool get wantKeepAlive => true;
@@ -159,6 +266,9 @@ class _ReportTabState extends State<ReportTab> with AutomaticKeepAliveClientMixi
     super.initState();
     widget.room.judge();
     _analyse();
+    _ask(() async => await widget.room.read('report'), () => mounted).then((got) {
+      if (got != null && mounted) setState(() => _report = got);
+    }).ignore();
   }
 
   /// The story of the match is there only once its last ball was shown to everybody, so without it this asks once more.
@@ -197,8 +307,9 @@ class _ReportTabState extends State<ReportTab> with AutomaticKeepAliveClientMixi
               padding: const EdgeInsets.only(top: 20),
               child: _lost
                   ? const Notice('The analysis could not be loaded.', warn: true)
-                  : const SandCard([Text('There is no analysis of this match.', style: sandText)]),
+                  : SandCard([Text('There is no analysis of this match.', style: sandText)]),
             ),
+          if (_analysis != null && _report != null) Captaincy(widget.room.game, _report!),
         ],
       ),
     );
@@ -254,7 +365,7 @@ class Judged extends StatelessWidget {
   Widget build(BuildContext context) => switch (good) {
     true => Tag(text, color: const Color(0xff24562e), ink: Shade.cream),
     false => Tag(text, color: Tone.dangerFill, ink: Shade.cream),
-    null => Tag(text, color: Shade.line, ink: Shade.dark),
+    null => Tag(text, color: Shade.line, ink: Shade.ink),
   };
 }
 

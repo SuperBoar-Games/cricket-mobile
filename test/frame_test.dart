@@ -192,21 +192,8 @@ void main() {
   group('home puts first', () {
     testWidgets('a match being played', (tester) async {
       await show(tester, _api(matches: [_match('invited', side: 1), _match('playing')]), text: 2);
-      expect(find.textContaining('Being played now'), findsOneWidget);
       expect(find.text('Go to the match'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
-    });
-    testWidgets('your side first in that match, and marked, whoever invited', (tester) async {
-      for (final (side, own, rival) in [
-        (0, 'The Extraordinarily Long Wanderers', 'Bremen Badgers'),
-        (1, 'Bremen Badgers', 'The Extraordinarily Long Wanderers'),
-      ]) {
-        await show(tester, _api(matches: [_match('playing', side: side)]));
-        expect(find.text('You'), findsOneWidget);
-        expect(tester.getCenter(find.text('You')).dy, closeTo(tester.getCenter(find.text(own)).dy, 4));
-        expect(tester.getTopLeft(find.text(own)).dy, lessThan(tester.getTopLeft(find.text(rival)).dy));
-        await tester.pumpWidget(const SizedBox());
-      }
     });
     testWidgets('an invitation for you, but not one you sent', (tester) async {
       await show(tester, _api(matches: [_match('invited', side: 1)]));

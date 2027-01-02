@@ -160,7 +160,7 @@ class _PeoplePageState extends State<PeoplePage> with Asks {
         SandRow(
           name,
           about: about,
-          end: Text('${players[key]}', style: big(23, color: Shade.dark)),
+          end: Text('${players[key]}', style: big(23, color: Shade.ink)),
           last: key == 'activeThisWeek',
         ),
     ]);
@@ -200,7 +200,7 @@ class _PeoplePageState extends State<PeoplePage> with Asks {
       about: 'Works until ${dayMid(context, until)}${by == null ? '' : ', made by $by'}',
       lead: Column(
         children: [
-          Text('${i['uses']}', style: big(23, color: Shade.dark)),
+          Text('${i['uses']}', style: big(23, color: Shade.ink)),
           Text('signed up', style: sandText.copyWith(fontSize: 12)),
         ],
       ),

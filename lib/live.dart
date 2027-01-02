@@ -265,14 +265,14 @@ class ScoreLine extends StatelessWidget {
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
-                          child: Rolling(score, big(42, color: Shade.dark, height: 1)),
+                          child: Rolling(score, big(42, color: Shade.ink, height: 1)),
                         ),
                       ),
                       if (begun && chase && needs > 0)
                         Text(
                           'Needs ${rate(needs, left)} an over\nScoring ${rate(runs, balls)}',
                           textAlign: TextAlign.end,
-                          style: const TextStyle(fontSize: 13, height: 1.25, fontWeight: FontWeight.w600, color: Shade.dark),
+                          style: TextStyle(fontSize: 13, height: 1.25, fontWeight: FontWeight.w600, color: Shade.ink),
                         ),
                     ],
                   ),
@@ -280,7 +280,7 @@ class ScoreLine extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     child: Text(
                       about,
-                      style: const TextStyle(fontSize: 14, height: 1.3, fontWeight: FontWeight.w600, color: Shade.dark),
+                      style: TextStyle(fontSize: 14, height: 1.3, fontWeight: FontWeight.w600, color: Shade.ink),
                     ),
                   ),
                 ],
@@ -305,7 +305,7 @@ class _View extends StatelessWidget {
     return Padding(
       padding: on ? const EdgeInsets.only(left: 12, bottom: 12) : EdgeInsets.zero,
       child: Material(
-        color: Shade.dark,
+        color: Shade.box,
         borderRadius: nameGround.borderRadius,
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -318,13 +318,31 @@ class _View extends StatelessWidget {
                 enabled: no == null,
                 inMutuallyExclusiveGroup: true,
                 child: InkWell(
-                  onTap: no == null ? () => session.set('match3d', name == '3D') : null,
+                  onTap: no == null
+                      ? () => session.set('match3d', name == '3D')
+                      : name == '3D'
+                      ? () => say(
+                          context,
+                          no == No3d.cannot
+                              ? '3D is not available on this phone. The match stays in 2D.'
+                              : '${no!.text}. The match stays in 2D.',
+                        )
+                      : null,
                   child: Container(
                     width: 48,
                     height: 48,
                     alignment: Alignment.center,
                     decoration: chosen ? const Pill(Shade.gold, 11, EdgeInsets.all(3)) : null,
-                    child: Text(name, style: tabs.labelStyle!.copyWith(color: chosen ? Shade.dark : Shade.cream)),
+                    child: Text(
+                      name,
+                      style: tabs.labelStyle!.copyWith(
+                        color: chosen
+                            ? Shade.dark
+                            : no == null
+                            ? Shade.cream
+                            : Shade.cream.withValues(alpha: 0.5),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -344,7 +362,7 @@ class _Speaker extends StatelessWidget {
     final session = SessionScope.of(context), on = session.settings['sound']!;
     return IconButton.filled(
       style: IconButton.styleFrom(
-        backgroundColor: Shade.dark,
+        backgroundColor: Shade.box,
         foregroundColor: Shade.cream,
         fixedSize: const Size.square(48),
         shape: RoundedRectangleBorder(borderRadius: nameGround.borderRadius!),
@@ -417,7 +435,7 @@ class _Said extends StatelessWidget {
             ? Tone.dangerFill
             : seen
             ? Shade.gold
-            : Shade.dark,
+            : Shade.box,
         borderRadius: const BorderRadius.all(Radius.circular(18)),
       ),
       child: Padding(
@@ -752,11 +770,11 @@ class _BandState extends State<_Band> with SingleTickerProviderStateMixin {
     if (b == null) return null;
     if (b.out != null) return ('Wicket', outText(b, context.who), Tone.dangerFill);
     if (e.reached case (:final mark, :final runs, :final balls)?) {
-      return (mark == 100 ? 'Century' : 'Half-century', '${context.who(b.batter)}, $runs from $balls', Shade.dark);
+      return (mark == 100 ? 'Century' : 'Half-century', '${context.who(b.batter)}, $runs from $balls', Shade.box);
     }
     return switch (b.boundary) {
-      6 => ('Six', context.who(b.batter), Shade.dark),
-      4 => ('Four', context.who(b.batter), Shade.dark),
+      6 => ('Six', context.who(b.batter), Shade.box),
+      4 => ('Four', context.who(b.batter), Shade.box),
       _ => null,
     };
   }

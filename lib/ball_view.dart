@@ -336,7 +336,7 @@ class Words {
     final free = page != null && outer.dx >= page.left && outer.dx + size.width <= page.right;
     final corner = free ? outer : beside(oval, place, size, away);
     if (!seen) return corner.dy + size.height;
-    canvas.drawRRect(RRect.fromRectAndRadius(corner & size, const Radius.circular(6)), Paint()..color = Shade.dark);
+    canvas.drawRRect(RRect.fromRectAndRadius(corner & size, const Radius.circular(6)), Paint()..color = Shade.box);
     words.paint(canvas, corner + const Offset(7, 3));
     return corner.dy + size.height;
   }

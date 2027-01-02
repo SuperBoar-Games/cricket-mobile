@@ -31,7 +31,7 @@ class ShortlistButton extends StatelessWidget {
             : full
             ? 'Shortlist full'
             : 'Shortlist ${player.name}',
-        icon: Icon(saved ? Icons.bookmark : Icons.bookmark_outline, color: Shade.dark),
+        icon: Icon(saved ? Icons.bookmark : Icons.bookmark_outline, color: Shade.ink),
         onPressed: list == null || room.shortlistBusy.value || !saved && full
             ? null
             : () => attempt(context, () => room.changeShortlist(player.id, add: !saved)),
@@ -124,7 +124,7 @@ class _FriendlyLotReminderState extends State<FriendlyLotReminder> {
           right: 12,
           child: Material(
             elevation: 3,
-            color: Shade.dark,
+            color: Shade.ink,
             borderRadius: BorderRadius.circular(14),
             child: SafeArea(
               top: false,

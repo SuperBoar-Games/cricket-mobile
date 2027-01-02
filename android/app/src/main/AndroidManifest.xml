@@ -31,8 +31,11 @@
                 <data android:scheme="https"/>
                 <data android:host="${site}"/>
                 <data android:pathPrefix="/cups/"/>
+                <data android:pathPrefix="/glory/cups/"/>
+                <data android:pathPattern="/immortal/.*cups/.*"/>
                 <data android:pathPrefix="/matches/"/>
                 <data android:pathPrefix="/watch/"/>
+                <data android:pathPrefix="/join/"/>
             </intent-filter>
             <!-- cricket://open/cups/7?code=ABC123, which the app gave out up to 0.0.12 -->
             <intent-filter>
