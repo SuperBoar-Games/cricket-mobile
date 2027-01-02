@@ -324,10 +324,10 @@ extension type const Fixture(Json j) implements Object {
 
   /// The manager whose yes is enough to play your match before its hour, if it can be.
   String? earlyWith(Cup cup, int? team) {
-    final rival = cup.team(team == home ? away : home)?.manager;
-    if (!has(team) || rival == null || match != null || startedAt != null || result != null || invitedBy != null) return null;
+    final rival = cup.team(team == home ? away : home);
+    if (!has(team) || rival?.manager == null || match != null || startedAt != null || result != null || invitedBy != null) return null;
     if ((startsAt?.isBefore(DateTime.now()) ?? false) || (calendar?.locked ?? false) || cup.j['status'] == 'signing') return null;
-    return rival;
+    return rival?.name;
   }
 
   /// That your match need not wait for its hour: another manager only has to accept.
@@ -451,6 +451,12 @@ const skillNames = {
   'rotation': 'Strike rotation',
   'keeping': 'Wicketkeeping',
   'composure': 'Composure',
+  'bowlingPace': 'Bowling pace',
+  'swing': 'Swing',
+  'seam': 'Seam movement',
+  'turn': 'Turn',
+  'flight': 'Flight',
+  'drift': 'Drift',
   'leadership': 'Leadership',
   'threat': 'Wicket threat',
 };
@@ -501,6 +507,7 @@ extension type const World(Json j) implements Object {
   int get championsLeast => j['championsLeast'];
   int get contract => j['contract'];
   int get retiresAt => j['retiresAt'];
+  int get sloganLeast => j['sloganLeast'] ?? 3;
   int get sloganMost => j['sloganMost'];
   int get purse => j['purse'];
   int get squadLeast => j['squadLeast'];
@@ -589,6 +596,7 @@ extension type const Career(Json j) implements Object {
   int get waiting => j['waiting']['division'];
   DateTime? get since => _time(j['waiting']['since']);
   int get champions => j['waiting']['champions'];
+  DateTime? get championsDrawAt => _time(j['waiting']['championsDrawAt']);
   DateTime? get championsSince => _time(j['waiting']['championsSince']);
   bool can(String action) => j['you'][action]?['allowed'] ?? false;
   String why(String action) => j['you'][action]?['reason'] ?? '';
@@ -615,9 +623,69 @@ extension type const Franchise(Json j) implements Object {
 
   /// The money of a franchise that keeps its players for good and buys more during the season. Null from an older server.
   Finances? get finances => j['finances'];
+  GloryClub? get club => j['club'];
+  ClubAcademy? get academy => j['academy'];
+  Map<String, int> get contractOffers => (j['contractOffers'] as Json?)?.cast<String, int>() ?? const {};
+}
+
+extension type const ClubAcademy(Json j) implements Object {
+  String get focus => j['focus'];
+  int get nextIntake => j['nextIntake'];
+  bool get canPromote => j['canPromote'];
+  List<AcademyProspect> get prospects => _list(j['prospects']);
+}
+
+extension type const AcademyProspect(Json j) implements Object {
+  Player get player => j['player'];
+  int get wage => j['wage'];
+  int get intake => j['intake'];
+}
+
+extension type const GloryClub(Json j) implements Object {
+  int get available => j['available'];
+  int get operatingReserve => j['operatingReserve'];
+  int get weeklyWages => j['weeklyWages'];
+  int get weeklyRevenue => j['weeklyRevenue'];
+  int get weeklyExpenses => j['weeklyExpenses'];
+  int? get weeklyOperatingCosts => j['weeklyOperatingCosts'];
+  int? get weeklyCashFlow => j['weeklyCashFlow'];
+  List<Json> get seasonStatements => (j['seasonStatements'] as List? ?? const []).cast<Json>();
+  List<Json> get weeklyBreakdown => (j['weeklyBreakdown'] as List? ?? const []).cast<Json>();
+  String get health => j['health'];
+  bool get played => j['played'];
+  int get capacity => j['capacity'];
+  int get supporters => j['supporters'];
+  Json? get fanClub => j['fanClub'] as Json?;
+  List<int> get divisionPrizes => (j['divisionPrizes'] as List? ?? const []).cast<int>();
+  int? get lastAttendance => j['lastAttendance'];
+  String get ticket => j['ticket'];
+  DateTime? get upgradeAt => _time(j['upgradeAt']);
+  int get upgradeCost => j['upgradeCost'];
+  List<GlorySponsor> get sponsors => _list(j['sponsors']);
+  List<GloryTransaction> get ledger => _list(j['ledger']);
+}
+
+extension type const GlorySponsor(Json j) implements Object {
+  String get id => j['id'];
+  String get name => j['name'];
+  String get terms => j['terms'];
+  int get weekly => j['weekly'];
+  int get seasons => j['seasons'];
+  int get seasonsLeft => j['seasonsLeft'];
+  String? get satisfaction => j['satisfaction'];
+  String? get renewalBasis => j['renewalBasis'];
+  int? get renewalWeekly => j['renewalWeekly'];
+  bool get renewalAgreed => j['renewalAgreed'] == true;
+}
+
+extension type const GloryTransaction(Json j) implements Object {
+  String get reason => j['reason'];
+  int get amount => j['amount'];
+  DateTime get at => _time(j['at'])!;
 }
 
 extension type const Finances(Json j) implements Object {
+  int get balance => j['balance'];
   int get reserved => j['reserved'];
   int get free => (j['balance'] as int) - reserved;
   List<OnSale> get market => _list(j['market']);
@@ -629,6 +697,10 @@ extension type const OnSale(Json j) implements Object {
 
   /// What the next bid costs.
   int get next => j['next'];
+  int? get wage => j['wage'];
+  int? get maximum => j['maximum'];
+  bool? get watching => j['watching'];
+  bool get closingSoon => j['closingSoon'] == true;
   bool get leading => j['leading'];
   DateTime get closes => _time(j['closes'])!;
 }

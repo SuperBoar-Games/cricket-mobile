@@ -1,6 +1,8 @@
 /// One cup: its sections along the bottom, and the page to register, get ready and start the auction.
 library;
 
+import 'fixture.dart';
+
 import 'dart:math';
 import 'dart:ui' show lerpDouble;
 
@@ -14,6 +16,7 @@ import 'bid_bar.dart';
 import 'chat.dart';
 import 'cup_matches.dart';
 import 'cup_teams.dart';
+import 'ground.dart';
 import 'feel.dart';
 import 'frame.dart' show Frame;
 import 'friendly_shortlist.dart';
@@ -89,13 +92,15 @@ enum Part {
 }
 
 class CupPage extends StatefulWidget {
-  const CupPage(this.link, {super.key, this.room, this.part, this.ownSquad = false});
+  const CupPage(this.link, {super.key, this.room, this.part, this.ownSquad = false, this.ownGround = false, this.fixture});
   final CupLink link;
 
   /// The cup as the page before follows it already, so that it is there at once. That page disposes it.
   final Room? room;
   final Part? part;
   final bool ownSquad;
+  final bool ownGround;
+  final int? fixture;
 
   @override
   State<CupPage> createState() => _CupPageState();
@@ -281,7 +286,9 @@ class _CupPageState extends State<CupPage> with TickerProviderStateMixin {
         ),
       );
     }
+    if (widget.fixture case final id?) return FixturePage(room, id);
     _learn();
+    if (room.own case final team? when widget.ownGround) return GroundPage(room, team.id);
     if (widget.ownSquad) {
       if (room.own case final team?) return SquadDetails(room, team);
     }

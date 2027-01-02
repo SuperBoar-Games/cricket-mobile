@@ -545,6 +545,24 @@ void main() {
 
   Json copy(Json message) => jsonDecode(jsonEncode(message));
 
+  testWidgets('both Glory managers can open live controls at phone and tablet widths', (tester) async {
+    for (final size in const [Size(360, 640), Size(1280, 850)]) {
+      for (final side in [0, 1]) {
+        final message = copy(_at(null))..['cup'] = 7;
+        message['teams'][0]['name'] = 'Willow Pavilion Cricket Club';
+        message['teams'][1]['name'] = 'Harbour Nets Cricket Club';
+        message['you']['side'] = side;
+        await show(tester, message, size: size);
+        expect(find.byType(Orders), findsOneWidget);
+        await part(tester, 'Scorecard');
+        await part(tester, 'Live');
+        expect(find.byType(Orders), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'side $side at ${size.width}');
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
   for (final size in const [Size(360, 640), Size(390, 844)]) {
     for (final text in [1.0, 2.0]) {
       testWidgets('every order of the moment can be reached and tapped at ${size.width.round()}, text x$text', (tester) async {

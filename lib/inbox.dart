@@ -7,6 +7,7 @@ import 'api.dart';
 import 'cup.dart';
 import 'cup_matches.dart' show StageCard;
 import 'frame.dart';
+import 'gullyverse.dart';
 import 'game.dart';
 import 'letters.dart';
 import 'match.dart';
@@ -280,6 +281,7 @@ class _InboxPageState extends State<InboxPage> {
 VoidCallback? _wayOf(BuildContext context, Entry e) {
   final Widget? page = switch ((e.match, e.cup)) {
     _ when e.last.kind == 'signUp' => const PeoplePage(),
+    _ when e.last.kind == 'gloryClub' || e.last.kind == 'gloryMarket' => const GullyversePage(),
     (final match?, _) => MatchPage(match),
     (_, final cup?) => CupPage(CupLink(cup, e.of((m) => m.code))),
     _ => null,
@@ -323,6 +325,8 @@ class _LetterState extends State<_Letter> {
   bool _waits = false, _gone = false, _night = false;
 
   static const _do = {
+    'gloryClub': 'Open Glory',
+    'gloryMarket': 'Open Glory',
     'matchInvite': 'Answer the invitation',
     'matchTurn': 'Take your turn',
     'matchResult': 'See the scorecard',

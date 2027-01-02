@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- Build Glory club careers with recruitment, finances, facilities, staff, academy and Champions League progression. Improve club setup, match preparation and the squad, market and Club layouts.
+
 ## 0.0.24 (2027-01-02)
 
 - Update all eight Immortal playbooks with regional recruitment, Power Surge and Impact Player advice for Conquest and Dominion.

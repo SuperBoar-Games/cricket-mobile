@@ -29,20 +29,27 @@ class Beginning extends StatelessWidget {
     'beginning',
     refresh: refresh,
     scene: (_, room) =>
-        Mountain(room, world.divisions.length, foot: 184, words: Text('Every legend begins in a gully', style: big(25, height: 1.02))),
+        Mountain(room, world.divisions.length, foot: 184, words: Text('Start your Glory club', style: big(25, height: 1.02))),
     sea: [
       Night(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 12,
           children: [
-            const Text('A franchise of your own keeps its name, its colours and everything it wins.', style: seaText),
-            Give(FilledButton(onPressed: create, child: const Text('Create franchise'))),
+            const Text('Create your club, get a 15-player squad and join Division 10 when you’re ready.', style: seaText),
+            Give(FilledButton(onPressed: create, child: const Text('Create club'))),
           ],
         ),
       ),
     ],
-    sand: [ModeGuide.glory(world)],
+    sand: [
+      SandPart('Your first season', [
+        Text('1. Choose your club name, home ground and kit.', style: sandText),
+        Text('2. Join your division, then open a fixture to pick your XI and bowling order.', style: sandText),
+        Text('3. Complete your first match to unlock bidding in the recruitment market.', style: sandText),
+      ]),
+      ModeGuide.glory(world),
+    ],
   );
 }
 
@@ -50,7 +57,8 @@ class Beginning extends StatelessWidget {
 
 /// In three steps: the region, the club and its colours. Without [own] it creates a franchise.
 class FranchisePage extends StatefulWidget {
-  const FranchisePage(this.world, this.save, {super.key, this.own, this.why, this.then});
+  const FranchisePage(this.world, this.save, {super.key, this.own, this.why, this.then, this.glory = false});
+  final bool glory;
   final World world;
   final Franchise? own;
   final Future<void> Function(Json body) save;
@@ -100,6 +108,7 @@ class _FranchisePageState extends State<FranchisePage> with SingleTickerProvider
   });
 
   Future<void> _save() async {
+    if (_missing.isNotEmpty) return;
     await widget.save({
       'name': _name.text.trim(),
       'region': _region?.id ?? '',
@@ -121,26 +130,50 @@ class _FranchisePageState extends State<FranchisePage> with SingleTickerProvider
     _tabs.animateTo(_tabs.index + 1);
   }
 
-  /// Whether the step shown is filled in. The server judges the words themselves.
-  bool get _filled => switch (_tabs.index) {
-    0 => _region != null,
-    1 => _name.text.trim().isNotEmpty && _slogan.text.trim().isNotEmpty && _ground.text.trim().isNotEmpty,
-    _ => true,
+  // The name and ground use the same minimum as team registration.
+  static const _nameLeast = 3;
+  List<String> get _clubMissing => [
+    if (_name.text.trim().length < _nameLeast) 'a club name of at least $_nameLeast characters',
+    if (_slogan.text.trim().length < widget.world.sloganLeast) 'a slogan of at least ${widget.world.sloganLeast} characters',
+    if (_ground.text.trim().length < _nameLeast) 'a home ground name of at least $_nameLeast characters',
+  ];
+  List<String> get _missing => [if (_region == null) 'a region', ..._clubMissing];
+
+  List<String> get _stepMissing => switch (_tabs.index) {
+    0 => _region == null ? ['a region'] : [],
+    1 => _clubMissing,
+    _ => _missing,
   };
 
   @override
   Widget build(BuildContext context) {
     final own = widget.own, typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final saveNow = own != null || _tabs.index == _steps.length - 1;
+    final missing = saveNow ? _missing : _stepMissing;
+    final submit = own == null
+        ? (widget.glory ? 'Create club' : 'Create franchise')
+        : (widget.glory ? 'Save club details' : 'Save the franchise');
     return ScenePage(
-      title: own == null ? 'Create your franchise' : 'Change your franchise',
+      title: widget.glory
+          ? (own == null ? 'Create your Glory club' : 'Edit club details')
+          : (own == null ? 'Create your franchise' : 'Change your franchise'),
       actions: const [],
       body: Footed(
-        foot: own != null || _tabs.index == _steps.length - 1
-            ? Go(own == null ? 'Create franchise' : 'Save the franchise', _save)
-            : Give(
-                FilledButton(onPressed: _filled ? _next : null, child: const Text('Next')),
-                on: _filled,
+        foot: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 6,
+          children: [
+            if (saveNow && missing.isNotEmpty) Text('Still needed · ${missing.join(', ')}', textAlign: TextAlign.center, style: seaText),
+            if (saveNow)
+              Go(submit, missing.isEmpty ? _save : null)
+            else
+              Give(
+                FilledButton(onPressed: missing.isEmpty ? _next : null, child: const Text('Next')),
+                on: missing.isEmpty,
               ),
+          ],
+        ),
         child: OpenSky(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -288,7 +321,10 @@ class _FranchisePageState extends State<FranchisePage> with SingleTickerProvider
       ),
       ClimatePick(_climate, (c) => setState(() => _climate = c), none: 'Not decided'),
       Pick(_philosophy, {for (final p in widget.world.philosophies) p: p}, (p) => setState(() => _philosophy = p), label: 'Philosophy'),
-      Text('Tournaments are played in the region that holds them, not at your home.', style: sandText),
+      Text(
+        widget.glory ? 'Your home fixtures use this ground and pitch.' : 'Tournaments are played in the region that holds them.',
+        style: sandText,
+      ),
     ];
     return ListView(
       key: const PageStorageKey('club'),

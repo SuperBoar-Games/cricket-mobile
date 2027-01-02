@@ -676,7 +676,7 @@ class NextMatch extends StatelessWidget {
           )
         : first;
     if (label == null || f.waitsForTeam(label, p)) return withTime(team);
-    if (f.invitedBy != null) return Abreast([Go(label, play), team], wide: const [2, 3]);
+    if (f.invitedBy != null) return Abreast([Go(label, label == 'Invitation sent' ? null : play), team], wide: const [2, 3]);
     return withTime(
       picks && !late || undated
           ? Abreast([team, Go(label, play, primary: false)], wide: const [3, 2])
