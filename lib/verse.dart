@@ -64,7 +64,8 @@ mixin Verses<T extends StatefulWidget> on State<T>, Asks<T> {
   void enter(int cup) => open<void>(context, CupPage(CupLink(cup), room: Frame.around(context)?.mine.rooms[cup])).ignore();
 
   /// Creates the franchise, or changes it.
-  void found() => open<void>(context, FranchisePage(world!, (body) => act('PUT', 'franchise', body), own: career!.franchise)).ignore();
+  void found({bool glory = false}) =>
+      open<void>(context, FranchisePage(world!, (body) => act('PUT', 'franchise', body), own: career!.franchise, glory: glory)).ignore();
 
   Verse get verse => (world: world!, career: career!, act: act, open: enter);
 }

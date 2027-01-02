@@ -171,6 +171,7 @@ class FixturePage extends StatelessWidget {
     if (p.team == null || f.result != null || f.startedAt != null) return null;
     final label = f.playLabel(room.cup, p.team);
     if (label == null) return null;
+    if (label == 'Invitation sent') return const FilledButton(onPressed: null, child: Text('Invitation sent'));
     if (f.waitsForTeam(label, p)) {
       return FilledButton(
         onPressed: p.can('saveTeam') ? () => open<void>(context, TeamSheetPage.fixture(room, p)) : null,

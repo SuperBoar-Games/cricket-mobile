@@ -309,9 +309,9 @@ void main() {
     );
   });
 
-  Future<Session> show(WidgetTester tester, FakeApi api, Widget page, {double text = 1}) async {
+  Future<Session> show(WidgetTester tester, FakeApi api, Widget page, {double text = 1, double width = 360}) async {
     tester.view
-      ..physicalSize = const Size(720, 1280)
+      ..physicalSize = Size(width * 2, 1280)
       ..devicePixelRatio = 2;
     tester.platformDispatcher.textScaleFactorTestValue = text;
     addTearDown(tester.view.reset);
@@ -366,7 +366,7 @@ void main() {
     for (final MapEntry(key: name, value: career) in states.entries) {
       testWidgets('$name, text x$text', (tester) async {
         await show(tester, _api(career), const GullyversePage(), text: text);
-        if (career['franchise'] == null) return scroll(tester, 'Create franchise');
+        if (career['franchise'] == null) return scroll(tester, 'Create club');
         expect(find.widgetWithText(Tab, 'Immortal'), findsNothing);
         for (final part in ['Glory', 'Legacy']) {
           await tap(tester, find.widgetWithText(Tab, part));
@@ -419,12 +419,12 @@ void main() {
     await scroll(tester, 'Start with computer teams');
     expect(tester.widget<FilledButton>(start).onPressed, isNull);
     expect(find.textContaining('Finish your tournament first.'), findsWidgets);
-    expect(find.text('Stop waiting'), findsOneWidget);
+    expect(find.text('Leave the queue'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await show(tester, _api(waiting), GlorySquadPage(Career(waiting)));
     expect(find.text('Squad of the campaign'), findsNothing);
-    expect(find.textContaining('Join Glory to get fixtures.'), findsOneWidget);
+    expect(find.textContaining('Join the season to get fixtures.'), findsOneWidget);
   });
 
   testWidgets('without a franchise Immortal has a page of its own', (tester) async {
@@ -446,54 +446,60 @@ void main() {
     expect(find.widgetWithText(Tab, 'Legacy'), findsNothing);
   });
 
-  testWidgets('a franchise is created in three steps', (tester) async {
-    Json? sent;
-    final api = _api(_nobody, {
-      'PUT /v1/gullyverse/franchise': (body) {
-        sent = body;
-        return _career(can: ['edit', 'enterSeason']);
-      },
+  for (final width in [360.0, 1280.0]) {
+    testWidgets('a Glory club is created in three steps at $width px', (tester) async {
+      Json? sent;
+      final api = _api(_nobody, {
+        'PUT /v1/gullyverse/franchise': (body) {
+          sent = body;
+          return _career(can: ['edit', 'enterSeason']);
+        },
+      });
+      await show(tester, api, const GullyversePage(), width: width);
+      await tap(tester, find.text('Create club'));
+      expect(find.text('Create your Glory club'), findsOneWidget);
+      expect(find.textContaining('is played with'), findsNothing);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Next')).onPressed, isNull);
+      await tap(tester, find.text('Colours'));
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Create club')).onPressed, isNull);
+      expect(find.textContaining('Still needed'), findsOneWidget);
+      await tap(tester, find.text('Region'));
+      await tap(tester, find.text('Mosswick'));
+      await tap(tester, find.text('Next'));
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), 'Lantern Lane XI ');
+      await tester.enterText(fields.at(1), 'One more over');
+      await tester.enterText(fields.at(2), 'Lantern Lane');
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Next'));
+      // The one on the island, over the grid.
+      String emblem() => tester.widget<Shirt>(find.byType(Shirt).first).emblem!;
+      final drawn = emblem();
+      expect(emblems.keys, contains(drawn));
+      await tap(tester, find.bySemanticsLabel(jerseys['rhinos']!.name));
+      expect(emblem(), drawn);
+      await tap(tester, find.text('Create club'));
+      expect(sent, {
+        'name': 'Lantern Lane XI',
+        'region': 'mosswick',
+        'slogan': 'One more over',
+        'philosophy': 'The Fortress',
+        'pitch': 'flat',
+        'ground': 'Lantern Lane',
+        'climate': 1,
+        'jersey': 'rhinos',
+        'backupJersey': 'outlaws',
+        'emblem': drawn,
+      });
+      expect(find.text('Season 2'), findsOneWidget);
     });
-    await show(tester, api, const GullyversePage());
-    await tap(tester, find.text('Create franchise'));
-    expect(find.text('Create your franchise'), findsOneWidget);
-    expect(find.textContaining('is played with'), findsNothing);
-    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Next')).onPressed, isNull);
-    await tap(tester, find.text('Mosswick'));
-    await tap(tester, find.text('Next'));
-    final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), 'Lantern Lane XI ');
-    await tester.enterText(fields.at(1), 'One more over');
-    await tester.enterText(fields.at(2), 'Lantern Lane');
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Next'));
-    // The one on the island, over the grid.
-    String emblem() => tester.widget<Shirt>(find.byType(Shirt).first).emblem!;
-    final drawn = emblem();
-    expect(emblems.keys, contains(drawn));
-    await tap(tester, find.bySemanticsLabel(jerseys['rhinos']!.name));
-    expect(emblem(), drawn);
-    await tap(tester, find.text('Create franchise'));
-    expect(sent, {
-      'name': 'Lantern Lane XI',
-      'region': 'mosswick',
-      'slogan': 'One more over',
-      'philosophy': 'The Fortress',
-      'pitch': 'flat',
-      'ground': 'Lantern Lane',
-      'climate': 1,
-      'jersey': 'rhinos',
-      'backupJersey': 'outlaws',
-      'emblem': drawn,
-    });
-    expect(find.text('Season 2'), findsOneWidget);
-  });
 
-  test('a new team gets an emblem nobody wears, while there is one', () {
-    final all = emblems.keys.toSet();
-    expect(someEmblem({...all}..remove('Banyan')), 'Banyan');
-    expect(all, contains(someEmblem(all)));
-  });
+    test('a new team gets an emblem nobody wears, while there is one', () {
+      final all = emblems.keys.toSet();
+      expect(someEmblem({...all}..remove('Banyan')), 'Banyan');
+      expect(all, contains(someEmblem(all)));
+    });
+  }
 
   testWidgets('the squad goes into the next season as it is, and the season opens its cup', (tester) async {
     Json? sent;
@@ -504,11 +510,30 @@ void main() {
       },
     });
     await show(tester, api, const GullyversePage());
-    await tester.tap(find.text('Join Glory'));
+    await tester.tap(find.text('Join the season'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(sent, {'keep': <String>[], 'fill': false});
     expect(tester.widget<CupPage>(find.byType(CupPage)).link.id, 7);
+  });
+
+  testWidgets('Glory squad keeps a single wicketkeeper legible alongside larger roles', (tester) async {
+    final career = _career(
+      squad: [
+        for (var i = 0; i < 6; i++) _signed('b$i', 'A batter $i'),
+        {..._signed('k1', 'Aahan Hegde'), 'role': 'Keeper'},
+        for (var i = 0; i < 3; i++) {..._signed('a$i', 'An all-rounder $i'), 'role': 'All-rounder'},
+      ],
+    );
+    for (final width in [360.0, 800.0, 1280.0]) {
+      await show(tester, _api(career), GlorySquadPage(Career(career)), width: width);
+      final keepers = find.text('Wicketkeepers');
+      await tester.scrollUntilVisible(keepers, 260);
+      expect(keepers, findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Aahan Hegde'), 100);
+      expect(find.text('Aahan Hegde'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('a bid in the market is for the next price, and nobody bids more than they have', (tester) async {
@@ -536,6 +561,8 @@ void main() {
     });
     await show(tester, api, const GullyversePage());
     bool on(String label) => tester.widget<FilledButton>(find.widgetWithText(FilledButton, label)).onPressed != null;
+    await scroll(tester, 'Market');
+    await tap(tester, find.text('Market'));
     await scroll(tester, 'Highest bidder');
     expect(on('Highest bidder'), isFalse);
     expect(on('Bid ₹9 Cr'), isFalse);
@@ -684,11 +711,11 @@ void main() {
             ..['waiting'] = {'division': 0, 'since': null, 'champions': 1, 'championsSince': '2026-12-20T10:00:00Z'},
     });
     await show(tester, api, const GullyversePage());
-    expect(find.text('Waiting for the draw'), findsOneWidget);
-    await tap(tester, find.text('Stop waiting'));
+    expect(find.text('Finding opponents'), findsOneWidget);
+    await tap(tester, find.text('Leave the queue'));
     expect(find.text('Season 2'), findsOneWidget);
-    await tap(tester, find.text('Register'));
-    expect(find.text('Take the registration back'), findsOneWidget);
+    await tap(tester, find.text('Register for Champions League'));
+    expect(find.text('Withdraw registration'), findsOneWidget);
   });
 
   testWidgets('the map of the home page leads to a region, both modes and the cups', (tester) async {

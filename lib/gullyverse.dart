@@ -6,9 +6,10 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
-import 'cup_way.dart';
 import 'franchise.dart';
 import 'frame.dart';
+import 'glory_club.dart';
+import 'glory_operations.dart';
 import 'immortal.dart';
 import 'legacy.dart';
 import 'cup.dart';
@@ -37,6 +38,8 @@ class GullyversePage extends StatefulWidget {
 
 class _GullyversePageState extends State<GullyversePage> with Asks, Verses {
   static const _says = 'Opening Gullyverse';
+  GlorySection _clubSection = GlorySection.overview;
+  final _gloryNavigation = GlobalKey();
 
   /// The lines and buttons of the card below the mountain, at least.
   static const _foot = 162.0;
@@ -86,7 +89,7 @@ class _GullyversePageState extends State<GullyversePage> with Asks, Verses {
       });
     }
     if (career.franchise == null) {
-      return ScenePage(title: 'Glory', body: Beginning(world, found, ask));
+      return ScenePage(title: 'Glory', body: Beginning(world, () => found(glory: true), ask));
     }
     // Chosen again, it begins at that part once more.
     return ScenePage.parts(key: ValueKey(chosen), first: first, {
@@ -112,8 +115,38 @@ class _GullyversePageState extends State<GullyversePage> with Asks, Verses {
 
   Widget _glory(Verse v) {
     final w = v.world, c = v.career, f = c.franchise!, may = c.can('edit');
+    final desk = f.j['matchDesk'] as Json?;
+    final next = switch (desk?['next']) {
+      final Json data => MyFixture(data),
+      _ => null,
+    };
+    final recent = (desk?['recent'] as List? ?? const []).cast<Json>().map(MyFixture.new);
     final last = c.tournaments.where((t) => t.kind == 'division' && t.finishedAt != null).firstOrNull;
+    final championship = c.tournaments.where((entry) => entry.kind == 'champions').toList();
+    final currentChampionship = championship.where((entry) => entry.cup == c.glory?.cup).firstOrNull;
     final idle = c.glory == null && c.since == null, champions = c.championsSince != null || c.can('enterChampions');
+    void pick(GlorySection section) => setState(() => _clubSection = section);
+    void showSection(GlorySection section) {
+      pick(section);
+      if (_gloryNavigation.currentContext case final navigation?) {
+        Scrollable.ensureVisible(navigation, alignment: 0.12).ignore();
+      }
+    }
+
+    void openFixture(MyFixture match) {
+      if (match.match case final int id? when !match.over || match.scorecard) {
+        openMatch(context, id);
+      } else {
+        open<void>(context, CupPage(CupLink(match.cup), fixture: match.id)).ignore();
+      }
+    }
+
+    final Verse fixtures = (
+      world: w,
+      career: c,
+      act: v.act,
+      open: (cup) => open<void>(context, CupPage(CupLink(cup), part: Part.matches)).ignore(),
+    );
     return Coast(
       'gullyverse Glory',
       refresh: ask,
@@ -125,6 +158,8 @@ class _GullyversePageState extends State<GullyversePage> with Asks, Verses {
             ? 216
             : c.glory?.status == 'finished'
             ? 184
+            : next != null
+            ? 250
             : _foot,
         franchise: f,
         from: last?.division,
@@ -137,41 +172,166 @@ class _GullyversePageState extends State<GullyversePage> with Asks, Verses {
       ),
       sea: [
         if (c.glory case final now?)
-          _Running(now, enter)
+          next == null ? _Running(now, fixtures.open) : _NextGloryMatch(next, () => openFixture(next))
         else if (c.since != null)
-          _Waiting(v)
+          _Waiting(fixtures)
         else if (c.championsSince == null)
-          _Season(v),
-        if (idle && champions) _Champions(v),
+          _Season(fixtures),
+        if (idle && champions) _Champions(fixtures),
       ],
       sand: [
-        SandPart(f.title, [
-          Text(f.slogan, style: bold.copyWith(fontSize: 16)),
-          Text('From ${w.region(f.region)?.name}, season ${f.season}', style: sandText),
-          const SizedBox(height: 12),
-          Give(
-            FilledButton(style: secondOnSand, onPressed: may ? found : null, child: const Text('Change the franchise')),
-            on: may,
-          ),
-          if (!may) ...[const SizedBox(height: 6), Text(c.why('edit'), style: sandText)],
-        ]),
-        if (idle && !champions)
-          SandPart('Champions League', aside: Text('${c.champions} registered'), [Text(c.why('enterChampions'), style: sandText)]),
-        if (c.tournaments.any((t) => t.glory)) _Portal(c, key: ValueKey(c.glory?.cup)),
-        if (f.finances case final finances?) Market(finances, v),
-        if (f.squad.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          SandCard([
-            SandRow(
-              'Glory squad',
-              about: count(f.squad.length, 'player'),
-              last: true,
-              onTap: () => open<void>(context, GlorySquadPage(c)).ignore(),
+        GloryNavigation(_clubSection, pick, key: _gloryNavigation),
+        const SizedBox(height: 12),
+        if (_clubSection == GlorySection.overview) ...[
+          if (c.tournaments.any((t) => t.glory)) _Portal(c, key: ValueKey(c.glory?.cup)),
+          if (recent.isNotEmpty)
+            SandPart('Recent results', [
+              for (final match in recent) SandRow(match.against, about: match.text, onTap: () => openFixture(match)),
+            ]),
+          SandPart('Club at a glance', [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              runSpacing: 8,
+              spacing: 16,
+              children: [
+                _GloryFact('Division', '${f.division}'),
+                _GloryFact('Season', '${f.season}'),
+                if (f.club case final club?) _GloryFact('Available to spend', shortMoney(club.available)),
+              ],
             ),
+            if (f.squad.isNotEmpty)
+              SandRow('Review squad', about: count(f.squad.length, 'player'), onTap: () => showSection(GlorySection.players)),
+            if (f.finances != null || f.j['exchange'] != null)
+              SandRow(
+                'Scout the market',
+                about: f.club?.played == false ? 'Browse before your first match' : 'Bids, transfers and loans',
+                onTap: () => showSection(GlorySection.market),
+              ),
+            if (f.club != null || f.j['operations'] != null)
+              SandRow('Plan club upgrades', last: true, onTap: () => showSection(GlorySection.club)),
           ]),
+          SandPart('Club identity', aside: Text(f.title), [
+            Text(f.slogan, style: bold.copyWith(fontSize: 16)),
+            Text('From ${w.region(f.region)?.name}, season ${f.season}', style: sandText),
+            const SizedBox(height: 12),
+            if (may)
+              FilledButton(style: secondOnSand, onPressed: () => found(glory: true), child: const Text('Edit club details'))
+            else
+              Text(c.why('edit'), style: sandText),
+          ]),
+          if (currentChampionship != null) _ChampionsPath(currentChampionship),
+          if (currentChampionship == null && !champions)
+            SandPart('Champions League route', [
+              Text(
+                f.division > 1
+                    ? 'Finish in the top ${w.up} to move up a division. In Division 1, the top ${w.up} qualify for the Champions League.'
+                    : 'Finish in the top ${w.up} of Division 1 to qualify for the Champions League.',
+                style: sandText,
+              ),
+              if (f.division == 1 && idle) Text(c.why('enterChampions'), style: sandText),
+              SandRow('Division ladder and season history', last: true, onTap: () => showSection(GlorySection.history)),
+            ]),
         ],
-        _Ladder(w, f),
-        ModeGuide.glory(w),
+        if (_clubSection == GlorySection.players) ...[
+          if (f.j['retirementWatch'] case final List watch when watch.isNotEmpty)
+            SandPart('Retirement watch', [
+              for (final player in watch.cast<Json>())
+                SandRow(
+                  player['name'],
+                  about: player['finalSeason'] == true
+                      ? 'Final playing season · retirement after season ${player['season']}'
+                      : "${player['ifRetained'] == true ? 'If retained, retires' : 'Due to retire'} after season ${player['season']}",
+                  arrow: false,
+                ),
+              Text('Plan a replacement through the academy or player market.', style: sandText),
+            ]),
+          if (f.squad.isNotEmpty)
+            SandCard([
+              SandRow(
+                'Glory squad',
+                about: count(f.squad.length, 'player'),
+                last: true,
+                onTap: () => open<void>(context, GlorySquadPage(c)).ignore(),
+              ),
+            ]),
+          if (f.finances case final finances?)
+            if (f.club case final club?) GloryClubManagement(club, finances, v, section: GlorySection.players),
+          if (f.academy case final academy?) GloryAcademy(academy, v),
+          if (f.finances == null && f.academy == null && f.j['exchange'] == null)
+            SandPart('Recruitment', [Text('Recruitment details are unavailable for this club.', style: sandText)]),
+        ],
+        if (_clubSection == GlorySection.market) ...[
+          if (f.club?.played == false)
+            SandPart('Bidding opens after your first match', [
+              Text('You can scout and watch players now.', style: sandText),
+              if (next != null) Go('Open your match', () async => openFixture(next)),
+            ]),
+          if (f.finances case final finances?) Market(finances, v, club: f.club, refresh: ask),
+          GloryOperationsCards(f, v, section: GlorySection.market),
+          if (f.finances == null && f.j['exchange'] == null)
+            SandPart('Player market', [Text('Recruitment details are unavailable for this club.', style: sandText)]),
+        ],
+        if (_clubSection == GlorySection.finances)
+          if (f.finances != null && f.club != null)
+            GloryClubManagement(f.club!, f.finances!, v, section: GlorySection.finances)
+          else
+            SandPart('Club finances', [Text('No club accounts are available yet.', style: sandText)]),
+        if (_clubSection == GlorySection.club)
+          LayoutBuilder(
+            builder: (context, bounds) {
+              final ground = <Widget>[
+                if (f.finances case final finances?)
+                  if (f.club case final club?) GloryClubManagement(club, finances, v, section: GlorySection.club),
+                if (c.glory case final season?)
+                  SandPart('Home ground', [
+                    SandRow(
+                      'Pitch and stadium',
+                      about: f.ground,
+                      last: true,
+                      onTap: () => open<void>(context, CupPage(CupLink(season.cup), ownGround: true)).ignore(),
+                    ),
+                  ]),
+              ];
+              final hasOperations = f.j['operations'] != null;
+              if (ground.isEmpty && !hasOperations) {
+                return SandPart('Club management', [Text('Club management details are unavailable.', style: sandText)]);
+              }
+              final groundColumn = Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: ground);
+              final clubOperations = GloryOperationsCards(f, v, section: GlorySection.club);
+              if (ground.isEmpty) return clubOperations;
+              if (!hasOperations) return groundColumn;
+              if (bounds.maxWidth >= 760 && !largeText(context)) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 12,
+                  children: [
+                    Expanded(child: groundColumn),
+                    Expanded(child: clubOperations),
+                  ],
+                );
+              }
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [groundColumn, clubOperations]);
+            },
+          ),
+        if (_clubSection == GlorySection.history) ...[
+          if (championship.isNotEmpty)
+            SandPart('Champions League record', [
+              for (final entry in championship)
+                SandRow(
+                  _championsPhases[entry.j['phase']] ?? entry.name,
+                  about: entry.champion
+                      ? 'Champion'
+                      : entry.rank == null
+                      ? 'In progress'
+                      : 'Place ${entry.rank} · ${entry.won} won',
+                  onTap: () => fixtures.open(entry.cup),
+                ),
+            ]),
+          if (c.tournaments.any((t) => t.glory)) _Portal(c, archive: true, key: ValueKey(c.glory?.cup)),
+          GloryOperationsCards(f, v, section: GlorySection.history),
+          _Ladder(w, f),
+          ModeGuide.glory(w),
+        ],
       ],
     );
   }
@@ -190,10 +350,9 @@ class _GullyversePageState extends State<GullyversePage> with Asks, Verses {
 
 /// What comes next, on the sea at the foot of the mountain.
 class _Step extends StatelessWidget {
-  const _Step(this.title, this.about, {this.aside, this.way, required this.buttons});
+  const _Step(this.title, this.about, {this.aside, required this.buttons});
   final String title;
   final String? about, aside;
-  final CupWay? way;
   final List<Widget> buttons;
 
   @override
@@ -211,9 +370,69 @@ class _Step extends StatelessWidget {
           ],
         ),
         if (about != null) ...[const SizedBox(height: 3), Text(about!, style: seaText)],
-        if (way != null) ...[const SizedBox(height: 10), way!],
         const SizedBox(height: 12),
         for (final (i, b) in buttons.indexed) ...[if (i > 0) const SizedBox(height: 8), b],
+      ],
+    ),
+  );
+}
+
+class _GloryFact extends StatelessWidget {
+  const _GloryFact(this.label, this.value);
+  final String label, value;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: .start,
+    children: [
+      Text(label, style: sandText),
+      Text(value, style: big(21)),
+    ],
+  );
+}
+
+class _NextGloryMatch extends StatelessWidget {
+  const _NextGloryMatch(this.match, this.open);
+  final MyFixture match;
+  final VoidCallback open;
+
+  @override
+  Widget build(BuildContext context) => _Step(
+    match.live ? 'Live match' : 'Next match',
+    null,
+    aside: 'Round ${match.round}',
+    buttons: [
+      if (match.rival case (final jersey, final emblem))
+        Row(
+          crossAxisAlignment: .start,
+          spacing: 8,
+          children: [
+            _side(match.j['team']['name'] as String, match.jersey, match.emblem),
+            Text('v', style: seaText),
+            _side(match.against, jersey, emblem),
+          ],
+        )
+      else
+        Text(match.against, style: seaText),
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: 8,
+        children: [
+          Text(match.j['home'] == true ? 'Home' : 'Away', style: seaText),
+          if (!match.live)
+            if (match.startsAt case final at?) Text(whenMid(context, at), style: seaText),
+        ],
+      ),
+      Give(FilledButton(onPressed: open, child: Text(match.live ? 'Go to the match' : 'Prepare for the match'))),
+    ],
+  );
+
+  Widget _side(String name, String jersey, String emblem) => Expanded(
+    child: Column(
+      spacing: 4,
+      children: [
+        Shirt(jersey, emblem, size: 38),
+        Text(name, textAlign: TextAlign.center, style: seaText),
       ],
     ),
   );
@@ -231,15 +450,16 @@ class _Running extends StatelessWidget {
     return _Step(
       t.name,
       over
-          ? 'You are through. The next round waits for the others.'
+          ? 'Your round is complete. View fixtures to check what comes next.'
           : t.played > 0
           ? 'Won ${t.won} of ${count(t.played, 'match', 'matches')}'
           : null,
-      aside: over ? 'Next round' : null,
-      way: over ? null : CupWay(t.status, night: true),
-      buttons: [
-        Give(FilledButton(onPressed: () => open(t.cup), child: Text(t.status == 'auction' ? 'To the auction' : 'Open the tournament'))),
-      ],
+      aside: over
+          ? 'Next round'
+          : t.status == 'playoffs'
+          ? 'Playoffs'
+          : 'Season in progress',
+      buttons: [Give(FilledButton(onPressed: () => open(t.cup), child: const Text('View fixtures')))],
     );
   }
 }
@@ -255,15 +475,15 @@ class _Season extends StatelessWidget {
     return _Step(
       'Season ${c.franchise!.season}',
       [
-        '${count(verse.world.divisionMatches, 'match', 'matches')} at home and away. Your squad carries over.',
+        '${count(verse.world.divisionMatches, 'match', 'matches')} at home and away. Your squad carries over into the league.',
         if (may)
-          'Join the queue for your division. While waiting, you can fill the remaining places with computer teams.'
+          'Join the queue to find opponents, or fill open places with computer teams once you’re in.'
         else if (c.why('enterSeason').isNotEmpty)
           c.why('enterSeason'),
       ].join('\n'),
       buttons: [
         Go(
-          'Join Glory',
+          'Join the season',
           may
               ? () async {
                   final now = await verse.act('POST', 'season', {'keep': const <String>[], 'fill': false});
@@ -284,9 +504,9 @@ class _Waiting extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = verse.career, w = verse.world, f = c.franchise!;
     return _Step(
-      'Waiting for the draw',
+      'Finding opponents',
       [
-        'Since ${whenMid(context, c.since!)}',
+        'Joined ${whenMid(context, c.since!)}. Start with computer teams if you’re ready to play.',
         if (!c.can('enterSeason') && c.why('enterSeason').isNotEmpty) c.why('enterSeason'),
       ].join('\n'),
       aside: '${c.waiting} of ${w.groupSize} managers',
@@ -315,10 +535,36 @@ class _Waiting extends StatelessWidget {
                 child: const Text('View squad'),
               ),
             ),
-          if (c.can('leaveSeason')) Go('Stop waiting', () => verse.act('DELETE', 'season'), primary: false),
+          if (c.can('leaveSeason')) Go('Leave the queue', () => verse.act('DELETE', 'season'), primary: false),
         ]),
       ],
     );
+  }
+}
+
+const _championsPhases = {'qualifier': 'Qualifiers', 'group': 'Groups', 'quarter': 'Quarterfinals', 'semi': 'Semifinals', 'final': 'Final'};
+
+class _ChampionsPath extends StatelessWidget {
+  const _ChampionsPath(this.entry);
+  final Tournament entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final phase = entry.j['phase'];
+    final index = _championsPhases.keys.toList().indexOf(phase as String? ?? '');
+    return SandPart('Champions League', aside: Text('Edition ${entry.cycle}'), [
+      for (final (i, stage) in _championsPhases.entries.indexed)
+        if (stage.key != 'qualifier' || phase == 'qualifier')
+          SandRow(
+            stage.value,
+            about: i < index
+                ? 'Complete'
+                : i == index
+                ? (entry.over ? 'Awaiting draw' : 'Current stage')
+                : 'Ahead',
+            arrow: false,
+          ),
+    ]);
   }
 }
 
@@ -332,14 +578,18 @@ class _Champions extends StatelessWidget {
     final c = verse.career, w = verse.world, in_ = c.championsSince != null;
     return _Step(
       'Champions League',
-      in_ ? 'You are registered. It takes ${w.championsLeast} franchises.' : 'You have qualified.',
+      !in_
+          ? 'You qualified from Division 1. Enter with your current squad.'
+          : c.championsDrawAt == null
+          ? 'Registered · at least ${w.championsLeast} clubs are needed for the draw.'
+          : 'Automatic draw ${whenMid(context, c.championsDrawAt!)}',
       aside: '${c.champions} registered',
       buttons: [
         if (in_) ...[
-          Go('Draw now', c.champions < w.championsLeast ? null : () => verse.act('POST', 'champions', {'now': true})),
-          if (c.can('leaveChampions')) Go('Take the registration back', () => verse.act('DELETE', 'champions'), primary: false),
+          Go('Start Champions League', c.champions < w.championsLeast ? null : () => verse.act('POST', 'champions', {'now': true})),
+          if (c.can('leaveChampions')) Go('Withdraw registration', () => verse.act('DELETE', 'champions'), primary: false),
         ] else
-          Go('Register', () => verse.act('POST', 'champions', {'now': false})),
+          Go('Register for Champions League', () => verse.act('POST', 'champions', {'now': false})),
       ],
     );
   }
@@ -347,7 +597,8 @@ class _Champions extends StatelessWidget {
 
 /// The seasons so far, and the way into the parts of each.
 class _Portal extends StatefulWidget {
-  const _Portal(this.career, {super.key});
+  const _Portal(this.career, {this.archive = false, super.key});
+  final bool archive;
   final Career career;
 
   @override
@@ -367,7 +618,7 @@ class _PortalState extends State<_Portal> {
       last: last,
       onTap: () => open<void>(context, CupPage(CupLink(t.cup), part: part, ownSquad: ownSquad)).ignore(),
     );
-    return SandPart('Manager portal', [
+    return SandPart(widget.archive ? 'Season archive' : 'Manager portal', [
       const SizedBox(height: 4),
       Pick(t.cup, {for (final s in seasons) s.cup: s.name}, (cup) => setState(() => _chosen = cup), label: 'Glory season'),
       if (t.finishedAt != null) ...[
@@ -378,9 +629,9 @@ class _PortalState extends State<_Portal> {
         ),
       ],
       const SizedBox(height: 4),
-      way('Squad and home ground', 'Player profiles, fitness, ground records and finals', Part.squads, ownSquad: true),
-      way('Match centre', 'Fixtures, sign-off, training and scorecards', Part.matches),
-      way('Standings and progression', t.name, Part.table, last: true),
+      way('Team and home ground', 'Player profiles, fitness and home pitch', Part.squads, ownSquad: true),
+      way('Fixtures and results', 'Pick your XI, set the bowling order or open a scorecard', Part.matches),
+      way('League table', t.name, Part.table, last: true),
     ]);
   }
 }

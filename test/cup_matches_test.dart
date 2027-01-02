@@ -351,6 +351,11 @@ void main() {
       for (final text in gone) {
         expect(find.text(text), findsNothing, reason: text);
       }
+      if (there.contains('Invitation sent')) {
+        final sent = find.widgetWithText(FilledButton, 'Invitation sent');
+        expect(sent, findsOneWidget);
+        expect(tester.widget<FilledButton>(sent).onPressed, isNull);
+      }
       await tester.pumpWidget(const SizedBox());
     }
 
