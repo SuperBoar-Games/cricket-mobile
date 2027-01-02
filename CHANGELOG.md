@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+## 0.0.23 (2027-01-02)
+
 - The download for Android is about half as large.
 - The app shows all that the website shows. New in a cup: one team against each of the others, whom each team meets next, every squad's grade with its parts, all ratings of every player in a squad with filters, prices against players like them, the record of a ground and of its manager, the leaders, the injured, and how your season ended.
 - Also new outside the cups: won, lost and run rate in the Tournament's groups, every rating in the list of players, the last 18 matches of a player, your last quick matches, your crowns and matches on your account, and how a match went on its scorecard.
