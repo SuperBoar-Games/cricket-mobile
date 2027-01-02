@@ -391,11 +391,13 @@ class _TacticsTabState extends State<TacticsTab> with AutomaticKeepAliveClientMi
               Padding(
                 padding: EdgeInsets.only(top: i == 0 ? 0 : 6),
                 child: Segments(
-                  [for (final over in row) over == 0 ? 'Decide later' : '$over–${over + 1}'],
-                  {row.indexOf(sheet.j['surge'])},
+                  [for (final over in row) over == 19 ? 'Choose later' : '$over–${over + 1}'],
+                  {row.indexOf(sheet.j['surge'] == null || sheet.j['surge'] == 0 ? 5 : sheet.j['surge'])},
                   (i) => change(() => sheet.j['surge'] = row[i]),
                 ),
               ),
+            const SizedBox(height: 6),
+            Text('Select Choose later to pick a start over from 11–19 during your innings.', style: sandText),
           ]),
         if (playing == null)
           SandPart('If you win the toss', [
@@ -420,11 +422,11 @@ class _TacticsTabState extends State<TacticsTab> with AutomaticKeepAliveClientMi
     );
   }
 
-  /// The first over of a Power Surge, or 0 to choose it during the match.
+  /// The first over of a Power Surge. A saved 0 uses the engine’s 5–6 default.
   static const _surges = [
-    [0],
     [5, 11, 12, 13, 14],
-    [15, 16, 17, 18, 19],
+    [15, 16, 17, 18],
+    [19],
   ];
   static const _choices = ['', 'bat', 'field'];
 }

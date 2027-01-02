@@ -151,8 +151,10 @@ void main() {
     expect(sheet.tactics['bowl'], [255, 255, 4]);
     await choose('16–17');
     expect(sheet.j['surge'], 16);
-    await choose('Decide later');
-    expect(sheet.j['surge'], 0);
+    await choose('Choose later');
+    expect(sheet.j['surge'], 19);
+    await choose('5–6');
+    expect(sheet.j['surge'], 5);
     await choose('Bowl first');
     expect(sheet.j['tossChoice'], 'field');
     await choose('Captain may bring one in without you');
