@@ -4,6 +4,8 @@ What is new, in plain words. A pull request adds its line under Next, and a rele
 
 ## Next
 
+- Update all eight Immortal playbooks with regional recruitment, Power Surge and Impact Player advice for Conquest and Dominion.
+
 ## 0.0.23 (2027-01-02)
 
 - Cups have seasons. After the final, start the next season with the same people, teams and chat. Past champions stay, and statistics can cover all seasons.

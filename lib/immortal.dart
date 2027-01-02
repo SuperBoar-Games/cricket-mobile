@@ -364,9 +364,14 @@ class _RegionPageState extends State<RegionPage> with Asks, Verses {
           if (r == null)
             ..._finale(w, c)
           else ...[
-            if (_dominion) WeeklyContest(r, c, enter: enter, found: found) else _campaign(c, r),
+            if (_dominion)
+              WeeklyContest(r, c, enter: enter, found: found)
+            else ...[
+              RegionPlaybook(r.id, dominion: false, featured: true),
+              _campaign(c, r),
+            ],
             _about(w, c, r),
-            RegionPlaybook(r.id, dominion: _dominion),
+            if (_dominion) RegionPlaybook(r.id, dominion: true),
             _champion(r),
             if (!_dominion && r.clubs.isNotEmpty)
               SandPart('Regional opponents', [
